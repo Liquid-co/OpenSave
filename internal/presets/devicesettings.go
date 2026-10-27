@@ -35,7 +35,7 @@ func (sc *Scanner) DeviceSettings() *DeviceSettings {
 // DeviceSettingsNoWait is DeviceSettings for the daemon while it starts, which
 // must not wait for an index that is due a rebuild (loadManifestIndexNoWait):
 // until the rebuild is done, settings files are left out as the index on disk
-// names them, and the next start goes by the new one.
+// names them, and then by the new one (CatalogueGeneration).
 func (sc *Scanner) DeviceSettingsNoWait() *DeviceSettings {
 	if sc == nil || sc.CacheFile == "" {
 		return nil

@@ -1024,6 +1024,7 @@ func (c *indexCache) rebuild(yamlPath, indexPath string) <-chan struct{} {
 			c.mu.Lock()
 			c.games, c.from = games, stampOf(before)
 			c.mu.Unlock()
+			catalogueGen.Add(1)
 			if !replaced {
 				break
 			}
@@ -1046,6 +1047,17 @@ func readIndexFile(indexPath string) []indexedGame {
 		return nil
 	}
 	return games
+}
+
+// catalogueGen counts the indexes this process has put in place: rebuilt, or
+// built with a download.
+var catalogueGen atomic.Uint64
+
+// CatalogueGeneration moves each time a new index of the game database is put
+// in place. Whatever read the database once and kept what it found compares
+// it to know when to read it again.
+func CatalogueGeneration() uint64 {
+	return catalogueGen.Load()
 }
 
 // refreshInFlight guards against overlapping background downloads.
@@ -1125,6 +1137,7 @@ func (sc *Scanner) downloadManifest(yamlPath string) {
 	// Indexed now, while nothing waits on it, rather than by the next check
 	// made while a peer waits.
 	sc.manifestIndex(-1)
+	catalogueGen.Add(1)
 }
 
 // buildManifestIndex parses the manifest YAML and keeps only what a

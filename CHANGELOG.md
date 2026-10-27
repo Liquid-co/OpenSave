@@ -85,6 +85,10 @@ All notable changes to OpenSave are documented here. This project adheres to
   file made over an earlier one had emptied that first. Now only a whole one
   is kept, and neither a restore nor taking another device's save goes ahead
   unless the save it replaces could be kept first.
+- **A device's own settings files stay on it from the first day.** On a fresh
+  install, the files the game database names as a game's settings went on
+  syncing until OpenSave was restarted, and an update of the database counted
+  only from the next start. Both now count within a minute.
 - **Exporting a save never writes into the save itself.** `opensave export` of
   a save in `Documents/Hades` to `Documents` opened each file for writing on
   top of itself and left it empty. It is now refused, and a save folder that
