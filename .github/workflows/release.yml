@@ -653,7 +653,13 @@ jobs:
       - name: Find the previous release tag
         id: prev
         run: |
-          prev=$(git -C src describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          # A beta links from the tag before it. A final release links from
+          # the final before it, not from its own last beta, so its link
+          # holds everything since the release people are updating from.
+          case "$GITHUB_REF_NAME" in
+            *-*) prev=$(git -C src describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true) ;;
+            *)   prev=$(git -C src describe --tags --abbrev=0 --exclude='*-*' "${GITHUB_REF_NAME}^" 2>/dev/null || true) ;;
+          esac
           if [ -n "$prev" ]; then
             echo "changes=https://github.com/${GITHUB_REPOSITORY}/compare/${prev}...${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else

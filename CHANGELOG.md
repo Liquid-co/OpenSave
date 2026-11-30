@@ -3,6 +3,44 @@
 All notable changes to OpenSave are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [2.5.0] — 2026-11-30
+
+Everything from 2.5.0-beta.1 below, now stable, and the fixes since.
+
+On a Steam Deck a game now starts with its newest save, and a game is not
+synced while it is being played. Games from your other devices set themselves
+up again, and your own devices can be trusted to choose folders. Saves of many
+files are much faster, the scan finds more games, and OpenSave is in Chinese,
+Simplified and Traditional. Dozens of fixes make syncing safer, and four of
+them are security issues, so please update.
+
+Since the beta: a game untracked and tracked again no longer makes another
+device delete a file, a game closed just as OpenSave quits no longer races its
+shutdown, and notices sit across the page above it.
+
+If you need to go back, 2.4.1 still reads what 2.5.0 writes.
+
+### Fixed
+
+- **A game tracked again no longer makes another device delete a file.**
+  After a game was untracked and tracked again, a file that went missing
+  from its folder in between could be read as one this device had deleted,
+  and the other device deleted its own copy. It was kept in a snapshot, but
+  it should never have gone. Snapshots from before the untrack no longer
+  count as proof of what the two devices shared, and before deleting
+  anything because the other device no longer has it, OpenSave asks that
+  device once more. (#177)
+- **A game closed just as OpenSave quits no longer races its shutdown.** The
+  sync that sends the save on after a session is now stopped and waited for
+  at shutdown, like every other sync, and the save goes out at the next
+  start instead. (#178)
+
+### Changed
+
+- **Notices sit across the page.** The cards for new games and for a newer
+  save in your cloud backup span the page above it, with their buttons side
+  by side, so they take half the height. (#175)
+
 ## [2.5.0-beta.1] — 2026-11-19
 
 The first beta of 2.5.0. On a Steam Deck a game now starts with its newest
