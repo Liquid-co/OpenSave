@@ -276,14 +276,21 @@ func (e *Engine) handleApproveConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := clientIP(r)
 
-	_, alreadyPaired := func() (store.Peer, bool) {
-		p, err := e.Store.GetPeer(body.PeerID)
-		return p, err == nil
-	}()
+	existing, err := e.Store.GetPeer(body.PeerID)
+	alreadyPaired := err == nil
 
-	if !e.Pairing.ValidateConfirm(body.PeerID, ip, body.Port, alreadyPaired) {
-		e.Log("warn", fmt.Sprintf("blocked unsolicited approve-confirm from %s (peer %s)", ip, body.PeerID))
-		jsonError(w, http.StatusBadRequest, "Pairing confirmation rejected: no matching handshake initiated.")
+	if !e.Pairing.ValidateConfirm(body.PeerID, ip, body.Port, false) {
+		if !alreadyPaired {
+			e.Log("warn", fmt.Sprintf("blocked unsolicited approve-confirm from %s (peer %s)", ip, body.PeerID))
+			jsonError(w, http.StatusBadRequest, "Pairing confirmation rejected: no matching handshake initiated.")
+			return
+		}
+		status, msg := e.reconfirmWithoutHandshake(existing, body.PublicKey, ip)
+		if status != http.StatusOK {
+			jsonError(w, status, msg)
+			return
+		}
+		jsonOK(w, map[string]any{"success": true, "message": msg})
 		return
 	}
 
@@ -497,7 +504,7 @@ func (e *Engine) backfillCover(game store.Game, q manifestGameQuery) store.Game 
 // set to ask before tracking, to record who is waiting; empty is tolerated
 // (an unidentified caller simply produces an offer with no named device).
 // chooser is the device a signature proved made the request, or "": the only
-// one whose naming of a folder may be trusted (Devices, migration 0038).
+// one whose naming of a folder may be trusted (Devices, migration 0044).
 func (e *Engine) ensureManifestGame(gameID string, q manifestGameQuery, peerID, chooser string) (store.Game, error) {
 	if game, err := e.Store.GetGame(gameID); err == nil {
 		return e.backfillCover(game, q), nil
@@ -609,15 +616,25 @@ func (e *Engine) ensureManifestGame(gameID string, q manifestGameQuery, peerID, 
 	// Steam says the game keeps its saves on this device. Anywhere else it is
 	// offered, and the user picks the folder on this device — unless the
 	// user has let that device choose folders (Devices), as for their own.
-	known := e.KnownSaveLocation != nil && e.KnownSaveLocation(q.Name, q.AppID, localPath)
-	if !known && e.Store.PeerChoosesFolders(chooser) {
+	//
+	// And never at a folder holding programs, whatever vouches for it, a
+	// device trusted to choose folders included: a save that sits beside a
+	// game's executable makes a scan note that folder, and a peer's files
+	// must not be written among the game's own.
+	holdsPrograms := delta.HoldsPrograms(localPath)
+	known := !holdsPrograms && e.KnownSaveLocation != nil && e.KnownSaveLocation(q.Name, q.AppID, localPath)
+	if !known && !holdsPrograms && e.Store.PeerChoosesFolders(chooser) {
 		known = true
 		e.Log("info", fmt.Sprintf("tracking %q at %s, the folder a device you let choose folders named", q.Name, logging.Quote(localPath)))
 	}
 	if !known {
-		e.Log("warn", fmt.Sprintf(
-			"a paired device asked to sync %q at %s, which this device does not know as a save folder — "+
-				"it is offered on Home instead, for you to place", q.Name, logging.Quote(localPath)))
+		// Said once, when the offer is new: the other device asks again at
+		// every sync, every few seconds, for as long as the offer stands.
+		if !e.alreadyOffered(gameID, peerID) {
+			e.Log("warn", fmt.Sprintf(
+				"a paired device asked to sync %q at %s, which this device does not know as a save folder — "+
+					"it is offered on Home instead, for you to place", q.Name, logging.Quote(localPath)))
+		}
 		return e.offerGame(gameID, peerID, q)
 	}
 
@@ -665,6 +682,21 @@ func (e *Engine) ensureManifestGame(gameID string, q manifestGameQuery, peerID, 
 // this device, and tells the peer this device is waiting rather than that the
 // game does not exist: the same answer, which the peer cannot see past, is
 // given for a game deliberately untracked.
+// alreadyOffered reports whether this device already offers the game as one
+// that device syncs.
+func (e *Engine) alreadyOffered(gameID, peerID string) bool {
+	offers, err := e.Store.OfferedGame(gameID)
+	if err != nil {
+		return false
+	}
+	for _, o := range offers {
+		if o.PeerID == peerID {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Engine) offerGame(gameID, peerID string, q manifestGameQuery) (store.Game, error) {
 	if err := e.Store.RecordOfferedGame(store.OfferedGame{
 		GameID: gameID, PeerID: peerID, Name: q.Name,
@@ -1111,6 +1143,9 @@ func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data m
 	// Against the location it names. A report without one is from a version
 	// that did not say, and means the main save folder, as it always has.
 	took := stringsFromEventData(data, "pulledFiles")
+	if len(took) > 0 {
+		e.Sync.RecordActivity(store.ActivityEvent{GameID: e.localGameID(gameID), Kind: store.ActivitySent, Device: peer.Name, Files: len(took)})
+	}
 	root, _ := data["root"].(string)
 	if root != delta.PrimaryRoot {
 		reported, ok := data["mappedMs"].(float64)
@@ -1123,9 +1158,6 @@ func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data m
 		e.Sync.AddConfirmedLineageForMappedRoot(gameID, peer.ID, root, current, took)
 	} else {
 		e.Sync.AddConfirmedLineageForRoot(gameID, peer.ID, root, took)
-	}
-	if len(took) > 0 {
-		e.Sync.RecordActivity(store.ActivityEvent{GameID: e.localGameID(gameID), Kind: store.ActivitySent, Device: peer.Name, Files: len(took)})
 	}
 	refreshAfterPull(e, gameID, peer)
 }
@@ -1168,4 +1200,29 @@ func (e *Engine) holdingBack(game store.Game) bool {
 	}
 	held, err := e.Sync.CheckHold(game.ID, true)
 	return err == nil && held
+}
+
+// reconfirmWithoutHandshake answers an approve-confirm from a device that is
+// already paired, when this device started no handshake for it to confirm.
+//
+// That message proves nothing about who sent it. It is unauthenticated by
+// design — it is how a public key is delivered — and the peer id it names is
+// published to every device in a relay room. It used to be accepted as an
+// "idempotent re-confirm" that rewrote the peer's address and pinned whatever
+// key it carried, so anyone who knew a paired device's id could swap in a key
+// of their own, with the verified latch still set, and from then on sync with
+// this device as that one: reading its saves and writing to them.
+//
+// It now changes nothing. A repeat of a confirm already applied carries the
+// key already pinned and is answered as before; a different key is refused.
+// A device that really did get a new key pairs again, through a handshake the
+// user approves.
+func (e *Engine) reconfirmWithoutHandshake(existing store.Peer, publicKey, from string) (int, string) {
+	if publicKey != "" && existing.PublicKey != "" && publicKey != existing.PublicKey {
+		e.Log("warn", fmt.Sprintf(
+			"refused an approve-confirm from %s claiming to be %q with a different encryption key; pair again to change it",
+			from, existing.Name))
+		return http.StatusForbidden, "Pairing confirmation rejected: this device is paired with a different key. Pair again to replace it."
+	}
+	return http.StatusOK, "Already paired."
 }

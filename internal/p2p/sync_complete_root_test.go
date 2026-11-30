@@ -221,3 +221,34 @@ func TestDelayedNamedRootReportCannotPopulateReaddedRoot(t *testing.T) {
 		})
 	}
 }
+
+// Activity describes the reported transfer, independently of whether its
+// generation is safe to admit as lineage.
+func TestNamedRootFallbackStillRecordsSentActivity(t *testing.T) {
+	for name, report := range map[string]func(*raceFixture, *testing.T, map[string]any){
+		"LAN": (*raceFixture).reportOverLAN, "relay": (*raceFixture).reportOverRelay,
+	} {
+		t.Run(name, func(t *testing.T) {
+			refreshInLine(t, false)
+			f := newRaceFixture(t, true)
+			for _, token := range []any{nil, float64(1)} {
+				report(f, t, map[string]any{"root": "config", "pulledFiles": []string{"save.bin"}, "mappedMs": token})
+			}
+			events, err := f.s.ListActivity(0, f.gameID, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(events) != 2 {
+				t.Fatalf("fallback activity: %+v", events)
+			}
+			for _, ev := range events {
+				if ev.Kind != "sent" || ev.Files != 1 || ev.Device != f.peer.Name {
+					t.Fatalf("wrong activity: %+v", ev)
+				}
+			}
+			if got := f.lineage(t, "config"); slices.Contains(got, "save.bin") {
+				t.Fatalf("fallback admitted lineage: %v", got)
+			}
+		})
+	}
+}

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -82,6 +83,20 @@ type Game struct {
 // CreateGame inserts a new game and its default "main" branch in one
 // transaction.
 func (s *Store) CreateGame(g Game) error {
+	return s.CreateGameContext(context.Background(), g)
+}
+
+// CreateGameContext stops waiting for ownership admission when the caller cancels.
+func (s *Store) CreateGameContext(ctx context.Context, g Game) error {
+	done, err := s.claimLockContext(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return s.createGameWithoutClaimLock(g)
+}
+
+func (s *Store) createGameWithoutClaimLock(g Game) error {
 	if g.ActiveBranch == "" {
 		g.ActiveBranch = "main"
 	}
@@ -89,11 +104,22 @@ func (s *Store) CreateGame(g Game) error {
 		g.MaxSnapshots = 20
 	}
 
+	prepared, err := s.prepareNativePaths(g.SavePath)
+	if err != nil {
+		return err
+	}
 	tx, err := s.db.Beginx()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+
+	// Run the ownership decision on the SAME transaction as the insert.
+	// Preflight validation in the daemon is useful for messaging but cannot
+	// authorize a write once another native writer changes the database.
+	if err := checkGamePathOwnershipTx(tx, prepared, g.ID); err != nil {
+		return err
+	}
 
 	_, err = tx.NamedExec(`
 		INSERT INTO games (id, name, save_path, active_branch, auto_sync, max_snapshots, max_manual_snapshots, app_id, exe_path, cover_url)
@@ -151,7 +177,57 @@ func (s *Store) ListGames() ([]Game, error) {
 // update — id, save_path are updatable too since the UI allows relocating
 // a tracked save folder).
 func (s *Store) UpdateGame(g Game) error {
-	res, err := s.db.NamedExec(`
+	return s.UpdateGameContext(context.Background(), g)
+}
+
+// UpdateGameContext stops waiting for ownership admission when the caller cancels.
+func (s *Store) UpdateGameContext(ctx context.Context, g Game) error {
+	// Avoid filesystem work for ordinary metadata-only updates. A concurrent
+	// relocation detected inside the transaction must fail closed instead.
+	var observedPath string
+	if err := s.db.Get(&observedPath, "SELECT save_path FROM games WHERE id = ?", g.ID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("inspect game path before update %s: %w", g.ID, err)
+	}
+	var prepared *preparedNativePaths
+	if observedPath != g.SavePath {
+		done, err := s.claimLockContext(ctx)
+		if err != nil {
+			return err
+		}
+		defer done()
+		prepared, err = s.prepareNativePaths(g.SavePath)
+		if err != nil {
+			return err
+		}
+	}
+	tx, err := s.db.Beginx()
+	if err != nil {
+		return fmt.Errorf("begin update game %s: %w", g.ID, err)
+	}
+	defer tx.Rollback()
+
+	var oldPath string
+	if err := tx.Get(&oldPath, `SELECT save_path FROM games WHERE id = ?`, g.ID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return fmt.Errorf("read existing game path %s: %w", g.ID, err)
+	}
+	if oldPath != g.SavePath {
+		if prepared == nil {
+			return ErrOwnershipClaimsChanged
+		}
+		if err := checkGamePathOwnershipTx(tx, prepared, g.ID); err != nil {
+			return err
+		}
+		if err := checkGameLocalRootsTx(tx, prepared, g.ID, ""); err != nil {
+			return err
+		}
+	}
+	res, err := tx.NamedExec(`
 		UPDATE games SET
 			name = :name,
 			save_path = :save_path,
@@ -169,7 +245,10 @@ func (s *Store) UpdateGame(g Game) error {
 	if err != nil {
 		return fmt.Errorf("update game %s: %w", g.ID, err)
 	}
-	return checkRowAffected(res)
+	if err := checkRowAffected(res); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SetLastManifestHash records the manifest hash captured at auto-snapshot
@@ -282,7 +361,24 @@ func (s *Store) ForgetGameSyncState(gameID string) error {
 	if _, err := tx.Exec(`DELETE FROM peer_notes WHERE game_id = ?`, gameID); err != nil {
 		return fmt.Errorf("forget peer notes for %s: %w", gameID, err)
 	}
+	// And when, so that the game's snapshots from before now — kept, for
+	// restoring — no longer prove to a peer that this device held its save
+	// (SyncForgottenAt).
+	if _, err := tx.Exec(`INSERT INTO game_sync_forgotten (game_id, forgotten_ms) VALUES (?, ?)
+		ON CONFLICT(game_id) DO UPDATE SET forgotten_ms = excluded.forgotten_ms`, gameID, time.Now().UnixMilli()); err != nil {
+		return fmt.Errorf("record forgetting %s: %w", gameID, err)
+	}
 	return tx.Commit()
+}
+
+// SyncForgottenAt is when a game last forgot what it agreed with its peers
+// (ForgetGameSyncState), or the zero time if it never has.
+func (s *Store) SyncForgottenAt(gameID string) time.Time {
+	var ms int64
+	if err := s.db.Get(&ms, `SELECT forgotten_ms FROM game_sync_forgotten WHERE game_id = ?`, gameID); err != nil {
+		return time.Time{}
+	}
+	return time.UnixMilli(ms)
 }
 
 // IsUntracked reports whether a game id carries an untrack tombstone.
