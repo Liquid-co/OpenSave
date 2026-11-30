@@ -25,7 +25,7 @@ jobs:
           node-version: "22"
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
-      # NSIS ships on the runner image but is not on PATH; without makensis
+      # Without makensis on PATH
       # `wails build -nsis` silently skips the installer.
       - name: Ensure NSIS (makensis) is on PATH
         shell: bash
@@ -40,12 +40,42 @@ jobs:
             echo "choco install nsis failed (attempt $attempt); retrying in 30s"
             sleep 30
           done
-          if ! command -v makensis >/dev/null 2>&1; then
-            echo "::error::makensis unavailable after 3 install attempts"
+          if command -v makensis >/dev/null 2>&1; then
+            echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+            echo 'C:\Program Files (x86)\NSIS\Bin' >> "$GITHUB_PATH"
+            exit 0
+          fi
+
+          # Chocolatey's package feed can be down for hours (it answered 503
+          # and 504 to every request on the day 2.5.0 was tagged). NSIS's own
+          # release zip, from SourceForge, then — checked against the SHA-256
+          # SourceForge publishes for it, so a mirror can't hand over
+          # anything else.
+          NSIS_VERSION=3.13
+          NSIS_SHA256=ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8
+          zip="$RUNNER_TEMP/nsis-$NSIS_VERSION.zip"
+          got=""
+          for url in \
+            "https://master.dl.sourceforge.net/project/nsis/NSIS%203/$NSIS_VERSION/nsis-$NSIS_VERSION.zip?viasf=1" \
+            "https://downloads.sourceforge.net/project/nsis/NSIS%203/$NSIS_VERSION/nsis-$NSIS_VERSION.zip"; do
+            for attempt in 1 2 3; do
+              if curl -fsSL --retry 2 --max-time 180 -o "$zip" "$url"; then
+                got=$(sha256sum < "$zip" | cut -d' ' -f1)
+                [ "$got" = "$NSIS_SHA256" ] && break 2
+                echo "::warning::nsis-$NSIS_VERSION.zip from $url has SHA-256 $got, not $NSIS_SHA256; not using it"
+              fi
+              sleep 15
+            done
+          done
+          if [ "$got" != "$NSIS_SHA256" ]; then
+            echo "::error::makensis unavailable: Chocolatey failed and no verified NSIS $NSIS_VERSION zip could be downloaded"
             exit 1
           fi
-          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
-          echo 'C:\Program Files (x86)\NSIS\Bin' >> "$GITHUB_PATH"
+          unzip -q "$zip" -d "$RUNNER_TEMP/nsis"
+          dir="$RUNNER_TEMP/nsis/nsis-$NSIS_VERSION"
+          "$dir/makensis.exe" -VERSION
+          cygpath -w "$dir" >> "$GITHUB_PATH"
+          cygpath -w "$dir/Bin" >> "$GITHUB_PATH"
       - name: Build Windows app (NSIS installer + portable exe)
         working-directory: cmd/opensave-app
         shell: bash
