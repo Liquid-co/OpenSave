@@ -248,10 +248,18 @@ func (s *Store) AddGameRootContext(ctx context.Context, gameID, name, path strin
 		beforeSame = prepared.values[path].text == previous.text
 	}
 	if strings.TrimSpace(path) != "" && !beforeSame {
+		var prior int64
+		if err := tx.Get(&prior, `SELECT mapped_ms FROM game_root_mapped WHERE game_id = ? AND name = ?`, gameID, n); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("read root generation: %w", err)
+		}
+		now := time.Now().UnixMilli()
+		if now <= prior {
+			now = prior + 1
+		}
 		if _, err := tx.Exec(`
 			INSERT INTO game_root_mapped (game_id, name, mapped_ms) VALUES (?, ?, ?)
 			ON CONFLICT(game_id, name) DO UPDATE SET mapped_ms = excluded.mapped_ms`,
-			gameID, n, time.Now().UnixMilli()); err != nil {
+			gameID, n, now); err != nil {
 			return fmt.Errorf("add game root: %w", err)
 		}
 	}
@@ -259,15 +267,17 @@ func (s *Store) AddGameRootContext(ctx context.Context, gameID, name, path strin
 }
 
 // GameRootsMappedSince is when each of a game's extra locations got the
-// folder it has now, in Unix milliseconds, for the locations that record it —
-// those given a folder since migration 0037. A snapshot older than that holds
-// nothing that was ever in this folder.
+// folder it has now, in Unix milliseconds. Legacy mappings are backfilled
+// with 1 (migration 0047), older than snapshots. A snapshot older than a new
+// mapping holds nothing that was ever in that folder.
 func (s *Store) GameRootsMappedSince(gameID string) (map[string]int64, error) {
 	var rows []struct {
 		Name     string `db:"name"`
 		MappedMs int64  `db:"mapped_ms"`
 	}
-	if err := s.db.Select(&rows, `SELECT name, mapped_ms FROM game_root_mapped WHERE game_id = ?`, gameID); err != nil {
+	if err := s.db.Select(&rows, `SELECT m.name, m.mapped_ms FROM game_root_mapped m
+		JOIN game_roots r ON r.game_id = m.game_id AND r.name = m.name
+		WHERE m.game_id = ? AND r.path != ''`, gameID); err != nil {
 		return nil, fmt.Errorf("game roots mapped since: %w", err)
 	}
 	out := make(map[string]int64, len(rows))
@@ -297,9 +307,8 @@ func (s *Store) RemoveGameRoot(gameID, name string) error {
 	if _, err := tx.Exec(`DELETE FROM game_root_sync_state WHERE game_id = ? AND root = ?`, gameID, n); err != nil {
 		return fmt.Errorf("remove game root lineage: %w", err)
 	}
-	if _, err := tx.Exec(`DELETE FROM game_root_mapped WHERE game_id = ? AND name = ?`, gameID, n); err != nil {
-		return fmt.Errorf("remove game root: %w", err)
-	}
+	// Preserve the generation tombstone, even if a new mapping is added
+	// within the same millisecond, to reject late reports for the old one.
 	return tx.Commit()
 }
 
