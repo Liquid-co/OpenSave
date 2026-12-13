@@ -1,7 +1,7 @@
 <script>
   // Linking this game with the same game tracked under another name, and
   // stopping tracking it.
-  import { games, askConfirm } from '../../lib/stores.js';
+  import { games, askConfirm, confirmRequest } from '../../lib/stores.js';
   import { api } from '../../lib/api.js';
   import { untrackGame } from '../../lib/gameactions.js';
   import { t } from '../../lib/i18n.js';
@@ -15,9 +15,7 @@
   // Linked copies — cross-device "same game" links (the manual counterpart
   // to App-ID matching).
   let aliases = [];
-  let linkTarget = '';
   $: otherGames = Object.values($games).filter((g) => g.id !== game.id);
-  $: chosenName = $games[linkTarget]?.name ?? peerGames.find((g) => g.id === linkTarget)?.name ?? linkTarget;
 
   async function loadAliases() {
     try {
@@ -66,25 +64,23 @@
   }
   loadPeerGames();
 
-  async function linkGame() {
-    if (!linkTarget) return;
-    const other = $games[linkTarget];
-    const remote = peerGames.find((g) => g.id === linkTarget);
-
-    // Two different operations behind one button, and the difference matters
-    // to the user: merging a local entry removes it from this library, while
-    // linking another device's entry changes nothing here at all. Saying
-    // "removed from your library" for the second would be a lie about a
-    // destructive step that isn't happening.
-    const message = remote
-      ? $t('game.manage.linkRemoteMsg', { name: remote.name, peer: remote.peerName, game: game.name })
-      : $t('game.manage.linkLocalMsg', { name: other?.name ?? linkTarget, game: game.name });
-
-    const ok = await askConfirm(message, { title: $t('game.manage.linkTitle'), confirmText: $t('game.manage.linkConfirm') });
-    if (!ok) return;
+  async function linkGame({ detail: { target, onPeer, click } }) {
+    if ($busy || $confirmRequest) return;
     const canonicalId = game.id;
-    await run($t('game.manage.linked'), () => api.post(`/api/games/${canonicalId}/link`, { alias: linkTarget }));
-    linkTarget = '';
+    const { currentTarget: button, detail, clientX, clientY, timeStamp } = click;
+    const message = onPeer
+      ? $t('game.manage.linkRemoteMsg', { name: target.name, peer: target.peerName, game: game.name })
+      : $t('game.manage.linkLocalMsg', { name: target.name, game: game.name });
+    const ok = await askConfirm(message, {
+      title: $t('game.manage.linkTitle'),
+      confirmText: $t('game.manage.linkConfirm'),
+      openingClick: detail > 0 ? { clientX, clientY, timeStamp } : undefined
+    });
+    if (!ok) {
+      button.focus({ preventScroll: true });
+      return;
+    }
+    await run($t('game.manage.linked'), () => api.post(`/api/games/${canonicalId}/link`, { alias: target.id }));
     await loadAliases();
   }
 
@@ -118,12 +114,7 @@
     <!-- By cover, with where each copy lives underneath: same-named entries
          are normal now that one game can be tracked at several save
          locations, and a name alone could not tell them apart. -->
-    <LinkPicker localGames={otherGames} {peerGames} bind:selected={linkTarget} />
-    <div class="link-row">
-      <button class="btn small primary" disabled={$busy || !linkTarget} on:click={linkGame}>
-        <Link size={13} />{linkTarget ? $t('game.manage.linkThis', { name: chosenName }) : $t('game.manage.chooseToLink')}
-      </button>
-    </div>
+    <LinkPicker localGames={otherGames} {peerGames} disabled={$busy} on:choose={linkGame} />
     {#if peerGamesLoading}
       <p class="desc">{$t('game.manage.checkingPeers')}</p>
     {/if}
@@ -174,11 +165,4 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .link-row {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    margin-top: 14px;
-  }
-
 </style>

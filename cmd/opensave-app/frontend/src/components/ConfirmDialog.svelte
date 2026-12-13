@@ -4,6 +4,7 @@
   import { backdropClose } from '../lib/backdrop.js';
 
   let confirmBtn;
+  let cancelBtn;
 
   // Focus the primary action as soon as the dialog appears so Enter/Escape
   // work immediately, like a native dialog would.
@@ -11,8 +12,24 @@
 
   function onKeydown(e) {
     if (!$confirmRequest) return;
-    if (e.key === 'Escape') answerConfirm(false);
-    if (e.key === 'Enter') answerConfirm(true);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      answerConfirm(false);
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      (e.target === confirmBtn ? cancelBtn : confirmBtn)?.focus();
+    } else if (e.key === 'Enter' && (e.repeat || (e.target !== cancelBtn && e.target !== confirmBtn))) {
+      e.preventDefault();
+    }
+  }
+
+  function confirm(e) {
+    if (!$confirmRequest || e.detail > 1) return;
+    const openingClick = $confirmRequest.openingClick;
+    // A cover can sit right under the confirm button when the dialog opens.
+    if (openingClick && e.detail > 0 && e.timeStamp - openingClick.timeStamp < 500 &&
+        Math.abs(e.clientX - openingClick.clientX) <= 4 && Math.abs(e.clientY - openingClick.clientY) <= 4) return;
+    answerConfirm(true);
   }
 </script>
 
@@ -20,16 +37,16 @@
 
 {#if $confirmRequest}
   <div class="backdrop" use:backdropClose={() => answerConfirm(false)} role="presentation" out:dialogOut|global>
-    <div class="modal card" role="alertdialog" aria-modal="true" aria-label={$confirmRequest.title}>
+    <div class="modal card" role="alertdialog" aria-modal="true" aria-label={$confirmRequest.title} aria-describedby="confirm-dialog-message">
       <h3>{$confirmRequest.title}</h3>
-      <p class="message">{$confirmRequest.message}</p>
+      <p class="message" id="confirm-dialog-message">{$confirmRequest.message}</p>
       <div class="actions">
-        <button class="btn" on:click={() => answerConfirm(false)}>{$confirmRequest.cancelText}</button>
+        <button class="btn" bind:this={cancelBtn} on:click={() => answerConfirm(false)}>{$confirmRequest.cancelText}</button>
         <button
           class="btn primary"
           class:danger={$confirmRequest.danger}
           bind:this={confirmBtn}
-          on:click={() => answerConfirm(true)}
+          on:click={confirm}
         >
           {$confirmRequest.confirmText}
         </button>
