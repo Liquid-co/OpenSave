@@ -98,7 +98,7 @@ export function navigate(name, params = {}) {
 // In-app confirmation dialog (replaces window.confirm, which renders as
 // the bare WebView2 browser popup — jarringly non-native to the app).
 // Usage: if (await askConfirm('Unpair "Laptop"?', { danger: true })) { … }
-export const confirmRequest = writable(null); // {title, message, confirmText, cancelText, danger, resolve}
+export const confirmRequest = writable(null);
 export function askConfirm(message, opts = {}) {
   return new Promise((resolve) => {
     confirmRequest.set({
@@ -107,6 +107,7 @@ export function askConfirm(message, opts = {}) {
       confirmText: opts.confirmText ?? 'Confirm',
       cancelText: opts.cancelText ?? 'Cancel',
       danger: opts.danger ?? false,
+      openingClick: opts.openingClick,
       resolve
     });
   });

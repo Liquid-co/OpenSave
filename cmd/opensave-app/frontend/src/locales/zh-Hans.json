@@ -698,8 +698,6 @@
   "game.manage.linkedCopies": "关联副本",
   "game.manage.linkedDesc": "如果这个游戏在另一台电脑上以不同的名称或盘符被跟踪（例如 Steam 版与便携版），可以把这些副本关联起来，让它们的存档跨设备同步。关联会把另一个已跟踪的游戏合并到这里：它的存档文件留在原处，它的快照则移到这里，放到一个以它命名的分支上。",
   "game.manage.unlink": "取消关联",
-  "game.manage.linkThis": "关联 {name}",
-  "game.manage.chooseToLink": "在上方选择要关联的游戏",
   "game.manage.checkingPeers": "正在检查已配对的设备…",
   "game.manage.nothingToLink": "没有可关联的对象。在这台设备上跟踪另一个副本，或配对拥有它的设备并确保其在线——一旦它响应，它的游戏就会出现在这里。",
   "game.manage.linkRemoteMsg": "把 {peer} 上的“{name}”关联到“{game}”？这些设备同步时，两者会被视为同一个游戏。任何一台设备上都不会移除任何内容。",
