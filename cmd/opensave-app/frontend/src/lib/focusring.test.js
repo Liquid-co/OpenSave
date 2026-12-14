@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ringBox, ringFor, RING_GAP } from './focusring.js';
+import { HOLDERS, ringBox, ringFor, RING_GAP } from './focusring.js';
 
 // A stand-in for an element: what it matches, as a set of selectors.
-const el = ({ focusVisible = false, text = false } = {}) => {
+const el = ({ focusVisible = false, text = false, holder = false } = {}) => {
   const doc = { body: null };
   return {
     nodeType: 1,
@@ -10,6 +10,7 @@ const el = ({ focusVisible = false, text = false } = {}) => {
     matches(sel) {
       if (sel === ':focus-visible') return focusVisible;
       if (sel.startsWith('input')) return text;
+      if (sel === HOLDERS) return holder;
       return false;
     }
   };
@@ -31,6 +32,11 @@ describe('ringFor', () => {
 
   it('leaves a text field the keyboard reached to its own border', () => {
     expect(ringFor(el({ focusVisible: true, text: true }))).toBe(false);
+  });
+
+  it('does not ring a dialog that holds the focus, however it got there', () => {
+    expect(ringFor(el({ focusVisible: true, holder: true }))).toBe(false);
+    expect(ringFor(el({ holder: true }), { padMoving: true })).toBe(false);
   });
 
   it('rings nothing when nothing is focused', () => {

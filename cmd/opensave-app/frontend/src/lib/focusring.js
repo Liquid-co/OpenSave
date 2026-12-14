@@ -16,9 +16,15 @@
 /** Room between the control and the ring, in pixels. */
 export const RING_GAP = 3;
 
+/** Focused only to hold the focus: a dialog's panel, never ringed. */
+export const HOLDERS = '[role="dialog"], [role="alertdialog"], [data-no-ring]';
+
 /** Whether the ring is drawn on el, focused, given how focus got there. */
 export function ringFor(el, { padMoving = false } = {}) {
   if (!el || el.nodeType !== 1 || el === el.ownerDocument?.body) return false;
+  // A dialog holds the focus when it opens, so Escape reaches it; it is not
+  // something to press, and a ring round the whole dialog said it was.
+  if (el.matches(HOLDERS)) return false;
   if (padMoving) return true;
   try {
     if (!el.matches(':focus-visible')) return false;
