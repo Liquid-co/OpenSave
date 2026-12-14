@@ -746,4 +746,8 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
+  /* On the Steam Deck: under its tabs, never over them or the games. */
+  :global([data-deck='on']) .toasts.top {
+    top: 70px;
+  }
 </style>

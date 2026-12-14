@@ -21,7 +21,9 @@
         { keys: ['X'], does: $t('settings.controller.deckX') },
         { keys: ['Y'], does: $t('settings.controller.deckY') },
         { keys: ['☰'], does: $t('settings.controller.deckMenu') },
-        { keys: ['L1', 'R1'], does: $t('settings.controller.deckTabs') }
+        { keys: ['L1', 'R1'], does: $t('settings.controller.deckTabs') },
+        { keys: ['L2', 'R2'], does: $t('settings.controller.deckTriggers') },
+        { keys: [$t('settings.controller.rightStick')], does: $t('settings.controller.deckScroll') }
       ]
     : [
         { keys: ['D-pad', 'Left stick'], does: $t('settings.controller.move') },
@@ -38,13 +40,14 @@
 <div class="row">
   <div class="segmented" role="radiogroup" aria-label={$t('settings.general.controller')} use:slidingIndicator={{ mode: 'fill' }}>
     {#each Object.entries(CONTROLLER_MODES) as [id, label]}
-      <button role="radio" aria-checked={$appearance.controller === id} class:on={$appearance.controller === id} on:click={() => set({ controller: id })}>
+      <button role="radio" disabled={$deckOn} aria-checked={$appearance.controller === id} class:on={$appearance.controller === id} on:click={() => set({ controller: id })}>
         {$t('controller.mode.' + id)}
       </button>
     {/each}
   </div>
   <span class="state" class:is-on={active}>
-    {#if $appearance.controller === 'on'}{$t('settings.controller.on')}
+    {#if $deckOn}{$t('settings.controller.onInDeck')}
+    {:else if $appearance.controller === 'on'}{$t('settings.controller.on')}
     {:else if $appearance.controller === 'off'}{$t('settings.controller.off')}
     {:else if active}{$t('settings.controller.onNow')}
     {:else}{$t('settings.controller.auto')}{/if}

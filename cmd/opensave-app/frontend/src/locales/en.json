@@ -2098,5 +2098,9 @@
   "deck.hint.searchSettings": "Search settings",
   "deck.home.findGames": "Find games on this device",
   "deck.home.trackGame": "Track a game",
-  "deck.home.welcome": "Nothing here yet"
+  "deck.home.welcome": "Nothing here yet",
+  "settings.controller.deckTriggers": "Settings' sections, or a screenful up or down",
+  "settings.controller.rightStick": "Right stick",
+  "settings.controller.deckScroll": "Scroll without moving the selection",
+  "settings.controller.onInDeck": "Always on in the Steam Deck layout"
 }

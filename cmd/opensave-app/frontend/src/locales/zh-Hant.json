@@ -1891,5 +1891,9 @@
   "deck.hint.searchSettings": "搜尋設定",
   "deck.home.findGames": "尋找此裝置上的遊戲",
   "deck.home.trackGame": "追蹤遊戲",
-  "deck.home.welcome": "這裡還沒有遊戲"
+  "deck.home.welcome": "這裡還沒有遊戲",
+  "settings.controller.deckTriggers": "設定的區段，或向上/向下捲動一頁",
+  "settings.controller.rightStick": "右搖桿",
+  "settings.controller.deckScroll": "捲動頁面而不移動選取",
+  "settings.controller.onInDeck": "在 Steam Deck 版面中一律開啟"
 }

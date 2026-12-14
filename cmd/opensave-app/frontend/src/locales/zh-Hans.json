@@ -1891,5 +1891,9 @@
   "deck.hint.searchSettings": "搜索设置",
   "deck.home.findGames": "查找此设备上的游戏",
   "deck.home.trackGame": "跟踪游戏",
-  "deck.home.welcome": "这里还没有游戏"
+  "deck.home.welcome": "这里还没有游戏",
+  "settings.controller.deckTriggers": "设置的分区，或向上/向下翻一屏",
+  "settings.controller.rightStick": "右摇杆",
+  "settings.controller.deckScroll": "滚动页面而不移动选择",
+  "settings.controller.onInDeck": "在 Steam Deck 布局中始终开启"
 }
