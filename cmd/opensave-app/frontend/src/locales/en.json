@@ -2088,5 +2088,9 @@
   "settings.controller.deckLayout.on": "On",
   "settings.controller.deckLayout.off": "Off",
   "deck.hint.choose": "Choose",
-  "deck.hint.snapshot": "Take snapshot"
+  "deck.hint.snapshot": "Take snapshot",
+  "settings.controller.deckX": "A game's menu, or its options on its page",
+  "settings.controller.deckY": "Search, or take a snapshot on a game's page",
+  "settings.controller.deckMenu": "Needs you",
+  "settings.controller.deckTabs": "The tabs along the top, or a game's own tabs on its page"
 }

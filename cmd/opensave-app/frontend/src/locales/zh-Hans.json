@@ -1881,5 +1881,9 @@
   "settings.controller.deckLayout.on": "开",
   "settings.controller.deckLayout.off": "关",
   "deck.hint.choose": "选择",
-  "deck.hint.snapshot": "拍摄快照"
+  "deck.hint.snapshot": "拍摄快照",
+  "settings.controller.deckX": "游戏菜单，在游戏页面上为其选项",
+  "settings.controller.deckY": "搜索，在游戏页面上为拍摄快照",
+  "settings.controller.deckMenu": "需要你处理",
+  "settings.controller.deckTabs": "顶部的标签页，在游戏页面上为游戏自己的标签页"
 }

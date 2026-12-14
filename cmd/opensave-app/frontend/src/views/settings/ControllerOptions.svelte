@@ -7,18 +7,30 @@
   import { CONTROLLER_MODES, controllerOn, padUsed } from '../../lib/controller.js';
   import { settings } from '../../lib/stores.js';
   import { t } from '../../lib/i18n.js';
+  import { deckOn } from '../../lib/decklayout.js';
 
   const set = (patch) => appearance.update((v) => ({ ...v, ...patch }));
 
   // What each button does, in the order someone reaches for them.
-  $: BUTTONS = [
-    { keys: ['D-pad', 'Left stick'], does: $t('settings.controller.move') },
-    { keys: ['A'], does: $t('settings.controller.press') },
-    { keys: ['B'], does: $t('settings.controller.close') },
-    { keys: ['X'], does: $t('settings.controller.menu') },
-    { keys: ['Y', 'Start'], does: $t('settings.controller.quickSwitcher') },
-    { keys: ['LB', 'RB'], does: $t('settings.controller.page') }
-  ];
+  // The Steam Deck layout gives Menu and Y jobs of their own (lib/decklayout.js).
+  $: BUTTONS = $deckOn
+    ? [
+        { keys: ['D-pad', 'Left stick'], does: $t('settings.controller.move') },
+        { keys: ['A'], does: $t('settings.controller.press') },
+        { keys: ['B'], does: $t('settings.controller.close') },
+        { keys: ['X'], does: $t('settings.controller.deckX') },
+        { keys: ['Y'], does: $t('settings.controller.deckY') },
+        { keys: ['☰'], does: $t('settings.controller.deckMenu') },
+        { keys: ['L1', 'R1'], does: $t('settings.controller.deckTabs') }
+      ]
+    : [
+        { keys: ['D-pad', 'Left stick'], does: $t('settings.controller.move') },
+        { keys: ['A'], does: $t('settings.controller.press') },
+        { keys: ['B'], does: $t('settings.controller.close') },
+        { keys: ['X'], does: $t('settings.controller.menu') },
+        { keys: ['Y', 'Start'], does: $t('settings.controller.quickSwitcher') },
+        { keys: ['LB', 'RB'], does: $t('settings.controller.page') }
+      ];
 
   $: active = controllerOn($appearance.controller, { deviceType: $settings?.deviceType, used: $padUsed });
 </script>
