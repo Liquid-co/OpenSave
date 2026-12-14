@@ -145,10 +145,10 @@
     min-width: 0;
   }
   .pair-title {
-    font-size: 0.95rem;
+    font-size: var(--text-md);
   }
   .pair-sub {
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     margin-top: 2px;
     white-space: nowrap;

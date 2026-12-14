@@ -349,9 +349,9 @@
     animation: stat-in 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
     animation-delay: calc(var(--i) * 50ms);
   }
+  /* Moving only: readable from its first frame. */
   @keyframes stat-in {
     from {
-      opacity: 0;
       transform: translateY(6px);
     }
   }
@@ -539,7 +539,7 @@
     align-items: baseline;
     gap: 12px;
     padding: 8px 16px;
-    font-size: 0.88rem;
+    font-size: var(--text-sm);
     line-height: 1.45;
   }
   .entry + .entry {
@@ -566,7 +566,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     font-weight: 800;
     color: var(--tone);
     background: var(--tone-bg);
@@ -600,7 +600,7 @@
   }
   .clock {
     flex-shrink: 0;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     font-variant-numeric: tabular-nums;
   }
@@ -610,7 +610,7 @@
     height: calc(100vh - var(--titlebar-h) - var(--statusbar-h) - 130px);
     overflow-y: auto;
     font-family: 'Cascadia Code', 'Consolas', monospace;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     padding: 14px;
   }
   .line {

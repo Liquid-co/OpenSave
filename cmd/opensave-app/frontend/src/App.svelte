@@ -291,7 +291,7 @@
   }
   .boot-hint {
     color: var(--text-dim) !important;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
   }
   .boot-logo {
     width: 72px;

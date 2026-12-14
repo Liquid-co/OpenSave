@@ -221,7 +221,10 @@
     flex-shrink: 0;
     border-radius: calc(10px * var(--round, 1));
     background: var(--accent-soft);
-    color: var(--accent-text);
+    /* The accent's text colour is made to read on the page, not on its own
+       tint: there it came to 4.0:1 (Night) and 3.7:1 (Daylight). Drawn part
+       of the way toward the text colour, it stays violet and reads. */
+    color: color-mix(in srgb, var(--accent-text) 40%, var(--text));
     display: flex;
     align-items: center;
     justify-content: center;

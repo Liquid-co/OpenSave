@@ -172,7 +172,7 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-dim);
   }
   .value input {
@@ -203,7 +203,7 @@
     border-radius: calc(8px * var(--round, 1));
     display: grid;
     place-items: center;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-weight: 700;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
     flex-shrink: 0;
@@ -217,7 +217,7 @@
     border-radius: calc(8px * var(--round, 1));
     color: var(--text);
     font-family: ui-monospace, monospace;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
   }
   .actions {
     display: flex;

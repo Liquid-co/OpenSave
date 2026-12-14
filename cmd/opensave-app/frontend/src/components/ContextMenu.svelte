@@ -123,7 +123,7 @@
     background: transparent;
     color: var(--text);
     font: inherit;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     text-align: left;
     white-space: nowrap;
     cursor: pointer;
@@ -146,7 +146,7 @@
     flex: 1;
   }
   .hint-text {
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   button.danger {

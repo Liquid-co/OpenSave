@@ -102,11 +102,11 @@
     margin-bottom: 10px;
   }
   h3 {
-    font-size: 1.05rem;
+    font-size: var(--text-base);
   }
   .progress {
     margin-top: 2px;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   ol {
@@ -127,7 +127,7 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     font-weight: 700;
     border: 1.5px solid var(--border-strong);
     color: var(--text-faint);
@@ -148,7 +148,7 @@
   }
   .title {
     font-weight: 600;
-    font-size: 0.92rem;
+    font-size: var(--text-md);
     display: flex;
     align-items: center;
     gap: 8px;
@@ -159,7 +159,7 @@
     font-weight: 500;
   }
   .tag {
-    font-size: 0.68rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     padding: 0 7px;
     border-radius: 999px;
@@ -168,7 +168,7 @@
   }
   .text {
     margin: 4px 0 10px;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     color: var(--text-dim);
     line-height: 1.5;
   }

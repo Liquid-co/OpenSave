@@ -317,13 +317,13 @@
     color: var(--accent-text);
   }
   .welcome h3 {
-    font-size: 1.3rem;
+    font-size: var(--text-xl);
     font-weight: 700;
     margin-bottom: 10px;
   }
   .welcome p {
     color: var(--text-dim);
-    font-size: 0.92rem;
+    font-size: var(--text-md);
     line-height: 1.55;
   }
   .welcome-actions {
@@ -334,7 +334,7 @@
     flex-wrap: wrap;
   }
   .welcome-hint {
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     margin-top: 16px;
   }

@@ -243,10 +243,10 @@
   }
   /* The theme's own: its colour, marked so it reads as "whatever the theme
      has" rather than one more colour. */
+  /* At full strength: dimmed, the letter fell under 4.5:1 on its swatch. */
   .own-mark {
-    font-size: 11px;
+    font-size: var(--text-xs);
     font-weight: 800;
-    opacity: 0.85;
   }
   .sep {
     width: 1px;

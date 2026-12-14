@@ -26,7 +26,7 @@
     background: var(--btn-bg);
     color: var(--text-dim);
     font: inherit;
-    font-size: 0.74rem;
+    font-size: var(--text-xs);
     line-height: 1.5;
     vertical-align: 1px;
     cursor: pointer;

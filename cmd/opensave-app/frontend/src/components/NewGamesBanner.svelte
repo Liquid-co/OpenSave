@@ -100,10 +100,10 @@
     min-width: 0;
   }
   .new-title {
-    font-size: 0.92rem;
+    font-size: var(--text-md);
   }
   .new-sub {
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     margin-top: 2px;
   }

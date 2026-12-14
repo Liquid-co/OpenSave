@@ -335,7 +335,7 @@
     border: 1px solid var(--border);
   }
   .kicker {
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.07em;
@@ -358,7 +358,7 @@
     color: var(--accent-text);
   }
   .me-name {
-    font-size: 1.02rem;
+    font-size: var(--text-base);
     font-weight: 700;
     white-space: nowrap;
     overflow: hidden;

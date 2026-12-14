@@ -127,7 +127,7 @@
 <style>
   .quiet {
     color: var(--text-faint);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
   }
   .own-app {
     margin-top: 16px;
@@ -148,7 +148,7 @@
     border: none;
     background: transparent;
     color: var(--text-faint);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     cursor: pointer;
     text-decoration: underline;
     padding: 2px 0;

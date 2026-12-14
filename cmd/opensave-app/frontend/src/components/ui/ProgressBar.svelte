@@ -27,14 +27,14 @@
     display: flex;
     align-items: center;
     gap: 9px;
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
     color: var(--text-dim);
   }
   .label :global(code) {
     background: var(--bg);
     padding: 1px 6px;
     border-radius: calc(4px * var(--round, 1));
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
   }
   .bar {
     height: 6px;

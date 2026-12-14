@@ -85,7 +85,7 @@
     background: transparent;
     color: var(--text);
     font: inherit;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     outline: none;
   }
   .group-head {
@@ -95,12 +95,12 @@
     margin: 16px 0 8px;
   }
   .title {
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     color: var(--text-dim);
   }
   .note {
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .grid {
@@ -147,7 +147,7 @@
     object-fit: cover;
   }
   .initials {
-    font-size: 1.1rem;
+    font-size: var(--text-lg);
     font-weight: 700;
     color: var(--text-faint);
   }
@@ -164,21 +164,21 @@
     color: var(--on-accent);
   }
   .name {
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .where {
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .none {
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
     color: var(--text-faint);
   }
 </style>

@@ -70,10 +70,10 @@
   }
   strong {
     color: var(--text);
-    font-size: 1.05rem;
+    font-size: var(--text-base);
   }
   span {
     color: var(--text-dim);
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
   }
 </style>

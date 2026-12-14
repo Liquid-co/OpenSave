@@ -300,7 +300,7 @@
   }
   .opt-sub {
     font-size: var(--text-sm);
-    color: var(--text-faint);
+    color: var(--text-dim);
   }
   .panel {
     display: flex;

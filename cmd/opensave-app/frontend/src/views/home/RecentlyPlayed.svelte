@@ -302,9 +302,9 @@
     animation: tile-rise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
     animation-delay: calc(var(--i) * 60ms);
   }
+  /* Moving only: readable from its first frame. */
   @keyframes tile-rise {
     from {
-      opacity: 0;
       transform: translateY(10px);
     }
   }

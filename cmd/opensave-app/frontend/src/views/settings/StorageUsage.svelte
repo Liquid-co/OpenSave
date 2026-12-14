@@ -176,7 +176,7 @@
     flex: none;
   }
   .total {
-    font-size: 1.5rem;
+    font-size: var(--text-xl);
     font-weight: 700;
     letter-spacing: -0.01em;
   }
@@ -205,7 +205,7 @@
     background: var(--bg-hover);
   }
   .game .name {
-    font-size: 0.88rem;
+    font-size: var(--text-sm);
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -224,20 +224,20 @@
     background: var(--accent);
   }
   .size {
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;
   }
   .game .meta {
     grid-column: 1 / -1;
-    font-size: 0.74rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     margin-top: 2px;
   }
   h4 {
     margin: 18px 0 0;
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -265,10 +265,10 @@
     flex-direction: column;
   }
   .what .name {
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
   }
   .what .meta {
-    font-size: 0.74rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     white-space: nowrap;
     overflow: hidden;
@@ -282,7 +282,7 @@
     border-radius: 999px;
     background: var(--accent-soft);
     color: var(--accent-text);
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     font-weight: 600;
   }
 </style>

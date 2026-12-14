@@ -376,7 +376,7 @@
   }
   .title {
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: var(--text-md);
   }
   .scroll {
     overflow-y: auto;
@@ -384,7 +384,7 @@
   }
   .section {
     margin: 10px 8px 4px;
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -453,7 +453,7 @@
     flex-direction: column;
   }
   .t {
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
     color: var(--text-dim);
   }
   .unread .t,
@@ -462,7 +462,7 @@
     font-weight: 600;
   }
   .d {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -478,7 +478,7 @@
   .empty {
     padding: 28px 16px;
     text-align: center;
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
     color: var(--text-faint);
   }
   .linklike {
@@ -487,7 +487,7 @@
     padding: 0;
     color: var(--accent-text);
     font: inherit;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     cursor: pointer;
   }
   .linklike:hover {

@@ -107,9 +107,9 @@
     display: inline-block;
     animation: num-in 0.24s cubic-bezier(0.2, 0.7, 0.2, 1.4) backwards;
   }
+  /* Moving only: the count is readable from its first frame. */
   @keyframes num-in {
     from {
-      opacity: 0;
       transform: translateY(-5px);
     }
   }

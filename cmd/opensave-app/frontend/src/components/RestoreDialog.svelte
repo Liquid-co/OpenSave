@@ -102,7 +102,7 @@
     overflow: auto;
   }
   .lead {
-    font-size: 0.92rem;
+    font-size: var(--text-md);
   }
   /* What it would do arrives as it is worked out: the summary, then the
      files a row after the row above. Movement only. */
@@ -123,7 +123,7 @@
     align-items: center;
     gap: 8px;
     color: var(--text-dim);
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
   }
   .files {
     list-style: none;
@@ -138,7 +138,7 @@
     align-items: center;
     gap: 10px;
     padding: 7px 12px;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     border-top: 1px solid var(--border);
   }
   .file:first-child {
@@ -161,7 +161,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
   }
   .loc {
     margin-right: 6px;
@@ -174,11 +174,11 @@
   .what,
   .size {
     color: var(--text-faint);
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     white-space: nowrap;
   }
   .safe {
-    font-size: 0.82rem;
+    font-size: var(--text-xs);
     color: var(--text-dim);
   }
   .actions {

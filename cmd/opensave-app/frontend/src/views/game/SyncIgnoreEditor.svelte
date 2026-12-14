@@ -149,7 +149,7 @@
     border-top: 1px solid var(--border);
   }
   h4 {
-    font-size: 0.92rem;
+    font-size: var(--text-md);
     font-weight: 600;
     margin-bottom: 6px;
   }
@@ -162,7 +162,7 @@
     border-radius: calc(8px * var(--round, 1));
     color: var(--text);
     font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-    font-size: 0.82rem;
+    font-size: var(--text-xs);
     line-height: 1.6;
     resize: vertical;
     outline: none;
@@ -198,7 +198,7 @@
     padding: 5px 10px;
     border-bottom: 1px solid var(--border);
     cursor: pointer;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
   }
   .file-row:last-child {
     border-bottom: 0;
@@ -220,7 +220,7 @@
   }
   .verdict {
     flex: 0 0 auto;
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .file-row.excluded .file-name {

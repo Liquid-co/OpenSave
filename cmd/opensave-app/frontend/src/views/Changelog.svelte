@@ -99,19 +99,19 @@
     margin-bottom: 26px;
   }
   h1 {
-    font-size: 1.5rem;
+    font-size: var(--text-xl);
     font-weight: 700;
     letter-spacing: -0.02em;
   }
   .sub {
     color: var(--text-dim);
-    font-size: 0.88rem;
+    font-size: var(--text-sm);
     margin-top: 4px;
   }
   .running {
     flex-shrink: 0;
     text-align: right;
-    font-size: 0.9rem;
+    font-size: var(--text-md);
     font-weight: 600;
     color: var(--accent-text);
     border: 1px solid var(--border);
@@ -121,7 +121,7 @@
   }
   .running span {
     display: block;
-    font-size: 0.66rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.07em;
@@ -163,14 +163,14 @@
   }
   .kicker {
     display: block;
-    font-size: 0.7rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.07em;
     color: var(--accent-text);
   }
   h2 {
-    font-size: 1.15rem;
+    font-size: var(--text-lg);
     font-weight: 700;
     letter-spacing: -0.01em;
   }
@@ -181,7 +181,7 @@
   }
   .next-none {
     margin-top: 12px;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     color: var(--text-dim);
   }
   .gh-link {

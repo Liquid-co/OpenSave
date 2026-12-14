@@ -241,7 +241,7 @@
 
 <style>
   .sub {
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .thumb {
@@ -277,7 +277,7 @@
   }
   .day {
     margin: 16px 0 8px;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     color: var(--text-faint);
   }
@@ -321,7 +321,7 @@
     flex-direction: column;
   }
   .line {
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     color: var(--text-dim);
   }
   .gname {
@@ -330,12 +330,12 @@
   }
   .count {
     margin-left: 6px;
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .clock {
     flex: none;
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .more {
@@ -349,7 +349,7 @@
   }
   .empty p {
     color: var(--text-faint);
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
   }
   /* In, one after another down the day: a short rise, movement only. One
      that arrives later comes in the same way, at the top. */

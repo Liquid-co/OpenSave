@@ -104,18 +104,18 @@
     margin-bottom: 12px;
   }
   h2 {
-    font-size: 1.4rem;
+    font-size: var(--text-xl);
     font-weight: 700;
   }
   .ver {
     color: var(--accent-text);
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: var(--text-md);
     margin-top: 2px;
   }
   .tagline {
     color: var(--text-dim);
-    font-size: 0.9rem;
+    font-size: var(--text-md);
     margin-top: 8px;
   }
   .meta {
@@ -123,13 +123,13 @@
     justify-content: center;
     gap: 22px;
     margin: 18px 0 14px;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     color: var(--text);
   }
   .meta span {
     display: block;
     color: var(--text-faint);
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin-bottom: 2px;
@@ -137,7 +137,7 @@
   .build {
     color: var(--text-faint);
     font-weight: 400;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
   }
   .links {
     display: flex;
@@ -157,11 +157,11 @@
     background: #4752c4;
   }
   .copy {
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .note {
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     margin-top: 12px;
     line-height: 1.5;

@@ -69,7 +69,7 @@
     border-left: 1px solid var(--border-strong);
     color: var(--text-dim);
     font: inherit;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     cursor: pointer;
   }
   .segmented button:first-child {
@@ -81,7 +81,7 @@
     font-weight: 600;
   }
   .state {
-    font-size: 0.82rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .state.is-on {
@@ -93,7 +93,7 @@
     gap: 7px 16px;
     align-items: center;
     margin: 16px 0 0;
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
   }
   dt {
     display: flex;
@@ -114,12 +114,12 @@
     background: var(--bg);
     color: var(--text);
     font: inherit;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     text-align: center;
   }
   .or {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .hint {

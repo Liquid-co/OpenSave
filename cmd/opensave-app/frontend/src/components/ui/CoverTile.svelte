@@ -156,7 +156,7 @@
   }
   .fallback-name {
     font-weight: 700;
-    font-size: 0.9rem;
+    font-size: var(--text-md);
     color: var(--text);
     line-height: 1.25;
     display: -webkit-box;
@@ -177,7 +177,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-weight: 700;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
   }
@@ -191,7 +191,7 @@
     gap: 4px;
     padding: 2px 8px;
     border-radius: 999px;
-    font-size: 0.68rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     background: rgba(0, 0, 0, 0.6);
     color: #d4d4da;
@@ -207,7 +207,7 @@
     z-index: 3;
     padding: 3px 9px;
     border-radius: 999px;
-    font-size: 0.68rem;
+    font-size: var(--text-xs);
     font-weight: 700;
     background: var(--accent);
     color: var(--on-accent);
@@ -252,7 +252,7 @@
   }
   .name {
     margin-top: 7px;
-    font-size: 0.82rem;
+    font-size: var(--text-xs);
     font-weight: 500;
     color: var(--text-dim);
     text-align: center;
@@ -265,7 +265,7 @@
   }
   .meta {
     margin-top: 2px;
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     text-align: center;
     white-space: nowrap;

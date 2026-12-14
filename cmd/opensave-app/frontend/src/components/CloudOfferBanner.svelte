@@ -138,15 +138,15 @@
     min-width: 0;
   }
   .offer-title {
-    font-size: 0.92rem;
+    font-size: var(--text-md);
   }
   .offer-sub {
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     margin-top: 2px;
   }
   .offer-warn {
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-dim, var(--text-faint));
     margin-top: 6px;
   }

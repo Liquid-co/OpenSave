@@ -234,7 +234,7 @@
     display: flex;
     gap: 10px;
     align-items: flex-start;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     color: var(--text-dim);
   }
   .state :global(svg) {
@@ -255,7 +255,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
   }
   .bygame li {
     display: flex;
@@ -264,7 +264,7 @@
   }
   .count {
     color: var(--text-faint);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
   }
   .fix {
     display: flex;
@@ -282,7 +282,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    font-size: 0.82rem;
+    font-size: var(--text-xs);
   }
   .damaged li {
     display: flex;
@@ -291,7 +291,7 @@
   }
   .why {
     color: var(--danger-text);
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     word-break: break-all;
   }
   .linklike {
@@ -306,7 +306,7 @@
   }
   .linklike.quiet {
     color: var(--text-faint);
-    font-size: 0.82rem;
+    font-size: var(--text-xs);
   }
   .schedule {
     display: flex;
@@ -320,7 +320,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     cursor: pointer;
   }
   .schedule .hint,

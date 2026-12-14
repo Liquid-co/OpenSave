@@ -249,9 +249,9 @@
     animation: tile-in 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
     animation-delay: calc(var(--i) * 32ms);
   }
+  /* Moving only: readable from its first frame, however slowly frames come. */
   @keyframes tile-in {
     from {
-      opacity: 0;
       transform: translateY(10px) scale(0.985);
     }
   }
@@ -269,7 +269,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-weight: 700;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
   }
@@ -319,7 +319,7 @@
   }
   .fallback span {
     font-weight: 700;
-    font-size: 1rem;
+    font-size: var(--text-base);
     color: var(--text-dim);
     text-align: center;
     overflow: hidden;
@@ -351,7 +351,7 @@
     fill: currentColor;
   }
   .tall .name {
-    font-size: 0.88rem;
+    font-size: var(--text-sm);
     margin-bottom: 3px;
   }
   /* Where the save stands. Quiet when all is well — a green dot on every
@@ -361,12 +361,12 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: var(--text-dim);
     min-width: 0;
   }
   .tall .status {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     gap: 6px;
   }
   .status-text {
@@ -432,7 +432,7 @@
   }
   .meta {
     margin-top: 4px;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
 </style>

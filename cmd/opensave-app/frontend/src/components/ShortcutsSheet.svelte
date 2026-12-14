@@ -55,13 +55,13 @@
   }
   dd {
     color: var(--text-dim);
-    font-size: 0.9rem;
+    font-size: var(--text-md);
   }
   kbd {
     min-width: 24px;
     text-align: center;
     font: inherit;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     padding: 3px 7px;
     border: 1px solid var(--border-strong);

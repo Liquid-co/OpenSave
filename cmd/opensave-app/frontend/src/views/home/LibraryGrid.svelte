@@ -21,8 +21,7 @@
   import ArrowUpNarrowWide from 'lucide-svelte/icons/arrow-up-narrow-wide';
   import { libraryView, gridColumns, filterRows, offeredFilters } from '../../lib/libraryview.js';
   import Dropdown from '../../components/ui/Dropdown.svelte';
-  import { gatedFlip, pop, slidingIndicator, unfold } from '../../lib/motion.js';
-  import { fade } from 'svelte/transition';
+  import { arrive, gatedFlip, pop, slidingIndicator, unfold } from '../../lib/motion.js';
   import LibraryTile from './LibraryTile.svelte';
   import LibraryViewOptions from './LibraryViewOptions.svelte';
   import { untrackGames } from '../../lib/gameactions.js';
@@ -271,7 +270,7 @@
       </button>
     </div>
   {:else}
-    <div class="tools" in:fade={{ duration: 140 }}>
+    <div class="tools" in:arrive={{ y: 4, duration: 140 }}>
     <label class="find">
       <Search size={14} />
       <input type="search" data-find placeholder={$t('home.library.searchPlaceholder')} bind:value={query} aria-label={$t('home.library.searchLabel')} />
@@ -600,7 +599,7 @@
   }
   .showing {
     margin-top: 12px;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .linklike {

@@ -101,7 +101,7 @@
     border-top: 1px solid var(--border);
   }
   h4 {
-    font-size: 0.92rem;
+    font-size: var(--text-md);
     font-weight: 600;
     margin-bottom: 6px;
   }
@@ -114,7 +114,7 @@
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
   }
   .row.unmapped {
     border-color: rgba(var(--warn-rgb), 0.4);
@@ -128,7 +128,7 @@
     flex: 1;
     min-width: 0;
     color: var(--text-dim);
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -148,7 +148,7 @@
     border: 1px solid var(--border-strong);
     border-radius: calc(8px * var(--round, 1));
     color: var(--text);
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     outline: none;
   }
 </style>

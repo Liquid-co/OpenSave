@@ -220,12 +220,12 @@
     background: transparent;
     color: var(--text);
     font: inherit;
-    font-size: 1rem;
+    font-size: var(--text-base);
     outline: none;
   }
   kbd {
     font: inherit;
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     padding: 2px 6px;
     border: 1px solid var(--border-strong);
     border-radius: calc(5px * var(--round, 1));
@@ -243,7 +243,7 @@
     gap: 10px;
     padding: 9px 12px;
     border-radius: calc(8px * var(--round, 1));
-    font-size: 0.92rem;
+    font-size: var(--text-md);
     color: var(--text);
     cursor: pointer;
   }
@@ -258,7 +258,7 @@
     text-overflow: ellipsis;
   }
   .kind {
-    font-size: 0.74rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   li :global(svg) {

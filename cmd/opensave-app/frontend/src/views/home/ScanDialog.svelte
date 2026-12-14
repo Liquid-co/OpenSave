@@ -562,7 +562,7 @@
     background: none;
     border: 0;
     padding: 2px 0;
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     color: var(--accent-text);
     cursor: pointer;
     text-align: center;

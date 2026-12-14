@@ -102,13 +102,13 @@
     flex-direction: column;
     gap: 5px;
     margin: 0;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     min-width: 0;
   }
   .quiet,
   .count {
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
     color: var(--text-dim);
     display: flex;
     align-items: center;
@@ -132,7 +132,7 @@
     align-items: center;
     gap: 9px;
     padding: 7px 12px;
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
     border-top: 1px solid var(--border);
   }
   .change:first-child {
@@ -159,12 +159,12 @@
     text-overflow: ellipsis;
   }
   .kind {
-    font-size: 0.74rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     width: 58px;
   }
   .sizes {
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;

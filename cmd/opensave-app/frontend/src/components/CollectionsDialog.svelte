@@ -132,7 +132,7 @@
     color: var(--warn);
   }
   .count {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .rename,
@@ -144,7 +144,7 @@
     border-radius: calc(8px * var(--round, 1));
     color: var(--text);
     font: inherit;
-    font-size: 0.88rem;
+    font-size: var(--text-sm);
     outline: none;
   }
   .rename:focus,

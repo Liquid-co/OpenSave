@@ -74,7 +74,7 @@
       {/each}
     </section>
   {:else}
-    <p class="empty">{$i18n('releases.empty')}</p>
+    <p class="no-notes">{$i18n('releases.empty')}</p>
   {/each}
 </div>
 
@@ -97,13 +97,13 @@
     border-bottom: 1px solid var(--border);
   }
   h3 {
-    font-size: 1.15rem;
+    font-size: var(--text-lg);
     font-weight: 700;
     color: var(--text);
     letter-spacing: -0.01em;
   }
   .date {
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   /* The release summary. Set slightly larger and softer than the entries
@@ -117,7 +117,7 @@
   }
   .intro p {
     margin: 0;
-    font-size: 0.92rem;
+    font-size: var(--text-md);
     line-height: 1.55;
     color: var(--text-muted, var(--text-faint));
   }
@@ -128,7 +128,7 @@
   }
   .kind {
     align-self: flex-start;
-    font-size: 0.68rem;
+    font-size: var(--text-xs);
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.07em;
@@ -175,7 +175,7 @@
   li {
     position: relative;
     padding-left: 16px;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     line-height: 1.6;
     color: var(--text-dim);
   }
@@ -201,13 +201,13 @@
     border-radius: calc(4px * var(--round, 1));
     padding: 1px 5px;
   }
-  .empty {
+  .no-notes {
     color: var(--text-faint);
-    font-size: 0.88rem;
+    font-size: var(--text-sm);
   }
 
   .compact li {
-    font-size: 0.83rem;
+    font-size: var(--text-sm);
   }
   .compact .notes,
   .compact.notes {

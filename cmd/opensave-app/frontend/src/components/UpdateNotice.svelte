@@ -112,11 +112,11 @@
     min-width: 0;
   }
   .title {
-    font-size: 0.92rem;
+    font-size: var(--text-md);
   }
   .sub {
     margin-top: 2px;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .bar {

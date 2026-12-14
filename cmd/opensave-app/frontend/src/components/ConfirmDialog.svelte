@@ -60,11 +60,11 @@
   }
   h3 {
     margin: 0 0 10px;
-    font-size: 1.05rem;
+    font-size: var(--text-base);
   }
   .message {
     color: var(--text-dim);
-    font-size: 0.92rem;
+    font-size: var(--text-md);
     line-height: 1.5;
     margin: 0 0 18px;
     word-break: break-word;

@@ -83,7 +83,7 @@
   }
   .intro {
     color: var(--text-dim);
-    font-size: 0.88rem;
+    font-size: var(--text-sm);
     margin: 0 0 12px;
   }
   .row {
