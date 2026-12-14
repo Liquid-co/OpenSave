@@ -11,10 +11,15 @@
   import CheckDigits from './ui/CheckDigits.svelte';
   import { get } from 'svelte/store';
   import { deckOn } from '../lib/decklayout.js';
+  import { giveFocusBack } from '../lib/focusback.js';
   // On the Steam Deck the request takes the focus as it arrives, so A answers
   // it once the numbers match; nothing else on screen is reachable as fast.
+  // Answered, it gives the focus back to where you were.
   const grab = (node) => {
-    if (get(deckOn)) setTimeout(() => node.isConnected && node.focus(), 350);
+    if (!get(deckOn)) return;
+    const before = document.activeElement;
+    setTimeout(() => node.isConnected && node.focus(), 350);
+    return { destroy: () => setTimeout(() => giveFocusBack(before)) };
   };
 
   let busy = false;
