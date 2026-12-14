@@ -9,11 +9,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/e2ee"
 	"github.com/opensave/opensave/internal/p2p/discovery"
 	"github.com/opensave/opensave/internal/p2p/pairing"
@@ -610,6 +614,13 @@ func (e *Engine) retryPendingResyncs(ctx context.Context) {
 		if ctx.Err() != nil {
 			return // shutting down; the failsafe picks these up next start
 		}
+		// A save folder that is not here cannot be synced, and retrying it
+		// every tick only logs the same failure. Dropped from the queue; the
+		// periodic reconcile picks it up once the folder is back.
+		if g, err := e.Store.GetGame(id); err == nil && saveFolderAbsent(g.SavePath) {
+			e.ClearPendingResync(id)
+			continue
+		}
 		e.Log("info", fmt.Sprintf("retrying interrupted sync for %s", id))
 		results, err := e.Sync.SyncGame(ctx, id, online)
 		if err == nil {
@@ -622,6 +633,22 @@ func (e *Engine) retryPendingResyncs(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// saveFolderAbsent reports whether a game's save folder is not on this device
+// — the same test as daemon.SaveFolderMissing, which this package cannot
+// import. For a single-file save it is the folder the file goes in that
+// counts: the file itself may not have been written yet.
+func saveFolderAbsent(savePath string) bool {
+	if savePath == "" {
+		return false
+	}
+	folder := savePath
+	if isFile, err := delta.ResolveLocalSaveFilePath(savePath); err == nil && isFile {
+		folder = filepath.Dir(savePath)
+	}
+	_, err := os.Stat(folder)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // SyncAllGames syncs every tracked game (used when a peer comes online).
@@ -639,6 +666,12 @@ func (e *Engine) SyncAllGames(ctx context.Context) {
 	}
 	for _, g := range games {
 		if !g.AutoSync {
+			continue
+		}
+		// Not on this device (a drive it doesn't have, a folder that is
+		// gone): nothing to sync, and it is shown as such on screen. Trying
+		// anyway logged an error for it against every peer, every pass.
+		if saveFolderAbsent(g.SavePath) {
 			continue
 		}
 		results, err := e.Sync.SyncGame(ctx, g.ID, online)
