@@ -25,7 +25,7 @@
   import { playLength } from '../../lib/format.js';
   import { canLaunch, cleanGameName, renameGame, untrackGame, MAX_GAME_NAME } from '../../lib/gameactions.js';
   import { restoreProgressText } from '../../lib/restoreprogress.js';
-  import { heroStatus, playedTotal } from '../../lib/gamepage.js';
+  import { heroStatus, heroStatusText, playedTotal } from '../../lib/gamepage.js';
   import { collections, isFavourite, toggleFavourite } from '../../lib/collections.js';
   import { arrive, motionOn } from '../../lib/motion.js';
   import { t } from '../../lib/i18n.js';
@@ -108,20 +108,7 @@
   $: activity = $syncActivity[game.id];
   $: conflict = !!$conflicts[game.id] || $locationConflicts.some((c) => c.gameId === game.id);
   $: status = heroStatus({ game, peers: $peers, activity, conflict });
-  $: statusText =
-    status.kind === 'playing'
-      ? $t('game.hero.playing')
-      : status.kind === 'syncing'
-        ? $t('game.hero.syncing', { n: status.percentage })
-        : status.kind === 'conflict'
-          ? $t('game.hero.conflict')
-          : status.kind === 'synced'
-            ? status.others
-              ? $t('game.hero.syncedMore', { device: status.device, when: ago(status.ms), n: status.others })
-              : $t('game.hero.synced', { device: status.device, when: ago(status.ms) })
-            : status.kind === 'never'
-              ? $t('game.hero.never')
-              : $t('game.hero.alone');
+  $: statusText = heroStatusText(status, $t, ago);
   const STATUS_ICON = { playing: Gamepad2, syncing: RefreshCw, conflict: TriangleAlert, synced: CircleCheck, never: CircleDashed, alone: Monitor };
 
   $: total = playedTotal(played, game);

@@ -35,7 +35,8 @@ const STICK = 0.6;
 /**
  * Starts listening. `isOn()` says whether navigation is on right now;
  * `actions` carries what the buttons do that is not moving focus:
- * {back, menu, palette, page(delta)}. Returns a function that stops it.
+ * {back, menu, palette, start, page(delta)}; `start` (the Menu button) does
+ * what `palette` does unless given. Returns a function that stops it.
  */
 export function startController({ isOn, actions, win = globalThis.window, doc = globalThis.document }) {
   if (!win) return () => {};
@@ -143,8 +144,10 @@ export function startController({ isOn, actions, win = globalThis.window, doc = 
           fire(name, now, false, () => actions.menu?.(doc.activeElement));
           break;
         case 'y':
-        case 'start':
           fire(name, now, false, () => actions.palette?.());
+          break;
+        case 'start':
+          fire(name, now, false, () => (actions.start ?? actions.palette)?.());
           break;
         case 'lb':
           fire(name, now, false, () => actions.page?.(-1));

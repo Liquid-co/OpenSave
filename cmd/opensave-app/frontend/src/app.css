@@ -40,6 +40,12 @@
   font-size: var(--text-base);
 }
 
+/* The Steam Deck layout (lib/decklayout.js) is read at arm's length: every
+   size on the type scale a step larger. */
+:root[data-deck='on'] {
+  font-size: 1.125rem;
+}
+
 /* Dark is the default and the design's home. */
 :root,
 :root[data-theme='dark'] {

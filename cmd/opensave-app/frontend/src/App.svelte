@@ -5,6 +5,13 @@
   import { applyMessage, wsConnected, view, toast, showAbout, cloudOffers, newGames, navigate, settings, games, availableUpdate, lookEvent } from './lib/stores.js';
   import { justUpdated, updateNotice } from './lib/update.js';
   import { startController, controllerOn, padUsed, pageStep } from './lib/controller.js';
+  import { deckLayoutOn, deckOn, deckTabStep, gameTabStep, needsYouOpen } from './lib/decklayout.js';
+  import { openDialogs } from './lib/dialogs.js';
+  import { closeSettings } from './lib/settingsmenu.js';
+  import DeckHeader from './components/deck/DeckHeader.svelte';
+  import DeckHints from './components/deck/DeckHints.svelte';
+  import DeckNeedsYou from './components/deck/DeckNeedsYou.svelte';
+  import DeckHome from './views/DeckHome.svelte';
   import { startFocusRing } from './lib/focusring.js';
   import { appearance } from './lib/appearance.js';
   import { locale, resolveLocale, t } from './lib/i18n.js';
@@ -62,7 +69,11 @@
   // Moving around with a controller, or the arrow keys the same way, when
   // that is on (lib/controller.js). The focus ring is drawn plainly then:
   // with no pointer, it is the only way to see where you are.
-  $: controllerActive = controllerOn($appearance.controller, { deviceType: $settings?.deviceType, used: $padUsed });
+  // The Steam Deck layout (lib/decklayout.js): the controller drives it.
+  $: deck = deckLayoutOn($appearance.deckLayout, { deviceType: $settings?.deviceType });
+  $: deckOn.set(deck);
+  $: document.documentElement.dataset.deck = deck ? 'on' : 'off';
+  $: controllerActive = deck || controllerOn($appearance.controller, { deviceType: $settings?.deviceType, used: $padUsed });
   $: document.documentElement.dataset.controller = controllerActive ? 'on' : 'off';
   // The document language follows the chosen locale ('system' resolved); a
   // wrong lang makes Windows render some Han characters with Japanese shapes.
@@ -76,7 +87,16 @@
         back: () => $view.name !== 'home' && navigate('home'),
         menu: (el) => el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
         palette: () => paletteOpen.set(true),
-        page: (delta) => navigate(pageStep($view.name, delta))
+        // On the Deck the Menu button is what needs you, and L1/R1 step
+        // through the tabs along the top, or a game's own tabs on its page.
+        start: () => (deck ? needsYouOpen.update((v) => !v) : paletteOpen.set(true)),
+        page: (delta) => {
+          if (!deck) return navigate(pageStep($view.name, delta));
+          if ($view.name === 'game' && !$settingsMenu) return gameTabStep.set({ delta, at: Date.now() });
+          const next = deckTabStep($settingsMenu ? 'settings' : $view.name, delta);
+          if ($settingsMenu && next !== 'settings') closeSettings();
+          navigate(next);
+        }
       }
     })
   );
@@ -168,7 +188,7 @@
 </script>
 
 <div class="shell">
-  <TitleBar />
+  {#if deck}<DeckHeader />{:else}<TitleBar />{/if}
   <div class="body">
     {#if bootError}
       <div class="boot-error">
@@ -183,7 +203,7 @@
         </p>
       </div>
     {:else if ready}
-      <Sidebar />
+      {#if !deck}<Sidebar />{/if}
       <!-- The page and its toasts: they sit at the bottom centre of the page,
            above the status bar and never over the sidebar. -->
       <div class="page">
@@ -207,7 +227,7 @@
         <div class="views">
           {#key $view.name}
             <div class="view">
-              <svelte:component this={views[$view.name] ?? Home} params={$view.params} />
+              <svelte:component this={deck && $view.name === 'home' ? DeckHome : views[$view.name] ?? Home} params={$view.params} />
             </div>
           {/key}
         </div>
@@ -221,7 +241,8 @@
       </div>
     {/if}
   </div>
-  <StatusBar />
+  {#if deck}<DeckHints view={$view.name} layer={$needsYouOpen ? 'needs' : $openDialogs > 0 ? 'dialog' : ''} />{:else}<StatusBar />{/if}
+  {#if ready && deck && $needsYouOpen}<DeckNeedsYou />{/if}
   {#if !ready || bootError}<Toasts floating />{/if}
   {#if ready}<ConflictDialog />{/if}
   <ConfirmDialog />

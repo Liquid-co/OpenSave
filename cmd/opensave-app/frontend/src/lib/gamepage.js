@@ -144,6 +144,26 @@ export function heroStatus({ game, peers = {}, activity = null, conflict = false
   return { kind: 'synced', device: synced[0].name, ms: synced[0].ms, others: synced.length - 1 };
 }
 
+/** heroStatus in words: `t` is the translator, `ago(ms)` says how long ago. */
+export function heroStatusText(status, t, ago) {
+  switch (status?.kind) {
+    case 'playing':
+      return t('game.hero.playing');
+    case 'syncing':
+      return t('game.hero.syncing', { n: status.percentage });
+    case 'conflict':
+      return t('game.hero.conflict');
+    case 'synced':
+      return status.others
+        ? t('game.hero.syncedMore', { device: status.device, when: ago(status.ms), n: status.others })
+        : t('game.hero.synced', { device: status.device, when: ago(status.ms) });
+    case 'never':
+      return t('game.hero.never');
+    default:
+      return t('game.hero.alone');
+  }
+}
+
 /** Played time across every device, from Activity's entry for the game,
  *  else this device's own total. */
 export function playedTotal(reportGame, game) {

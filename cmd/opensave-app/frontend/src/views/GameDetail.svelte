@@ -24,6 +24,7 @@
   import DevicesTab from './game/DevicesTab.svelte';
   import SettingsTab from './game/SettingsTab.svelte';
   import Camera from 'lucide-svelte/icons/camera';
+  import { gameTabStep, deckOn } from '../lib/decklayout.js';
 
   export let params = {};
 
@@ -50,6 +51,15 @@
   // settings does; otherwise the history.
   const tabFor = (p) => (tabs.some((x) => x.id === p?.tab) ? p.tab : 'history');
   let tab = tabFor(params);
+  // L1 and R1 on the Steam Deck: this page's own tabs (lib/decklayout.js).
+  let stepAt = Date.now();
+  $: onStep($gameTabStep);
+  function onStep(step) {
+    if (!step || step.at <= stepAt) return;
+    stepAt = step.at;
+    const i = tabs.findIndex((x) => x.id === tab);
+    pickTab(tabs[(i + step.delta + tabs.length) % tabs.length].id);
+  }
   // Which way the last tab pick went, for the way the tab comes in: +18 from
   // the right, -18 from the left, 0 the first time.
   let from = 0;
@@ -151,6 +161,7 @@
       </div>
 
       <div class="tabbar">
+        {#if $deckOn}<span class="glyph" aria-hidden="true">L1</span>{/if}
         <div class="tabs" role="tablist" use:slidingIndicator={{ mode: 'underline' }}>
           {#each tabs as tb (tb.id)}
             <button role="tab" aria-selected={tab === tb.id} class:active={tab === tb.id} on:click={() => pickTab(tb.id)}>
@@ -158,6 +169,7 @@
             </button>
           {/each}
         </div>
+        {#if $deckOn}<span class="glyph" aria-hidden="true">R1</span>{/if}
         {#if tab === 'history'}
           <button class="btn small take" on:click={takeSnapshot}><Camera size={15} />{$i18n('game.hero.takeSnapshot')}</button>
         {/if}
@@ -257,5 +269,18 @@
     from {
       transform: translateX(var(--from));
     }
+  }
+  .glyph {
+    display: inline-grid;
+    place-items: center;
+    align-self: center;
+    min-width: 30px;
+    height: 28px;
+    padding: 0 7px;
+    border-radius: 14px;
+    background: var(--btn-bg-hover);
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-weight: 700;
   }
 </style>

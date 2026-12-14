@@ -78,6 +78,7 @@ export const SETTINGS_INDEX = [
   ['storage', 'maxManual', 'settings.storage.maxManual'],
   ['storage', 'applyLimits', 'settings.storage.applyLimits', 'settings.storage.applyLimitsHint'],
 
+  ['controller', 'deckLayout', 'settings.controller.deckLayout', 'settings.controller.deckLayoutHint'],
   ['controller', 'controller', 'settings.general.controller', 'settings.controller.hint'],
 
   ['advanced', 'port', 'settings.advanced.daemonPort', 'settings.advanced.daemonPortHint'],
