@@ -120,7 +120,9 @@ export function focusables(doc = globalThis.document) {
   const dialogs = doc.querySelectorAll(LAYERS);
   const scope = dialogs.length ? dialogs[dialogs.length - 1] : doc.body;
   return [...scope.querySelectorAll(FOCUSABLE)].filter((el) => {
-    if (el.closest('[hidden], [aria-hidden="true"]')) return false;
+    // [data-spatial-skip]: reached by its own buttons, not the D-pad (the
+    // Steam Deck's tabs, which L1 and R1 move between).
+    if (el.closest('[hidden], [aria-hidden="true"], [data-spatial-skip]')) return false;
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   });

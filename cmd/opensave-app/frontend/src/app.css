@@ -45,6 +45,21 @@
 :root[data-deck='on'] {
   font-size: 1.125rem;
 }
+/* What a thumb presses: nothing under 44px tall. */
+:root[data-deck='on'] .btn {
+  min-height: 44px;
+}
+:root[data-deck='on'] .btn.small {
+  min-height: 38px;
+}
+:root[data-deck='on'] :where(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea) {
+  min-height: 44px;
+}
+/* Dialogs stop short of the button hints along the bottom. */
+:root[data-deck='on'] .overlay,
+:root[data-deck='on'] .backdrop[role='presentation'] {
+  padding-bottom: 68px;
+}
 
 /* Dark is the default and the design's home. */
 :root,
@@ -766,6 +781,11 @@ h2.page-title {
 }
 .focus-ring.on {
   opacity: 1;
+}
+/* On the Steam Deck, read at arm's length: heavier, with a glow. */
+:root[data-deck='on'] .focus-ring {
+  border-width: 3px;
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.25);
 }
 .focus-ring.jump {
   transition: none;

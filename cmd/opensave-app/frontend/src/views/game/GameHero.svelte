@@ -310,7 +310,7 @@
         <div><dt>{$t('game.hero.snapshots')}</dt><dd><button class="link" on:click={() => dispatch('tab', 'history')}>{snapCount}</button></dd></div>
       </dl>
     </div>
-    <div class="actions">
+    <div class="actions" data-deck-start>
       {#if canLaunch(game)}
         <button class="btn play" disabled={$busy} on:click={launchGame}><Play size={16} />{$t('game.hero.play')}</button>
       {/if}

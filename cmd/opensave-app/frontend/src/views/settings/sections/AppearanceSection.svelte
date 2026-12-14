@@ -24,6 +24,7 @@
   import Upload from 'lucide-svelte/icons/upload';
   import { hasBoth } from '../../../lib/themes.js';
   import { forcedColors } from '../../../lib/motion.js';
+  import { deckOn } from '../../../lib/decklayout.js';
   import ThemeCards from '../ThemeCards.svelte';
   import { systemReducesMotion } from '../../../lib/motion.js';
   import { sidebar, chooseSidebar, SIDEBAR_MODES } from '../../../lib/shell.js';
@@ -185,9 +186,12 @@
   <SettingRow id="backdropCycle" label={$t('settings.appearance.backdropCycle')} hint={$t('settings.appearance.backdropCycleHint')}>
     <Switch checked={$appearance.backdropCycle} disabled={$appearance.backdrop !== 'cover'} label={$t('settings.appearance.backdropCycle')} on:change={(e) => set({ backdropCycle: e.detail })} />
   </SettingRow>
-  <SettingRow id="sidebar" label={$t('settings.appearance.sidebar')}>
-    <Segmented options={sidebarOptions} value={$sidebar.mode} label={$t('settings.appearance.sidebar')} on:change={(e) => sidebar.update((v) => chooseSidebar(v, e.detail))} />
-  </SettingRow>
+  <!-- The Steam Deck layout has no sidebar, and its own Library. -->
+  {#if !$deckOn}
+    <SettingRow id="sidebar" label={$t('settings.appearance.sidebar')}>
+      <Segmented options={sidebarOptions} value={$sidebar.mode} label={$t('settings.appearance.sidebar')} on:change={(e) => sidebar.update((v) => chooseSidebar(v, e.detail))} />
+    </SettingRow>
+  {/if}
   <SettingRow id="size" label={$t('settings.appearance.size')} control="s-scale">
     <Select
       id="s-scale"
@@ -205,11 +209,13 @@
   </SettingRow>
 </SettingGroup>
 
-<SettingGroup title={$t('settings.general.library')}>
-  <SettingRow id="library" label={$t('settings.general.library')} hint={$t('settings.general.libraryHint')} under>
-    <LibraryViewOptions />
-  </SettingRow>
-</SettingGroup>
+{#if !$deckOn}
+  <SettingGroup title={$t('settings.general.library')}>
+    <SettingRow id="library" label={$t('settings.general.library')} hint={$t('settings.general.libraryHint')} under>
+      <LibraryViewOptions />
+    </SettingRow>
+  </SettingGroup>
+{/if}
 {/if}
 
 <style>

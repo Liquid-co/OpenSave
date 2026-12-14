@@ -4,7 +4,7 @@
   // of the ones played recently and a row of every game. Arrows or the stick
   // move between them; A opens; X gives a game's menu.
   import { onDestroy, onMount, tick } from 'svelte';
-  import { peers, syncActivity, conflicts, locationConflicts, navigate } from '../lib/stores.js';
+  import { peers, syncActivity, conflicts, locationConflicts, navigate, stateLoaded } from '../lib/stores.js';
   import { visibleGames, canLaunch, runGameAction } from '../lib/gameactions.js';
   import { recentlyPlayed, playedFromReport } from '../lib/libraryhome.js';
   import { recentHidden } from '../lib/recenthidden.js';
@@ -14,6 +14,10 @@
   import { api, gameCover } from '../lib/api.js';
   import { t } from '../lib/i18n.js';
   import LibraryBackdrop from './home/LibraryBackdrop.svelte';
+  import ScanDialog from './home/ScanDialog.svelte';
+  import TrackGameDialog from './home/TrackGameDialog.svelte';
+  import ScanSearch from 'lucide-svelte/icons/scan-search';
+  import Plus from 'lucide-svelte/icons/plus';
   import CoverImage from '../components/CoverImage.svelte';
   import DefaultCover from '../components/ui/DefaultCover.svelte';
   import Play from 'lucide-svelte/icons/play';
@@ -21,6 +25,11 @@
   import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
 
   export let params = {};
+
+  // Finding games on this device, from the end of the grid (or the empty page).
+  let scanner;
+  let scanning = false;
+  let showTrack = false;
 
   let played = {};
   onMount(async () => {
@@ -81,7 +90,7 @@
           {heroStatusText(status, $t, ago)}
         </div>
       {/if}
-      <div class="actions" bind:this={actionsEl}>
+      <div class="actions" data-deck-start bind:this={actionsEl}>
         {#if conflict}
           <button class="btn primary big" on:click={() => navigate('conflict', { gameId: game.id })}>{$t('conflictDialog.chooseSave')}</button>
         {/if}
@@ -107,22 +116,42 @@
       </section>
     {/if}
 
+    <!-- Every game, as a grid: a long library is a few presses down, not
+         dozens along. The name shows on the one selected. -->
     <section class="row" aria-labelledby="deck-all">
       <h2 id="deck-all">{$t('deck.home.all')} <span class="n">{$visibleGames.length}</span></h2>
-      <div class="strip">
+      <div class="grid">
         {#each $visibleGames as g (g.id)}
           <button class="tile tall" title={g.name} on:focus={keepInView} on:click={() => navigate('game', { gameId: g.id })} on:contextmenu={(e) => openGameMenu(e, g)}>
             <DefaultCover name={g.name} />
             <CoverImage src={gameCover(g, true)} alt="" />
+            <span class="name">{g.name}</span>
           </button>
         {/each}
+        <button class="tile tall add" on:focus={keepInView} disabled={scanning} on:click={() => scanner.start()}>
+          <ScanSearch size={30} /><span>{$t('deck.home.findGames')}</span>
+        </button>
+        <button class="tile tall add" on:focus={keepInView} on:click={() => (showTrack = true)}>
+          <Plus size={30} /><span>{$t('deck.home.trackGame')}</span>
+        </button>
       </div>
     </section>
-  {:else}
-    <p class="none">{$t('deck.home.none')}</p>
+  {:else if $stateLoaded}
+    <section class="spot empty">
+      <h1>{$t('deck.home.welcome')}</h1>
+      <p class="kicker">{$t('deck.home.none')}</p>
+      <div class="actions" bind:this={actionsEl}>
+        <button class="btn primary big" disabled={scanning} on:click={() => scanner.start()}><ScanSearch size={20} />{$t('deck.home.findGames')}</button>
+        <button class="btn big" on:click={() => (showTrack = true)}><Plus size={20} />{$t('deck.home.trackGame')}</button>
+      </div>
+    </section>
   {/if}
 </div>
 
+<ScanDialog bind:this={scanner} bind:scanning />
+{#if showTrack}
+  <TrackGameDialog on:close={() => (showTrack = false)} />
+{/if}
 <style>
   .deck-home {
     position: relative;
@@ -228,9 +257,49 @@
     width: 282px;
     height: 159px;
   }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 124px);
+    gap: 16px 14px;
+    padding: 6px;
+    margin: -6px;
+  }
   .tall {
-    width: 112px;
-    height: 168px;
+    width: 124px;
+    height: 186px;
+  }
+  /* The name of the one selected, over the foot of its cover. */
+  .tall .name {
+    opacity: 0;
+    transition: opacity 0.12s;
+  }
+  .tall:focus .name,
+  .tall:hover .name {
+    opacity: 1;
+  }
+  .add {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px;
+    border: 2px dashed var(--border-strong);
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-dim);
+    font: inherit;
+    font-size: var(--text-base);
+    font-weight: 600;
+    text-align: center;
+  }
+  .add:focus,
+  .add:hover {
+    color: var(--text);
+    border-color: var(--accent);
+  }
+  .empty {
+    margin-top: 90px;
   }
   .name {
     position: absolute;
@@ -250,9 +319,5 @@
     outline: 3px solid var(--accent);
     outline-offset: 3px;
   }
-  .none {
-    margin-top: 80px;
-    font-size: var(--text-lg);
-    color: var(--text-dim);
-  }
+
 </style>

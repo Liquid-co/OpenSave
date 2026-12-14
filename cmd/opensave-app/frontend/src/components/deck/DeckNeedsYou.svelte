@@ -3,7 +3,7 @@
   // it over the page, each item its own row with one thing to do, and A does
   // it. Nothing here pops up by itself: a new item shows for a moment as one
   // line at the top (the toasts), then waits here.
-  import { onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { games, conflicts, locationConflicts, pairingRequests, cloudOffers, newGames, navigate } from '../../lib/stores.js';
   import { waitingOnYou, waitingText } from '../../lib/notifications.js';
   import { needsYouOpen } from '../../lib/decklayout.js';
@@ -30,10 +30,16 @@
     if (item.go) navigate(item.go.view, item.go.params ?? {});
   }
 
+  // In on the first item; out, back to where you were.
   let list;
+  let before = null;
   onMount(async () => {
+    before = document.activeElement;
     await tick();
     list?.querySelector('button')?.focus();
+  });
+  onDestroy(() => {
+    if (before?.isConnected && (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected)) before.focus();
   });
 </script>
 

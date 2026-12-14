@@ -1874,7 +1874,7 @@
   "deck.home.open": "開啟",
   "deck.home.recent": "最近玩過",
   "deck.home.all": "所有遊戲",
-  "deck.home.none": "還沒有遊戲。在你其他裝置上追蹤的遊戲會出現在「需要你處理」中。",
+  "deck.home.none": "尋找此裝置上有存檔的遊戲，或者在其他裝置上追蹤的遊戲會出現在「需要你處理」中。",
   "settings.controller.deckLayout": "Steam Deck 版面",
   "settings.controller.deckLayoutHint": "頁面以分頁顯示，遊戲排成列，底部顯示各按鍵的作用，適合用控制器操作。「自動」會在 Steam Deck 或掌機上開啟。",
   "settings.controller.deckLayout.auto": "自動",
@@ -1885,5 +1885,11 @@
   "settings.controller.deckX": "遊戲選單，在遊戲頁面上為其選項",
   "settings.controller.deckY": "搜尋，在遊戲頁面上為建立快照",
   "settings.controller.deckMenu": "需要你處理",
-  "settings.controller.deckTabs": "頂端的分頁，在遊戲頁面上為遊戲自己的分頁"
+  "settings.controller.deckTabs": "頂端的分頁，在遊戲頁面上為遊戲自己的分頁",
+  "deck.hint.keyboard": "鍵盤",
+  "deck.hint.sections": "區段",
+  "deck.hint.searchSettings": "搜尋設定",
+  "deck.home.findGames": "尋找此裝置上的遊戲",
+  "deck.home.trackGame": "追蹤遊戲",
+  "deck.home.welcome": "這裡還沒有遊戲"
 }

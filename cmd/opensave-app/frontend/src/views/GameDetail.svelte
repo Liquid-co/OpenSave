@@ -1,4 +1,5 @@
 <script>
+  import { tick } from 'svelte';
   // A game's page: its own art behind the top, the game and where its save
   // stands (GameHero), where the save has been over two weeks (SaveTimeline),
   // then four tabs: History, Branches, Devices, Settings.
@@ -59,6 +60,12 @@
     stepAt = step.at;
     const i = tabs.findIndex((x) => x.id === tab);
     pickTab(tabs[(i + step.delta + tabs.length) % tabs.length].id);
+    // Into the tab just shown: its first control, so DOWN goes on from there
+    // rather than back through the cover and the timeline.
+    tick().then(() => {
+      const panel = document.querySelector('main [role="tabpanel"]:not([hidden])');
+      panel?.querySelector('button:not([disabled]), input:not([disabled]):not([type="hidden"]), [tabindex="0"]')?.focus();
+    });
   }
   // Which way the last tab pick went, for the way the tab comes in: +18 from
   // the right, -18 from the left, 0 the first time.

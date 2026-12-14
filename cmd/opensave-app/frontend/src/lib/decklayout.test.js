@@ -21,4 +21,9 @@ describe('the Steam Deck layout', () => {
     expect(deckHints('game').map((h) => h[0])).toContain('L1 R1');
     expect(deckHints('home', 'needs').map((h) => h[0])).toEqual(['A', 'B']);
   });
+  it('in Settings: sections on L2/R2, search on Y; the keyboard when typing', () => {
+    expect(deckHints('home', 'settings').map((h) => h[0])).toEqual(['A', 'L2 R2', 'Y', 'B']);
+    expect(deckHints('home', 'settings', { textField: true })[0][0]).toBe('STEAM + X');
+    expect(deckHints('home', 'needs', { textField: true }).map((h) => h[0])).toEqual(['A', 'B']);
+  });
 });

@@ -17,6 +17,8 @@
   import { t } from '../lib/i18n.js';
   import { adoptOutsideChanges, changedFields, createAutosave } from '../lib/autosave.js';
   import { settingsMenu, closeSettings, SECTIONS, searchSettings } from '../lib/settingsmenu.js';
+  import { sectionStep } from '../lib/decklayout.js';
+  import { navigate } from '../lib/stores.js';
   import { holdsDialog } from '../lib/dialogs.js';
   import { dialogOut, slidingIndicator, rise } from '../lib/motion.js';
   import { backdropClose } from '../lib/backdrop.js';
@@ -46,6 +48,15 @@
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
   import Wrench from 'lucide-svelte/icons/wrench';
   import Info from 'lucide-svelte/icons/info';
+
+  /** The Steam Deck layout's Settings (lib/decklayout.js): a page of its own
+   *  under the tabs rather than a menu over the app, made to be worked from a
+   *  controller. The sections are a list down the left; moving onto one shows
+   *  it, A or right goes into it, B comes back out to the list and B again
+   *  leaves Settings; L2 and R2 step between sections; Y searches. */
+  export let page = false;
+  // Only a menu over the app holds the dialog count (lib/dialogs.js).
+  const holdIf = (node, on) => (on ? holdsDialog(node) : undefined);
 
   const ICONS = {
     general: SlidersHorizontal,
@@ -188,7 +199,9 @@
   // ── Search ──
   let query = '';
   let searchEl;
-  $: results = searchSettings(query, $t);
+  // Rows the Steam Deck layout does not show are not found on it either.
+  const NOT_ON_DECK = new Set(['sidebar', 'library']);
+  $: results = searchSettings(query, $t).filter((r) => !(page && NOT_ON_DECK.has(r.id)));
   function goTo(entry) {
     query = '';
     saveNow();
@@ -209,7 +222,18 @@
   }
 
   function keys(e) {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && page) {
+      // B: out of a section to the list, then out of Settings. Said done, so
+      // the controller does not also go back a page.
+      e.stopPropagation();
+      e.preventDefault();
+      if (query) query = '';
+      else if (body?.contains(document.activeElement)) focusSection();
+      else {
+        close();
+        navigate('home');
+      }
+    } else if (e.key === 'Escape') {
       e.stopPropagation();
       if (query) query = '';
       else close();
@@ -219,27 +243,69 @@
     }
   }
   let panel;
-  onMount(() => {
-    if (!panel.contains(document.activeElement)) panel.focus();
+  let sectionsEl;
+  onMount(async () => {
+    if (page) {
+      await tick();
+      focusSection();
+    } else if (!panel.contains(document.activeElement)) panel.focus();
   });
+
+  // ── On the Deck ──
+  function focusSection() {
+    const el = sectionsEl?.querySelector(`[data-section="${section}"]`);
+    el?.focus();
+    el?.scrollIntoView({ block: 'nearest' });
+  }
+  // Moving onto a section shows it, as a console's settings do: what is in
+  // it is there before you go in.
+  function sectionFocused(id) {
+    if (page && id !== section && !query) show(id);
+  }
+  // A on a section goes into it: to the first thing in it you can change.
+  async function enter(id) {
+    if (id !== section) show(id);
+    if (!page) return;
+    await tick();
+    await tick();
+    const first = body?.querySelector('button:not([disabled]), input:not([disabled]):not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])');
+    (first ?? sectionsEl?.querySelector(`[data-section="${section}"]`))?.focus();
+    first?.scrollIntoView({ block: 'center' });
+  }
+  // L2 / R2.
+  let stepAt = Date.now();
+  $: onSectionStep($sectionStep);
+  async function onSectionStep(step) {
+    if (!page || !step || step.at <= stepAt) return;
+    stepAt = step.at;
+    // Out of the update this was called from: a store changed inside it
+    // leaves `section`, worked out earlier in the same pass, behind.
+    await tick();
+    const i = SECTIONS.indexOf(section);
+    show(SECTIONS[(i + step.delta + SECTIONS.length) % SECTIONS.length]);
+    await tick();
+    focusSection();
+  }
 </script>
 
-<div class="overlay" out:dialogOut|global use:backdropClose={close} role="presentation" on:keydown={keys}>
-  <div class="menu" bind:this={panel} tabindex="-1" role="dialog" aria-modal="true" use:holdsDialog aria-labelledby="settings-title">
-    <nav aria-label={$t('settings.title')}>
+<div class:overlay={!page} class:spage={page} out:dialogOut|global use:backdropClose={page ? () => {} : close} role="presentation" on:keydown={keys}>
+  <div class:menu={!page} class:smenu={page} bind:this={panel} tabindex="-1" role={page ? 'region' : 'dialog'} aria-modal={page ? null : 'true'} use:holdIf={!page} aria-labelledby="settings-title">
+    <svelte:element this={page ? 'aside' : 'nav'} class="side" aria-label={$t('settings.title')}>
       <h2 id="settings-title">{$t('settings.title')}</h2>
       <label class="search">
         <Search size={15} />
         <input bind:this={searchEl} bind:value={query} placeholder={$t('settings.menu.search')} aria-label={$t('settings.menu.search')} spellcheck="false" />
         {#if query}
           <button class="clear" aria-label={$t('common.close')} on:click={() => (query = '')}><X size={13} /></button>
+        {:else if page}
+          <span class="glyph" aria-hidden="true">Y</span>
         {:else}
           <kbd>/</kbd>
         {/if}
       </label>
-      <div class="sections" use:slidingIndicator={{ mode: 'fill', className: 'nav-mark' }}>
+      <div class="sections" bind:this={sectionsEl} use:slidingIndicator={{ mode: 'fill', className: 'nav-mark' }}>
         {#each SECTIONS as id}
-          <button class:on={!query && section === id} aria-current={!query && section === id ? 'page' : null} on:click={() => show(id)}>
+          <button data-section={id} class:on={!query && section === id} aria-current={!query && section === id ? 'page' : null} on:focus={() => sectionFocused(id)} on:click={() => (page ? enter(id) : show(id))}>
             <svelte:component this={ICONS[id]} size={16} />{$t('settings.section.' + id)}
           </button>
         {/each}
@@ -247,7 +313,7 @@
       <div class="foot">
         <span>OpenSave {appVersion}</span>
       </div>
-    </nav>
+    </svelte:element>
 
     <div class="pane">
       <header>
@@ -275,7 +341,7 @@
             {/if}
           </span>
         {/if}
-        <button class="shut" title={$t('settings.menu.close')} aria-label={$t('settings.menu.close')} on:click={close}><X size={18} /></button>
+        {#if !page}<button class="shut" title={$t('settings.menu.close')} aria-label={$t('settings.menu.close')} on:click={close}><X size={18} /></button>{/if}
       </header>
 
       <div class="body" bind:this={body} on:change={saveNow} on:keydown={(e) => e.key === 'Enter' && e.target.matches('input') && saveNow()} role="presentation">
@@ -322,7 +388,8 @@
     padding: 24px;
     background: var(--overlay);
   }
-  .menu {
+  .menu,
+  .smenu {
     width: min(1080px, 100%);
     height: min(720px, 100%);
     display: flex;
@@ -335,7 +402,7 @@
   }
 
   /* The sections, down the left. */
-  nav {
+  .side {
     flex: none;
     width: 252px;
     display: flex;
@@ -586,8 +653,69 @@
 
   /* A narrow window: the sections take less room. */
   @media (max-width: 820px) {
-    nav {
+    .side {
       width: 200px;
     }
+  }
+
+  /* ── The Steam Deck's Settings: a page between the tabs and the button
+     hints, everything a step larger, made for a thumb on a D-pad. ── */
+  .spage {
+    position: fixed;
+    inset: 60px 0 52px 0;
+    z-index: 5;
+    display: flex;
+    background: var(--bg);
+  }
+  .smenu {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .spage .side {
+    width: 330px;
+    padding: 22px 18px 16px 28px;
+    gap: 16px;
+  }
+  .spage .search {
+    min-height: 48px;
+  }
+  .spage .sections {
+    gap: 2px;
+    overflow-y: auto;
+  }
+  .spage .sections button {
+    min-height: 48px;
+    padding: 0 16px;
+    gap: 14px;
+    font-size: var(--text-lg);
+    white-space: nowrap;
+  }
+  .spage .sections button :global(svg) {
+    width: 20px;
+    height: 20px;
+  }
+  .spage .pane header {
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+  .spage .body {
+    padding-left: 32px;
+    padding-right: 32px;
+    scroll-padding: 24px 0;
+  }
+  .glyph {
+    display: inline-grid;
+    place-items: center;
+    min-width: 26px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 12px;
+    background: var(--btn-bg-hover);
+    color: var(--text);
+    font-size: var(--text-xs);
+    font-weight: 700;
   }
 </style>

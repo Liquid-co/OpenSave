@@ -9,6 +9,13 @@
   import { t, segments } from '../lib/i18n.js';
   import Link from 'lucide-svelte/icons/link';
   import CheckDigits from './ui/CheckDigits.svelte';
+  import { get } from 'svelte/store';
+  import { deckOn } from '../lib/decklayout.js';
+  // On the Steam Deck the request takes the focus as it arrives, so A answers
+  // it once the numbers match; nothing else on screen is reachable as fast.
+  const grab = (node) => {
+    if (get(deckOn)) setTimeout(() => node.isConnected && node.focus(), 350);
+  };
 
   let busy = false;
   let seen = new Set(); // request ids we've already chimed for
@@ -62,7 +69,7 @@
           </div>
           <div class="pair-actions">
             <button class="btn small" disabled={busy} on:click={() => reject(req)}>{$t('pairing.ignore')}</button>
-            <button class="btn small primary" disabled={busy} on:click={() => approve(req)}>{$t('pairing.approve')}</button>
+            <button class="btn small primary" use:grab disabled={busy} on:click={() => approve(req)}>{$t('pairing.approve')}</button>
           </div>
         </div>
         {#if req.checkCode}
@@ -159,5 +166,9 @@
     display: flex;
     gap: 8px;
     flex-shrink: 0;
+  }
+  :global([data-deck='on']) .pair-wrap {
+    top: 70px;
+    width: min(620px, calc(100vw - 40px));
   }
 </style>

@@ -1874,7 +1874,7 @@
   "deck.home.open": "打开",
   "deck.home.recent": "最近玩过",
   "deck.home.all": "所有游戏",
-  "deck.home.none": "还没有游戏。在你其他设备上跟踪的游戏会出现在“需要你处理”中。",
+  "deck.home.none": "查找此设备上有存档的游戏，或者在其他设备上跟踪的游戏会出现在“需要你处理”中。",
   "settings.controller.deckLayout": "Steam Deck 布局",
   "settings.controller.deckLayoutHint": "页面以标签显示，游戏排成行，底部显示各按键的作用，适合用手柄操作。“自动”会在 Steam Deck 或掌机上打开。",
   "settings.controller.deckLayout.auto": "自动",
@@ -1885,5 +1885,11 @@
   "settings.controller.deckX": "游戏菜单，在游戏页面上为其选项",
   "settings.controller.deckY": "搜索，在游戏页面上为拍摄快照",
   "settings.controller.deckMenu": "需要你处理",
-  "settings.controller.deckTabs": "顶部的标签页，在游戏页面上为游戏自己的标签页"
+  "settings.controller.deckTabs": "顶部的标签页，在游戏页面上为游戏自己的标签页",
+  "deck.hint.keyboard": "键盘",
+  "deck.hint.sections": "分区",
+  "deck.hint.searchSettings": "搜索设置",
+  "deck.home.findGames": "查找此设备上的游戏",
+  "deck.home.trackGame": "跟踪游戏",
+  "deck.home.welcome": "这里还没有游戏"
 }

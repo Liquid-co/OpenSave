@@ -2081,7 +2081,7 @@
   "deck.home.open": "Open",
   "deck.home.recent": "Recently played",
   "deck.home.all": "All games",
-  "deck.home.none": "No games yet. Games tracked on your other devices show up in Needs you.",
+  "deck.home.none": "Find the games on this device that have saves, or games tracked on your other devices show up in Needs you.",
   "settings.controller.deckLayout": "Steam Deck layout",
   "settings.controller.deckLayoutHint": "Pages as tabs, your games in rows and what each button does along the bottom, for playing with a controller. Automatic turns it on on a Steam Deck or a handheld.",
   "settings.controller.deckLayout.auto": "Automatic",
@@ -2092,5 +2092,11 @@
   "settings.controller.deckX": "A game's menu, or its options on its page",
   "settings.controller.deckY": "Search, or take a snapshot on a game's page",
   "settings.controller.deckMenu": "Needs you",
-  "settings.controller.deckTabs": "The tabs along the top, or a game's own tabs on its page"
+  "settings.controller.deckTabs": "The tabs along the top, or a game's own tabs on its page",
+  "deck.hint.keyboard": "Keyboard",
+  "deck.hint.sections": "Sections",
+  "deck.hint.searchSettings": "Search settings",
+  "deck.home.findGames": "Find games on this device",
+  "deck.home.trackGame": "Track a game",
+  "deck.home.welcome": "Nothing here yet"
 }

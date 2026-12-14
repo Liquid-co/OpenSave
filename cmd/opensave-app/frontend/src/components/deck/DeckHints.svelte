@@ -5,7 +5,8 @@
   import { t } from '../../lib/i18n.js';
   export let view = 'home';
   export let layer = '';
-  $: hints = deckHints(view, layer);
+  export let textField = false;
+  $: hints = deckHints(view, layer, { textField });
 </script>
 
 <footer class="deck-hints" aria-label={$t('deck.buttons')}>

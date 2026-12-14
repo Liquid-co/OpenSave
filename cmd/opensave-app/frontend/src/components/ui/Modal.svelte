@@ -10,10 +10,12 @@
   // dismissed while it is writing something.
   import { holdsDialog } from '../../lib/dialogs.js';
   import { dialogOut } from '../../lib/motion.js';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import X from 'lucide-svelte/icons/x';
   import { backdropClose } from '../../lib/backdrop.js';
   import { t } from '../../lib/i18n.js';
+  import { get } from 'svelte/store';
+  import { deckOn } from '../../lib/decklayout.js';
 
   export let title = '';
   /** A lucide icon component drawn before the title. */
@@ -36,8 +38,22 @@
   // is told where it is. Opened from the keyboard, focus was left behind on
   // the page, and Escape went nowhere.
   let panel;
+  // Closed, it gives the focus back to what opened it, so a keyboard or a
+  // controller carries on from there rather than from nowhere.
+  let opener = null;
+  onDestroy(() => {
+    const now = document.activeElement;
+    if (opener?.isConnected && (!now || !now.isConnected || panel?.contains(now) || !now.matches('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))) opener.focus();
+  });
   onMount(() => {
-    if (!panel.contains(document.activeElement)) panel.focus();
+    opener = document.activeElement !== document.body ? document.activeElement : null;
+    if (panel.contains(document.activeElement)) return;
+    // On the Steam Deck the first thing to press, so the D-pad starts there
+    // and not on the close button.
+    const first = get(deckOn)
+      ? panel.querySelector('.body button:not([disabled]), .body input:not([disabled]):not([type="hidden"]), .body [tabindex]:not([tabindex="-1"]), :scope > :not(.head) button:not([disabled])')
+      : null;
+    (first ?? panel).focus();
   });
 </script>
 

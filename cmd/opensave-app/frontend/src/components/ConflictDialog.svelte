@@ -28,6 +28,7 @@
   import { isHandheld } from '../lib/devices.js';
   import { deviceSlots } from '../lib/activityview.js';
   import { conflictTags, clockNote, fileSides, choiceOutcome } from '../lib/conflictview.js';
+  import { deckOn } from '../lib/decklayout.js';
   import CoverImage from './CoverImage.svelte';
   import DefaultCover from './ui/DefaultCover.svelte';
   import Chevron from './ui/Chevron.svelte';
@@ -235,10 +236,23 @@
   // Focus comes into the dialog as it opens, so Escape and the arrows work
   // straight away and a screen reader is told where it is.
   let panel;
+  let opener = null;
   $: if (entry && panel) focusPanel();
-  async function focusPanel() {
+  $: if (!entry && opener) giveBack();
+  async function giveBack() {
+    const was = opener;
+    opener = null;
     await tick();
-    if (panel && !panel.contains(document.activeElement)) panel.focus();
+    const now = document.activeElement;
+    if (was.isConnected && (!now || !now.isConnected || panel?.contains(now) || !now.matches('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))) was.focus();
+  }
+  async function focusPanel() {
+    if (!opener && document.activeElement && document.activeElement !== document.body && !panel.contains(document.activeElement)) opener = document.activeElement;
+    await tick();
+    if (!panel || panel.contains(document.activeElement)) return;
+    // From a controller: on the first save, ready to move between the two.
+    const first = $deckOn ? panel.querySelector('.pick input') : null;
+    (first ?? panel).focus();
   }
   function onKey(e) {
     if (e.key === 'Escape') {
@@ -538,8 +552,14 @@
     border-color: var(--accent);
     background: linear-gradient(0deg, var(--accent-soft), var(--accent-soft)), var(--bg);
   }
+  /* Over the whole card, unseen: moving from a controller goes card to card,
+     and the focus ring is drawn round the card. */
   .pick input {
     position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
     opacity: 0;
     pointer-events: none;
   }

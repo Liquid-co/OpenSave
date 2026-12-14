@@ -21,7 +21,7 @@
   $: waiting = waitingOnYou({ games: $games, conflicts: $conflicts, locationConflicts: $locationConflicts, pairingRequests: $pairingRequests, cloudOffers: $cloudOffers, newGames: $newGames });
 </script>
 
-<header class="deck-head">
+<header class="deck-head" data-spatial-skip>
   <img class="mark" src={logoUrl} alt="OpenSave" />
   <span class="glyph" aria-hidden="true">L1</span>
   <div class="tabs" role="tablist" aria-label={$t('deck.pages')}>

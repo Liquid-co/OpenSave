@@ -27,7 +27,10 @@ export function controllerOn(mode, { deviceType = 'desktop', used = false } = {}
 }
 
 // Standard gamepad mapping.
-const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, back: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
+const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
+// The right stick scrolls: past this much tilt, by up to SCROLL_MAX pixels a frame.
+const SCROLL_DEAD = 0.2;
+const SCROLL_MAX = 22;
 const REPEAT_FIRST = 380;
 const REPEAT_EVERY = 110;
 const STICK = 0.6;
@@ -35,8 +38,10 @@ const STICK = 0.6;
 /**
  * Starts listening. `isOn()` says whether navigation is on right now;
  * `actions` carries what the buttons do that is not moving focus:
- * {back, menu, palette, start, page(delta)}; `start` (the Menu button) does
- * what `palette` does unless given. Returns a function that stops it.
+ * {back, menu, palette, start, page(delta), trigger(delta), scroll(dy)};
+ * `start` (the Menu button) does what `palette` does unless given; `trigger`
+ * is L2/R2, and `scroll` the right stick, by pixels. Returns a function that
+ * stops it.
  */
 export function startController({ isOn, actions, win = globalThis.window, doc = globalThis.document }) {
   if (!win) return () => {};
@@ -107,7 +112,7 @@ export function startController({ isOn, actions, win = globalThis.window, doc = 
     for (const dir of ['up', 'down', 'left', 'right']) {
       if (pressed(pad, PAD[dir]) || stick === dir) down.add(dir);
     }
-    for (const name of ['a', 'b', 'x', 'y', 'lb', 'rb', 'start', 'back']) {
+    for (const name of ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'start', 'back']) {
       if (pressed(pad, PAD[name])) down.add(name);
     }
     if (down.size && !get(padUsed)) padUsed.set(true);
@@ -155,9 +160,21 @@ export function startController({ isOn, actions, win = globalThis.window, doc = 
         case 'rb':
           fire(name, now, false, () => actions.page?.(1));
           break;
+        case 'lt':
+          fire(name, now, true, () => actions.trigger?.(-1));
+          break;
+        case 'rt':
+          fire(name, now, true, () => actions.trigger?.(1));
+          break;
       }
     }
     for (const b of [...held.keys()]) if (!down.has(b)) held.delete(b);
+    // The right stick: reading a long page without moving the selection.
+    const ry = pad.axes[3] ?? 0;
+    if (isOn() && Math.abs(ry) > SCROLL_DEAD) {
+      const tilt = (Math.abs(ry) - SCROLL_DEAD) / (1 - SCROLL_DEAD);
+      actions.scroll?.(Math.sign(ry) * Math.round(tilt * tilt * SCROLL_MAX + 2));
+    }
   }
   const connect = () => {
     if (!frame) frame = win.requestAnimationFrame(poll);

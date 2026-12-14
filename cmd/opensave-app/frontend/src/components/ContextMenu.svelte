@@ -160,4 +160,11 @@
     margin: 5px 6px;
     background: var(--border);
   }
+  /* On the Steam Deck: rows a thumb lands on. */
+  :global([data-deck='on']) button {
+    min-height: 44px;
+    padding: 0 14px;
+    gap: 12px;
+    font-size: var(--text-base);
+  }
 </style>

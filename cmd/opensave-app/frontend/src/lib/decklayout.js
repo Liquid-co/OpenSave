@@ -35,15 +35,38 @@ export const deckOn = writable(false);
 /** Whether "Needs you" is open (the Menu button). */
 export const needsYouOpen = writable(false);
 
+/** A request for Settings to move between its sections (L2/R2 there). */
+export const sectionStep = writable(null);
+
+/** Whether a text field has the focus: the hint bar says how to bring up the
+ *  Deck's keyboard then, which is not obvious from a controller. */
+export const typing = writable(false);
+
+/** Whether an element takes typed text (the on-screen keyboard's business). */
+export const isTextField = (el) =>
+  !!el?.matches?.('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]), textarea, [contenteditable="true"]');
+
 /**
  * What each button does now, for the bar along the bottom: [glyph, catalog
- * key]. `layer` is what is open over the page: 'needs' (Needs you), 'dialog'
- * (any other), or ''.
+ * key]. `layer` is what is open over the page: 'needs' (Needs you),
+ * 'settings', 'dialog' (any other), or ''. `textField`: one has the focus.
  */
-export function deckHints(view, layer = '') {
+export function deckHints(view, layer = '', { textField = false } = {}) {
+  const keyboard = textField ? [['STEAM + X', 'deck.hint.keyboard']] : [];
   if (layer === 'needs') return [['A', 'deck.hint.open'], ['B', 'deck.hint.close']];
-  if (layer === 'dialog') return [['A', 'deck.hint.select'], ['B', 'deck.hint.close']];
+  if (layer === 'dialog') return [...keyboard, ['A', 'deck.hint.select'], ['B', 'deck.hint.close']];
+  if (layer === 'settings') return [...keyboard, ['A', 'deck.hint.select'], ['L2 R2', 'deck.hint.sections'], ['Y', 'deck.hint.searchSettings'], ['B', 'deck.hint.back']];
   if (view === 'game') return [['A', 'deck.hint.select'], ['L1 R1', 'deck.hint.tabs'], ['X', 'deck.hint.options'], ['Y', 'deck.hint.snapshot'], ['B', 'deck.hint.back']];
   if (view === 'home') return [['A', 'deck.hint.select'], ['X', 'deck.hint.gameMenu'], ['Y', 'deck.hint.search'], ['☰', 'deck.hint.needsYou'], ['B', 'deck.hint.back']];
-  return [['A', 'deck.hint.select'], ['Y', 'deck.hint.search'], ['☰', 'deck.hint.needsYou'], ['B', 'deck.hint.back']];
+  return [...keyboard, ['A', 'deck.hint.select'], ['Y', 'deck.hint.search'], ['☰', 'deck.hint.needsYou'], ['B', 'deck.hint.back']];
+}
+
+/** The element the right stick scrolls: the nearest one around `el` that
+ *  scrolls up and down, else `fallback`. */
+export function scrollerOf(el, fallback = null, win = globalThis.window) {
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    const o = win?.getComputedStyle?.(n).overflowY;
+    if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 1) return n;
+  }
+  return fallback;
 }

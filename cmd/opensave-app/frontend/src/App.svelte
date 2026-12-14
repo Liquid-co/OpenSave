@@ -1,12 +1,12 @@
 <script>
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import { initApi, connectWS, native, api } from './lib/api.js';
   import { startSharedLook } from './lib/sharedlook.js';
   import { runGameAction } from './lib/gameactions.js';
   import { applyMessage, wsConnected, view, toast, showAbout, cloudOffers, newGames, navigate, settings, games, availableUpdate, lookEvent } from './lib/stores.js';
   import { justUpdated, updateNotice } from './lib/update.js';
   import { startController, controllerOn, padUsed, pageStep } from './lib/controller.js';
-  import { deckLayoutOn, deckOn, deckTabStep, gameTabStep, needsYouOpen } from './lib/decklayout.js';
+  import { deckLayoutOn, deckOn, deckTabStep, gameTabStep, needsYouOpen, sectionStep, typing, isTextField, scrollerOf } from './lib/decklayout.js';
   import { openDialogs } from './lib/dialogs.js';
   import { closeSettings } from './lib/settingsmenu.js';
   import DeckHeader from './components/deck/DeckHeader.svelte';
@@ -81,6 +81,45 @@
   $: document.documentElement.lang = resolveLocale($locale);
   // The highlight on what the keyboard or the controller has selected.
   onMount(() => startFocusRing());
+  // Leaving the Deck's Settings page shows the page that was under it again:
+  // focus goes there, so the next A does something.
+  let settingsWas = false;
+  $: settingsChanged(!!$settingsMenu);
+  function settingsChanged(open) {
+    if (deck && settingsWas && !open) tick().then(refocusPage);
+    settingsWas = open;
+  }
+  function focusPageStart() {
+    if ($settingsMenu) return; // Settings puts it on its own list
+    const now = document.activeElement;
+    if (now && now !== document.body && now.isConnected && document.querySelector('main')?.contains(now)) return;
+    const main = document.querySelector('main');
+    // A page can say where it starts ([data-deck-start]: the game's Play, the
+    // spotlight); otherwise its first control.
+    const el =
+      main?.querySelector('[data-deck-start] button:not([disabled])') ??
+      main?.querySelector('button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), [tabindex="0"]');
+    el?.focus();
+  }
+  // Any page arriving on the Deck, by a tab, a game, a link or B.
+  let shownView = null;
+  $: if (deck && ready && $view !== shownView) {
+    shownView = $view;
+    tick().then(() => tick()).then(focusPageStart);
+  }
+  function refocusPage() {
+    const main = document.querySelector('main');
+    if (!main || (document.activeElement && document.activeElement !== document.body)) return;
+    const el = main.querySelector('[data-deck-start] button:not([disabled])') ?? main.querySelector('button:not([disabled]), a[href], [tabindex="0"]');
+    el?.focus();
+  }
+  // Whether a text field has the focus, for the Deck's hint about its keyboard.
+  onMount(() => {
+    const check = () => typing.set(isTextField(document.activeElement));
+    document.addEventListener('focusin', check);
+    document.addEventListener('focusout', () => setTimeout(check));
+    return () => document.removeEventListener('focusin', check);
+  });
   onMount(() =>
     startController({
       isOn: () => controllerActive,
@@ -94,10 +133,20 @@
           el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
         },
         palette: () => {
+          // Y in the Deck's Settings: its own search.
+          if (deck && $settingsMenu && !$openDialogs) return document.querySelector('.spage .search input')?.focus();
           const game = deck && $view.name === 'game' && !$settingsMenu && !$openDialogs ? $games[$view.params?.gameId] : null;
           if (game) return runGameAction('snapshot', game);
           paletteOpen.set(true);
         },
+        // L2 / R2: Settings' sections on the Deck; elsewhere a screenful up or down.
+        trigger: (delta) => {
+          if (deck && $settingsMenu && !$openDialogs) return sectionStep.set({ delta, at: Date.now() });
+          const box = scrollerOf(document.activeElement, document.querySelector('main'));
+          box?.scrollBy({ top: delta * box.clientHeight * 0.8, behavior: 'smooth' });
+        },
+        // The right stick reads on without moving the selection.
+        scroll: (dy) => scrollerOf(document.activeElement, document.querySelector(deck && $settingsMenu ? '.spage .body' : 'main'))?.scrollBy({ top: dy }),
         // On the Deck the Menu button is what needs you, and L1/R1 step
         // through the tabs along the top, or a game's own tabs on its page.
         start: () => (deck ? needsYouOpen.update((v) => !v) : paletteOpen.set(true)),
@@ -107,6 +156,9 @@
           const next = deckTabStep($settingsMenu ? 'settings' : $view.name, delta);
           if ($settingsMenu && next !== 'settings') closeSettings();
           navigate(next);
+          // On the new page, something selected at once: A does something,
+          // and the ring shows where you are.
+          tick().then(() => tick()).then(focusPageStart);
         }
       }
     })
@@ -235,7 +287,8 @@
              is the same page and does not. The page being left goes at once
              and the next is there at once: nothing waits on an animation to
              be seen, so a click answers even when frames come slowly. -->
-        <div class="views">
+        <!-- Behind the Deck's Settings page: out of reach of the D-pad. -->
+        <div class="views" aria-hidden={deck && $settingsMenu ? 'true' : undefined} inert={deck && $settingsMenu ? true : undefined}>
           {#key $view.name}
             <div class="view">
               <svelte:component this={deck && $view.name === 'home' ? DeckHome : views[$view.name] ?? Home} params={$view.params} />
@@ -252,7 +305,7 @@
       </div>
     {/if}
   </div>
-  {#if deck}<DeckHints view={$view.name} layer={$needsYouOpen ? 'needs' : $openDialogs > 0 ? 'dialog' : ''} />{:else}<StatusBar />{/if}
+  {#if deck}<DeckHints view={$view.name} layer={$needsYouOpen ? 'needs' : $openDialogs > 0 ? 'dialog' : $settingsMenu ? 'settings' : ''} textField={$typing} />{:else}<StatusBar />{/if}
   {#if ready && deck && $needsYouOpen}<DeckNeedsYou />{/if}
   {#if !ready || bootError}<Toasts floating />{/if}
   {#if ready}<ConflictDialog />{/if}
@@ -262,7 +315,7 @@
   <RestoreDialog />
   <DropOverlay />
   <CollectionsDialog />
-  {#if ready && $settingsMenu}<SettingsMenu />{/if}
+  {#if ready && $settingsMenu}<SettingsMenu page={deck} />{/if}
   {#if ready}<PairingBanner />{/if}
 </div>
 
