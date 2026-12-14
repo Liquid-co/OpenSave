@@ -1,4 +1,5 @@
 <script>
+  import { deckOn } from '../lib/decklayout.js';
   // Ctrl+K: type a few letters of a game, a page or an action and press
   // Enter. Everything in it is also somewhere on screen; this is the way to
   // it that does not need the mouse or knowing where it is.
@@ -156,7 +157,7 @@
         spellcheck="false"
         autocomplete="off"
       />
-      <kbd>Esc</kbd>
+      <kbd>{$deckOn ? 'B' : 'Esc'}</kbd>
     </div>
     <ul id="palette-results" role="listbox" bind:this={listEl}>
       {#each results as entry, i}

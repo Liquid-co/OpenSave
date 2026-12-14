@@ -124,12 +124,19 @@ export function startController({ isOn, actions, win = globalThis.window, doc = 
         case 'down':
         case 'left':
         case 'right':
-          fire(name, now, true, () => regain() || moveFocus(name, doc));
+          fire(name, now, true, () => {
+            // A field that owns a list (search's results): up and down go
+            // through the list, as its arrow keys do.
+            const el = doc.activeElement;
+            if (ownsList(el) && (name === 'up' || name === 'down')) return press(el, name === 'up' ? 'ArrowUp' : 'ArrowDown');
+            regain() || moveFocus(name, doc);
+          });
           break;
         case 'a':
           fire(name, now, false, () => {
             if (regain()) return;
             const el = doc.activeElement;
+            if (ownsList(el)) return press(el, 'Enter');
             if (el && el !== doc.body) el.click();
           });
           break;
@@ -189,6 +196,14 @@ export function startController({ isOn, actions, win = globalThis.window, doc = 
     win.removeEventListener('gamepadconnected', connect);
     if (frame) win.cancelAnimationFrame(frame);
   };
+}
+
+/** A text field that owns a list it moves through by the arrow keys. */
+const ownsList = (el) => !!el?.matches?.('[role="combobox"], [aria-activedescendant]');
+
+/** A key as the keyboard would send it, to what has the focus. */
+function press(el, key) {
+  el.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }));
 }
 
 /** The page after (or before) the one showing, round the sidebar. */
