@@ -5,7 +5,7 @@ import { arrivalMessage, arrivalNote, incompleteSnapshotsMessage, newGamesNote }
 import { toDesktop } from './notify.js';
 import { t } from './i18n.js';
 import { createToasts, restoreKey } from './toasts.js';
-import { openSettings } from './settingsmenu.js';
+import { openSettings, closeSettings, settingsMenu } from './settingsmenu.js';
 import { restoreProgressText } from './restoreprogress.js';
 import { api } from './api.js';
 
@@ -123,6 +123,8 @@ export function navigate(name, params = {}) {
     conflictOpen.set(params?.gameId ? { gameId: params.gameId, root: params.root ?? '' } : null);
     return;
   }
+  // Going to a page leaves Settings, which would otherwise stay over it.
+  if (get(settingsMenu)) closeSettings();
   view.set({ name, params });
 }
 

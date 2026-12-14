@@ -1,4 +1,5 @@
 <script>
+  import { holdsLayer } from '../../lib/dialogs.js';
   // A menu that drops from the control it belongs to: under it, lined up with
   // its edge, at least as wide as it, and folding back into it. For the
   // Library's split buttons and its Sort. (Right-click menus are
@@ -60,6 +61,7 @@
 {#if open}
   <div
     class="dropdown align-{align}"
+    use:holdsLayer
     role="menu"
     aria-label={label}
     tabindex="-1"

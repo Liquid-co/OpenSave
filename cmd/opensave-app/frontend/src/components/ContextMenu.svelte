@@ -1,4 +1,5 @@
 <script>
+  import { holdsLayer } from '../lib/dialogs.js';
   // Draws whatever lib/contextmenu.js was asked to open. Kept inside the
   // window: a menu opened near the right or bottom edge flips to the other
   // side of the pointer instead of running off it.
@@ -70,7 +71,7 @@
 {#if $contextMenu}
   <!-- Anywhere outside the menu closes it, the way a system menu does. -->
   <div class="catcher" role="presentation" on:mousedown={closeMenu} on:contextmenu|preventDefault={closeMenu} on:wheel={closeMenu}></div>
-  <div class="menu" class:measuring={pos.measuring} role="menu" bind:this={el} style="left: {pos.left}px; top: {pos.top}px">
+  <div class="menu" use:holdsLayer class:measuring={pos.measuring} role="menu" bind:this={el} style="left: {pos.left}px; top: {pos.top}px">
     {#each $contextMenu.items as item}
       {#if item === null}
         <div class="sep" role="separator"></div>

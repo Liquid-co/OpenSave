@@ -7,6 +7,7 @@
   import { games, conflicts, locationConflicts, pairingRequests, cloudOffers, newGames, navigate } from '../../lib/stores.js';
   import { waitingOnYou, waitingText } from '../../lib/notifications.js';
   import { needsYouOpen } from '../../lib/decklayout.js';
+  import { giveFocusBack } from '../../lib/focusback.js';
   import { holdsDialog } from '../../lib/dialogs.js';
   import { dialogOut } from '../../lib/motion.js';
   import { backdropClose } from '../../lib/backdrop.js';
@@ -38,13 +39,12 @@
     await tick();
     list?.querySelector('button')?.focus();
   });
-  onDestroy(() => {
-    if (before?.isConnected && (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected)) before.focus();
-  });
+  let panelEl;
+  onDestroy(() => giveFocusBack(before, panelEl));
 </script>
 
 <div class="overlay" out:dialogOut|global use:backdropClose={close} on:keydown={(e) => e.key === 'Escape' && close()} role="presentation">
-  <section class="panel" role="dialog" aria-modal="true" aria-labelledby="deck-ny" use:holdsDialog>
+  <section class="panel" bind:this={panelEl} role="dialog" aria-modal="true" aria-labelledby="deck-ny" use:holdsDialog>
     <div class="head">
       <h2 id="deck-ny">{$t('deck.needsYou')}</h2>
       <span class="count">{items.length}</span>

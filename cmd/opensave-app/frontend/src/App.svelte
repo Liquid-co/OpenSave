@@ -7,7 +7,7 @@
   import { justUpdated, updateNotice } from './lib/update.js';
   import { startController, controllerOn, padUsed, pageStep } from './lib/controller.js';
   import { deckLayoutOn, deckOn, deckTabStep, gameTabStep, needsYouOpen, sectionStep, typing, isTextField, scrollerOf } from './lib/decklayout.js';
-  import { openDialogs } from './lib/dialogs.js';
+  import { openDialogs, openLayers } from './lib/dialogs.js';
   import { closeSettings } from './lib/settingsmenu.js';
   import DeckHeader from './components/deck/DeckHeader.svelte';
   import DeckHints from './components/deck/DeckHints.svelte';
@@ -305,7 +305,7 @@
       </div>
     {/if}
   </div>
-  {#if deck}<DeckHints view={$view.name} layer={$needsYouOpen ? 'needs' : $openDialogs > 0 ? 'dialog' : $settingsMenu ? 'settings' : ''} textField={$typing} />{:else}<StatusBar />{/if}
+  {#if deck}<DeckHints view={$view.name} layer={$needsYouOpen ? 'needs' : $openDialogs > 0 || $openLayers > 0 ? 'dialog' : $settingsMenu ? 'settings' : ''} textField={$typing} />{:else}<StatusBar />{/if}
   {#if ready && deck && $needsYouOpen}<DeckNeedsYou />{/if}
   {#if !ready || bootError}<Toasts floating />{/if}
   {#if ready}<ConflictDialog />{/if}

@@ -16,6 +16,7 @@
   import { t } from '../../lib/i18n.js';
   import { get } from 'svelte/store';
   import { deckOn } from '../../lib/decklayout.js';
+  import { giveFocusBack } from '../../lib/focusback.js';
 
   export let title = '';
   /** A lucide icon component drawn before the title. */
@@ -41,17 +42,14 @@
   // Closed, it gives the focus back to what opened it, so a keyboard or a
   // controller carries on from there rather than from nowhere.
   let opener = null;
-  onDestroy(() => {
-    const now = document.activeElement;
-    if (opener?.isConnected && (!now || !now.isConnected || panel?.contains(now) || !now.matches('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))) opener.focus();
-  });
+  onDestroy(() => giveFocusBack(opener, panel));
   onMount(() => {
     opener = document.activeElement !== document.body ? document.activeElement : null;
     if (panel.contains(document.activeElement)) return;
     // On the Steam Deck the first thing to press, so the D-pad starts there
     // and not on the close button.
     const first = get(deckOn)
-      ? panel.querySelector('.body button:not([disabled]), .body input:not([disabled]):not([type="hidden"]), .body [tabindex]:not([tabindex="-1"]), :scope > :not(.head) button:not([disabled])')
+      ? panel.querySelector(':scope > :not(.head) :is(button:not([disabled]), input:not([disabled]):not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"]))')
       : null;
     (first ?? panel).focus();
   });

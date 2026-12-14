@@ -1,4 +1,5 @@
 <script>
+  import { holdsLayer } from '../../lib/dialogs.js';
   // A choice of one from a list, drawn as the app draws its own menus rather
   // than handed to the system, whose list is a different object on every
   // platform and matches none of them.
@@ -142,7 +143,7 @@
 </button>
 
 {#if open}
-  <div class="list" role="listbox" tabindex="-1" aria-label={label} bind:this={list} style={place} use:portal on:keydown={listKeys} transition:unfold={{ origin: 'top left', duration: 140, y: -4 }}>
+  <div class="list" use:holdsLayer role="listbox" tabindex="-1" aria-label={label} bind:this={list} style={place} use:portal on:keydown={listKeys} transition:unfold={{ origin: 'top left', duration: 140, y: -4 }}>
     {#each options as o (o.value)}
       <button type="button" role="option" aria-selected={o.value === value} class:on={o.value === value} on:click={() => choose(o)}>
         <span class="label">{o.label}</span>

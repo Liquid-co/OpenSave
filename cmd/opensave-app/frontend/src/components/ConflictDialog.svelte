@@ -29,6 +29,7 @@
   import { deviceSlots } from '../lib/activityview.js';
   import { conflictTags, clockNote, fileSides, choiceOutcome } from '../lib/conflictview.js';
   import { deckOn } from '../lib/decklayout.js';
+  import { giveFocusBack } from '../lib/focusback.js';
   import CoverImage from './CoverImage.svelte';
   import DefaultCover from './ui/DefaultCover.svelte';
   import Chevron from './ui/Chevron.svelte';
@@ -241,10 +242,10 @@
   $: if (!entry && opener) giveBack();
   async function giveBack() {
     const was = opener;
+    const leaving = panel;
     opener = null;
     await tick();
-    const now = document.activeElement;
-    if (was.isConnected && (!now || !now.isConnected || panel?.contains(now) || !now.matches('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))) was.focus();
+    giveFocusBack(was, leaving);
   }
   async function focusPanel() {
     if (!opener && document.activeElement && document.activeElement !== document.body && !panel.contains(document.activeElement)) opener = document.activeElement;
