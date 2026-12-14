@@ -43,7 +43,7 @@
     min-width: 30px;
     height: 28px;
     padding: 0 7px;
-    border-radius: 14px;
+    border-radius: calc(14px * var(--round, 1));
     background: var(--btn-bg-hover);
     color: var(--text);
     font-size: var(--text-sm);

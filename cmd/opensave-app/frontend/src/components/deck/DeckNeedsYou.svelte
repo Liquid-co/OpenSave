@@ -109,7 +109,7 @@
     min-width: 30px;
     height: 26px;
     padding: 0 8px;
-    border-radius: 13px;
+    border-radius: calc(13px * var(--round, 1));
     background: rgba(var(--warn-rgb), 0.16);
     color: var(--warn);
     font-size: var(--text-md);
@@ -196,7 +196,7 @@
     place-items: center;
     min-width: 24px;
     height: 24px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--round, 1));
     background: var(--btn-bg-hover);
     font-size: var(--text-sm);
     font-weight: 700;
