@@ -2086,5 +2086,6 @@
   "settings.controller.deckLayoutHint": "Pages as tabs, your games in rows and what each button does along the bottom, for playing with a controller. Automatic turns it on on a Steam Deck or a handheld.",
   "settings.controller.deckLayout.auto": "Automatic",
   "settings.controller.deckLayout.on": "On",
-  "settings.controller.deckLayout.off": "Off"
+  "settings.controller.deckLayout.off": "Off",
+  "deck.hint.choose": "Choose"
 }

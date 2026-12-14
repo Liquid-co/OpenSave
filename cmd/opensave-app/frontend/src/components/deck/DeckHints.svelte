@@ -17,7 +17,8 @@
 <style>
   .deck-hints {
     position: relative;
-    z-index: 2;
+    /* Above dialogs and Needs you: what the buttons do matters most there. */
+    z-index: 95;
     flex: none;
     height: 52px;
     display: flex;

@@ -57,7 +57,7 @@
             </span>
             <span class="detail">{said(words[i]?.detail) || item.detail}</span>
           </span>
-          <span class="act"><span class="glyph" aria-hidden="true">A</span>{$t('deck.hint.open')}</span>
+          <span class="act"><span class="glyph" aria-hidden="true">A</span>{$t(/^(conflict|location|emptied):/.test(item.id) ? 'deck.hint.choose' : 'deck.hint.open')}</span>
         </button>
       {/each}
     </div>
@@ -73,7 +73,7 @@
     display: flex;
     justify-content: center;
     align-items: flex-start;
-    padding: 44px 32px 60px;
+    padding: 44px 32px 64px;
     background: var(--overlay);
   }
   .panel {

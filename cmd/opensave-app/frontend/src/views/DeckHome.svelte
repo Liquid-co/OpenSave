@@ -55,11 +55,16 @@
           : $t('deck.home.playedHere', { when: ago(spot.at) });
 
   // Focus starts on Play, so A plays the game you were playing.
+  // The games arrive after the page does, so this waits for the first button.
   let actionsEl;
-  onMount(async () => {
-    await tick();
-    if (!document.activeElement || document.activeElement === document.body) actionsEl?.querySelector('button')?.focus();
-  });
+  let focused = false;
+  $: if (actionsEl && !focused) {
+    focused = true;
+    tick().then(() => {
+      const here = document.activeElement;
+      if (!here?.closest?.('input, textarea, [role=dialog], .deck-home')) actionsEl?.querySelector('button')?.focus();
+    });
+  }
   // A row scrolls to keep the one in focus in view.
   const keepInView = (e) => e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
 </script>
@@ -77,8 +82,11 @@
         </div>
       {/if}
       <div class="actions" bind:this={actionsEl}>
+        {#if conflict}
+          <button class="btn primary big" on:click={() => navigate('conflict', { gameId: game.id })}>{$t('conflictDialog.chooseSave')}</button>
+        {/if}
         {#if canLaunch(game)}
-          <button class="btn primary big" on:click={() => runGameAction('launch', game)}><Play size={20} fill="currentColor" />{$t('deck.home.play')}</button>
+          <button class="btn big" class:primary={!conflict} on:click={() => runGameAction('launch', game)}><Play size={20} fill="currentColor" />{$t('deck.home.play')}</button>
         {/if}
         <button class="btn big" on:click={() => navigate('game', { gameId: game.id })}>{$t('deck.home.open')}</button>
       </div>
@@ -118,19 +126,22 @@
 <style>
   .deck-home {
     position: relative;
-    min-height: 100%;
-    padding: 0 48px 24px;
+    /* Edge to edge: the page's own padding is the Deck layout's 48px here. */
+    margin: -24px -28px 0;
+    min-height: calc(100% + 24px);
+    overflow-x: clip;
+    padding: 0 48px 12px;
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    gap: 16px;
   }
   .spot {
     position: relative;
-    margin-top: 36px;
+    margin-top: 20px;
     max-width: 680px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
   .kicker {
     font-size: var(--text-base);
@@ -138,7 +149,7 @@
     color: var(--text-dim);
   }
   h1 {
-    font-size: 46px;
+    font-size: 42px;
     font-weight: 700;
     line-height: 1.04;
     text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5);
@@ -158,7 +169,7 @@
   .actions {
     display: flex;
     gap: 12px;
-    margin-top: 12px;
+    margin-top: 8px;
   }
   .big {
     height: 52px;

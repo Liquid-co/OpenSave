@@ -49,13 +49,15 @@
   import ArrowDownToLine from 'lucide-svelte/icons/arrow-down-to-line';
   import RotateCw from 'lucide-svelte/icons/rotate-cw';
   import Undo2 from 'lucide-svelte/icons/undo-2';
+  import { deckOn } from '../lib/decklayout.js';
 
   /** Before the app has a page to sit in: over the whole window. */
   export let floating = false;
 
   const ICON = { success: Check, received: ArrowDownToLine, info: Info, warning: TriangleAlert, error: CircleAlert, progress: LoaderCircle };
 
-  $: top = $openDialogs > 0;
+  // On the Steam Deck always at the top (DeckNotifyV3), never over the games.
+  $: top = $openDialogs > 0 || $deckOn;
   $: list = $toasts;
   // Newest first: the front of the stack.
   $: order = list.slice().reverse();

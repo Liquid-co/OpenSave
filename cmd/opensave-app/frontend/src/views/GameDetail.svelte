@@ -256,6 +256,13 @@
   .take {
     margin-bottom: 6px;
   }
+  /* On the Steam Deck, L1 and R1 sit either side of the tabs. */
+  :global([data-deck='on']) .tabs {
+    flex: none;
+  }
+  :global([data-deck='on']) .take {
+    margin-left: auto;
+  }
   /* A tab arriving: in from the side of the tab it was picked from — from
      the right going right, from the left going back — or a short rise when
      the page opens on it. */

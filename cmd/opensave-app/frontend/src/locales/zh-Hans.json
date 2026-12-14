@@ -1879,5 +1879,6 @@
   "settings.controller.deckLayoutHint": "页面以标签显示，游戏排成行，底部显示各按键的作用，适合用手柄操作。“自动”会在 Steam Deck 或掌机上打开。",
   "settings.controller.deckLayout.auto": "自动",
   "settings.controller.deckLayout.on": "开",
-  "settings.controller.deckLayout.off": "关"
+  "settings.controller.deckLayout.off": "关",
+  "deck.hint.choose": "选择"
 }
