@@ -32,6 +32,7 @@
   import CoverImage from '../../components/CoverImage.svelte';
   import Dropdown from '../../components/ui/Dropdown.svelte';
   import ArrowLeft from 'lucide-svelte/icons/arrow-left';
+  import { deckOn } from '../../lib/decklayout.js';
   import Play from 'lucide-svelte/icons/play';
   import RefreshCw from 'lucide-svelte/icons/refresh-cw';
   import MoreHorizontal from 'lucide-svelte/icons/ellipsis';
@@ -244,7 +245,7 @@
 </script>
 
 <section class="hero" aria-label={game.name}>
-  <button class="back" on:click={() => navigate('home')}><ArrowLeft size={16} />{$t('game.hero.library')}</button>
+  <button class="back" on:click={() => navigate('home')}>{#if $deckOn}<span class="glyph" aria-hidden="true">B</span>{:else}<ArrowLeft size={16} />{/if}{$t('game.hero.library')}</button>
   <div class="row">
     <!-- svelte-ignore a11y-no-static-element-interactions -->
     <span class="cover {shape}" class:letterbox class:leaning={!!lean} style={lean} bind:this={coverEl} on:pointermove={tilt} on:pointerleave={untilt}>
@@ -315,7 +316,7 @@
       {/if}
       <button class="btn glass" class:turning={activity?.state === 'running'} disabled={$busy} on:click={syncNow}><span class="arrows"><RefreshCw size={15} /></span>{$t('game.header.syncNow')}</button>
       <span class="more-wrap">
-        <button class="btn glass sq" aria-label={$t('game.hero.more')} aria-haspopup="menu" aria-expanded={menuOpen} on:click={() => (menuOpen = !menuOpen)}><MoreHorizontal size={18} /></button>
+        <button class="btn glass sq" data-game-options aria-label={$t('game.hero.more')} aria-haspopup="menu" aria-expanded={menuOpen} on:click={() => (menuOpen = !menuOpen)}><MoreHorizontal size={18} /></button>
         <Dropdown items={menu} bind:open={menuOpen} label={$t('game.hero.more')} />
       </span>
     </div>
@@ -806,5 +807,17 @@
     .actions {
       width: 100%;
     }
+  }
+  .glyph {
+    display: inline-grid;
+    place-items: center;
+    min-width: 26px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 12px;
+    background: var(--btn-bg-hover);
+    color: var(--text);
+    font-size: var(--text-xs);
+    font-weight: 700;
   }
 </style>

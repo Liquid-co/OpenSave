@@ -43,7 +43,7 @@ export const needsYouOpen = writable(false);
 export function deckHints(view, layer = '') {
   if (layer === 'needs') return [['A', 'deck.hint.open'], ['B', 'deck.hint.close']];
   if (layer === 'dialog') return [['A', 'deck.hint.select'], ['B', 'deck.hint.close']];
-  if (view === 'game') return [['A', 'deck.hint.select'], ['L1 R1', 'deck.hint.tabs'], ['X', 'deck.hint.options'], ['B', 'deck.hint.back']];
+  if (view === 'game') return [['A', 'deck.hint.select'], ['L1 R1', 'deck.hint.tabs'], ['X', 'deck.hint.options'], ['Y', 'deck.hint.snapshot'], ['B', 'deck.hint.back']];
   if (view === 'home') return [['A', 'deck.hint.select'], ['X', 'deck.hint.gameMenu'], ['Y', 'deck.hint.search'], ['☰', 'deck.hint.needsYou'], ['B', 'deck.hint.back']];
   return [['A', 'deck.hint.select'], ['Y', 'deck.hint.search'], ['☰', 'deck.hint.needsYou'], ['B', 'deck.hint.back']];
 }

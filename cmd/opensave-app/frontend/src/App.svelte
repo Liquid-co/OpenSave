@@ -2,6 +2,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { initApi, connectWS, native, api } from './lib/api.js';
   import { startSharedLook } from './lib/sharedlook.js';
+  import { runGameAction } from './lib/gameactions.js';
   import { applyMessage, wsConnected, view, toast, showAbout, cloudOffers, newGames, navigate, settings, games, availableUpdate, lookEvent } from './lib/stores.js';
   import { justUpdated, updateNotice } from './lib/update.js';
   import { startController, controllerOn, padUsed, pageStep } from './lib/controller.js';
@@ -85,8 +86,18 @@
       isOn: () => controllerActive,
       actions: {
         back: () => $view.name !== 'home' && navigate('home'),
-        menu: (el) => el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
-        palette: () => paletteOpen.set(true),
+        // On a game's page on the Deck, X is that game's options and Y takes
+        // a snapshot of it (DeckGameV3).
+        menu: (el) => {
+          const options = deck && $view.name === 'game' && !$settingsMenu && !$openDialogs ? document.querySelector('[data-game-options]') : null;
+          if (options) return options.click();
+          el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        },
+        palette: () => {
+          const game = deck && $view.name === 'game' && !$settingsMenu && !$openDialogs ? $games[$view.params?.gameId] : null;
+          if (game) return runGameAction('snapshot', game);
+          paletteOpen.set(true);
+        },
         // On the Deck the Menu button is what needs you, and L1/R1 step
         // through the tabs along the top, or a game's own tabs on its page.
         start: () => (deck ? needsYouOpen.update((v) => !v) : paletteOpen.set(true)),

@@ -1880,5 +1880,6 @@
   "settings.controller.deckLayout.auto": "自動",
   "settings.controller.deckLayout.on": "開",
   "settings.controller.deckLayout.off": "關",
-  "deck.hint.choose": "選擇"
+  "deck.hint.choose": "選擇",
+  "deck.hint.snapshot": "建立快照"
 }

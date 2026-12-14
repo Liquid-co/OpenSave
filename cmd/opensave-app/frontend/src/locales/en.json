@@ -2087,5 +2087,6 @@
   "settings.controller.deckLayout.auto": "Automatic",
   "settings.controller.deckLayout.on": "On",
   "settings.controller.deckLayout.off": "Off",
-  "deck.hint.choose": "Choose"
+  "deck.hint.choose": "Choose",
+  "deck.hint.snapshot": "Take snapshot"
 }
