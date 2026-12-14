@@ -416,6 +416,12 @@
     overflow: hidden;
   }
 
+  /* On the Steam Deck the text is larger: wider, so a card's dates and the
+     file names are not cut off. */
+  :global([data-deck='on']) .panel {
+    width: min(1060px, 100%);
+  }
+
   /* ── The question, over the game's art ── */
   .head {
     position: relative;
@@ -563,6 +569,9 @@
     margin: 0;
     opacity: 0;
     pointer-events: none;
+    /* The card's corners, not a radio's circle: the focus ring follows the
+       shape of what is focused. */
+    border-radius: inherit;
   }
   /* From the keyboard only: a click shows the choice already. */
   .pick:has(input:focus-visible) {

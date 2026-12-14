@@ -37,7 +37,7 @@
 <div class="page">
   <header class="head">
     <div>
-      <h1>{$t('about.changelog')}</h1>
+      <h1>{$t('sidebar.nav.whatsNew')}</h1>
       <p class="sub">{$t('changelog.sub')}</p>
     </div>
     {#if current}

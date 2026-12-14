@@ -167,8 +167,26 @@
     border-bottom: 1px solid var(--border);
     white-space: nowrap;
   }
-  th:first-child {
-    width: 26%;
+  /* Each column as wide as what it holds: Sessions is a number, and the
+     two "last" columns hold words. Even shares cut those words off in a
+     narrow window ("Needs a deci…") beside a wide column of one digit. */
+  th:nth-child(1) {
+    width: 21%;
+  }
+  th:nth-child(2) {
+    width: 17%;
+  }
+  th:nth-child(3) {
+    width: 15%;
+  }
+  th:nth-child(4) {
+    width: 8%;
+  }
+  th:nth-child(5) {
+    width: 20%;
+  }
+  th:nth-child(6) {
+    width: 19%;
   }
   .sort {
     display: inline-flex;

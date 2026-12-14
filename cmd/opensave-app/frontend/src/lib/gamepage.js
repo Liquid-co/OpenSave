@@ -27,27 +27,63 @@ export function timelineWindow(now = Date.now(), days = 14) {
   return { start: start.getTime(), end: end.getTime(), now, dayStarts };
 }
 
-/** Where a moment falls in the window, 0 to 1. */
-export const placeIn = (win, ms) => Math.min(1, Math.max(0, (ms - win.start) / (win.end - win.start)));
+/** Which of the window's days a moment falls on, or -1 outside it. */
+export function dayOf(win, ms) {
+  if (!(ms >= win.start && ms < win.end)) return -1;
+  let i = win.dayStarts.length - 1;
+  while (i > 0 && ms < win.dayStarts[i]) i--;
+  return i;
+}
 
 /**
- * One lane per device the game was played on in the window, this device
- * first, each with its sessions as spans (`at` and `width`, 0 to 1). A
- * session's `atMs` is when it ended; it began `durationMs` earlier.
+ * Play per device per day of the window, for the timeline's columns: one
+ * lane per device the game was played on, this device first (kept when it
+ * never played, so the page always says so), each with a day for every day
+ * of the window: { ms, sessions, arrived }.
+ *
+ * A session's `atMs` is when it ended; it began `durationMs` earlier. One
+ * that ran past midnight counts on each day for the part played then.
+ * `arrived` counts the newer saves that came from that device that day
+ * (Activity's 'received'): it was played there, but for how long only a
+ * session says, and a device on an older version tells none. `most` is the
+ * longest any device played on any one day, which the columns are drawn
+ * against.
  */
-export function playLanes(items = [], gameId, here, win) {
-  const lanes = new Map([[here, []]]);
+export function playByDay(items = [], gameId, here, win) {
+  const n = win.dayStarts.length;
+  const blank = () => Array.from({ length: n }, () => ({ ms: 0, sessions: 0, arrived: 0 }));
+  const lanes = new Map([[here, blank()]]);
+  const laneOf = (device) => {
+    if (!lanes.has(device)) lanes.set(device, blank());
+    return lanes.get(device);
+  };
   for (const i of items) {
-    if (i.kind !== 'played' || i.gameId !== gameId) continue;
+    if (i.gameId !== gameId) continue;
+    if (i.kind === 'received' && i.device) {
+      const d = dayOf(win, i.atMs);
+      if (d >= 0) laneOf(i.device)[d].arrived += 1;
+      continue;
+    }
+    if (i.kind !== 'played') continue;
     const endMs = i.atMs;
     const startMs = endMs - (i.durationMs ?? 0);
-    if (endMs < win.start || startMs > win.end) continue;
-    const device = i.device || here;
-    if (!lanes.has(device)) lanes.set(device, []);
-    const at = placeIn(win, startMs);
-    lanes.get(device).push({ startMs, endMs, at, width: Math.max(0, placeIn(win, endMs) - at) });
+    if (endMs < win.start || startMs >= win.end) continue;
+    const days = laneOf(i.device || here);
+    for (let d = 0; d < n; d++) {
+      const from = win.dayStarts[d];
+      const to = d + 1 < n ? win.dayStarts[d + 1] : win.end;
+      const overlap = Math.min(endMs, to) - Math.max(startMs, from);
+      // A session of no recorded length still happened: it counts on the
+      // day it ended.
+      if (overlap > 0 || (startMs === endMs && endMs >= from && endMs < to)) {
+        days[d].ms += Math.max(0, overlap);
+        days[d].sessions += 1;
+      }
+    }
   }
-  return [...lanes].map(([device, sessions]) => ({ device, here: device === here, sessions: sessions.sort((a, b) => a.startMs - b.startMs) }));
+  const out = [...lanes].map(([device, days]) => ({ device, here: device === here, days }));
+  const most = Math.max(0, ...out.flatMap((l) => l.days.map((d) => d.ms)));
+  return { lanes: out, most };
 }
 
 /** Every snapshot of the game, all branches, with its branch. */
@@ -55,13 +91,17 @@ export function allSnapshots(game) {
   return Object.values(game?.branches ?? {}).flatMap((b) => (b.snapshots ?? []).map((s) => ({ ...s, branch: b.name })));
 }
 
-/** The snapshots taken inside the window, oldest first, placed. */
-export function snapshotMarks(game, win) {
-  return allSnapshots(game)
-    .map((s) => ({ snap: s, ms: Date.parse(s.timestamp) }))
-    .filter(({ ms }) => ms >= win.start && ms < win.end)
-    .sort((a, b) => a.ms - b.ms)
-    .map(({ snap, ms }) => ({ snap, ms, at: placeIn(win, ms) }));
+/** The snapshots taken on each day of the window, oldest first, from every
+ *  branch: one list per day. */
+export function snapshotsByDay(game, win) {
+  const days = win.dayStarts.map(() => []);
+  for (const snap of allSnapshots(game)) {
+    const ms = Date.parse(snap.timestamp);
+    const d = dayOf(win, ms);
+    if (d >= 0) days[d].push({ snap, ms });
+  }
+  for (const list of days) list.sort((a, b) => a.ms - b.ms);
+  return days;
 }
 
 /**
@@ -118,7 +158,7 @@ export function branchMarks(game, win) {
     .filter((b) => b.name !== 'main')
     .map((b) => ({ branch: b, origin: branchOrigin(b) }))
     .filter(({ origin }) => origin.ms >= win.start && origin.ms < win.end)
-    .map(({ branch, origin }) => ({ name: branch.name, origin, at: placeIn(win, origin.ms) }));
+    .map(({ branch, origin }) => ({ name: branch.name, origin, day: dayOf(win, origin.ms) }));
 }
 
 /**

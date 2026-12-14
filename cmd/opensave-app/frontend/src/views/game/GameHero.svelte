@@ -246,7 +246,7 @@
 
 <section class="hero" aria-label={game.name}>
   <button class="back" on:click={() => navigate('home')}>{#if $deckOn}<span class="glyph" aria-hidden="true">B</span>{:else}<ArrowLeft size={16} />{/if}{$t('game.hero.library')}</button>
-  <div class="row">
+  <div class="row {shape}">
     <!-- svelte-ignore a11y-no-static-element-interactions -->
     <span class="cover {shape}" class:letterbox class:leaning={!!lean} style={lean} bind:this={coverEl} on:pointermove={tilt} on:pointerleave={untilt}>
       <span class="fallback">{game.name}</span>
@@ -296,7 +296,7 @@
           {#if game.restoring}
             <span class="spin"><LoaderCircle size={15} /></span>{restoreProgressText(game.restoring, $t)}
           {:else}
-            <span class="sicon"><svelte:component this={STATUS_ICON[status.kind]} size={15} /></span>{statusText}
+            <span class="sicon"><svelte:component this={STATUS_ICON[status.kind]} size={15} /></span><span class="stext">{statusText}</span>
             {#if status.kind === 'conflict'}
               <button class="choose" on:click={() => navigate('conflict', { gameId: game.id })}>{$t('conflictDialog.chooseSave')}</button>
             {/if}
@@ -304,7 +304,7 @@
         </p>
       {/key}
       <dl class="stats">
-        <div><dt>{$t('game.hero.played')}</dt><dd>{total ? playLength(total) : $t('game.hero.notYet')}</dd></div>
+        <div><dt>{$t('game.hero.played')}</dt><dd>{total ? playLength(total) : lastMs ? $t('activity.games.notRecorded') : $t('game.hero.notYet')}</dd></div>
         <div><dt>{$t('game.hero.lastPlayed')}</dt><dd>{lastMs ? $t('game.hero.lastPlayedOn', { device: lastOn, when: ago(lastMs) }) : $t('game.hero.notYet')}</dd></div>
         <div><dt>{$t('game.hero.branch')}</dt><dd><button class="link" on:click={() => dispatch('tab', 'branches')}>{game.activeBranch}</button></dd></div>
         <div><dt>{$t('game.hero.snapshots')}</dt><dd><button class="link" on:click={() => dispatch('tab', 'history')}>{snapCount}</button></dd></div>
@@ -426,10 +426,56 @@
   .back:hover :global(svg) {
     transform: translateX(-3px);
   }
+  /* The cover, the words and the buttons side by side when there is room
+     for all three; when there is not, the buttons go under the words, so the
+     words keep their width and the facts stay on one line. The hero is its
+     own container: what decides is the room the page gives it, not the
+     window (the sidebar takes some, or none). */
+  .hero {
+    container-type: inline-size;
+  }
   .row {
-    display: flex;
-    align-items: flex-end;
-    gap: 24px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'cover text actions';
+    align-items: end;
+    column-gap: 24px;
+    row-gap: 16px;
+  }
+  .row > .cover {
+    grid-area: cover;
+  }
+  .row > .text {
+    grid-area: text;
+  }
+  .row > .actions {
+    grid-area: actions;
+    justify-self: end;
+  }
+  /* Box art beside both: as tall as the words and the buttons together. */
+  @container (max-width: 1079px) {
+    .row.tall {
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas:
+        'cover text'
+        'cover actions';
+    }
+    .row.tall > .actions {
+      justify-self: start;
+    }
+  }
+  /* A banner is level with the words; the buttons go under both, from the
+     left edge, the way a store page puts Play under its banner. */
+  @container (max-width: 1199px) {
+    .row.wide {
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas:
+        'cover text'
+        'actions actions';
+    }
+    .row.wide > .actions {
+      justify-self: start;
+    }
   }
   /* The cover settles in: from a little below and smaller, with a touch of
      overshoot. Movement only, so it is there from the first frame. Its size
@@ -619,11 +665,18 @@
   .name-hint.problem {
     color: var(--danger-text);
   }
+  /* The words wrap as words; the button after them goes under them when
+     they fill the line, rather than squeezing them into a column. */
   .status {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 6px 8px;
     color: var(--text-dim);
+  }
+  .stext {
+    flex: 0 1 auto;
+    min-width: 0;
   }
   .sicon,
   .spin {
@@ -642,7 +695,6 @@
   .choose {
     flex: none;
     white-space: nowrap;
-    margin-left: 4px;
     padding: 2px 10px;
     border-radius: 999px;
     border: 1px solid rgba(var(--warn-rgb), 0.45);
@@ -790,12 +842,8 @@
     gap: 8px;
     margin-top: 10px;
   }
-  /* Narrow windows and the Deck: the buttons go under the words. */
-  @media (max-width: 1100px) {
-    .row {
-      flex-wrap: wrap;
-      align-items: flex-end;
-    }
+  /* A small window: a smaller cover, so the words keep their room. */
+  @container (max-width: 860px) {
     .cover {
       width: 104px;
       height: 156px;
@@ -803,9 +851,6 @@
     .cover.wide {
       width: 224px;
       height: 105px;
-    }
-    .actions {
-      width: 100%;
     }
   }
   .glyph {

@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   timelineWindow,
-  placeIn,
-  playLanes,
-  snapshotMarks,
+  dayOf,
+  playByDay,
+  snapshotsByDay,
   branchOrigin,
   branchMarks,
   devicesOn,
@@ -22,12 +22,17 @@ describe('timelineWindow', () => {
     expect(win.dayStarts.length).toBe(14);
     expect(new Date(win.dayStarts[0]).getDate()).toBe(7);
     expect(new Date(win.end).getDate()).toBe(21);
-    expect(placeIn(win, win.start - 1)).toBe(0);
-    expect(placeIn(win, win.end + 1)).toBe(1);
+  });
+  it('says which day a moment falls on, and none outside the window', () => {
+    expect(dayOf(win, NOW)).toBe(13);
+    expect(dayOf(win, win.start)).toBe(0);
+    expect(dayOf(win, win.dayStarts[5] - 1)).toBe(4);
+    expect(dayOf(win, win.start - 1)).toBe(-1);
+    expect(dayOf(win, win.end)).toBe(-1);
   });
 });
 
-describe('playLanes', () => {
+describe('playByDay', () => {
   const items = [
     { kind: 'played', gameId: 'elden', atMs: NOW - 2 * H, durationMs: 3 * H },
     { kind: 'played', gameId: 'elden', atMs: NOW - 30 * H, durationMs: H, device: 'Steam Deck' },
@@ -36,21 +41,35 @@ describe('playLanes', () => {
     { kind: 'snapshot', gameId: 'elden', atMs: NOW - H }
   ];
   it('gives this device a lane first, then each device that played it', () => {
-    const lanes = playLanes(items, 'elden', 'Gaming PC', win);
-    expect(lanes.map((l) => [l.device, l.here, l.sessions.length])).toEqual([
+    const { lanes } = playByDay(items, 'elden', 'Gaming PC', win);
+    expect(lanes.map((l) => [l.device, l.here, l.days.reduce((n, d) => n + d.sessions, 0)])).toEqual([
       ['Gaming PC', true, 1],
       ['Steam Deck', false, 1]
     ]);
   });
-  it('places a session from its start, which is its end less its length', () => {
-    const [pc] = playLanes(items, 'elden', 'Gaming PC', win);
-    const s = pc.sessions[0];
-    expect(s.startMs).toBe(NOW - 5 * H);
-    expect(s.at).toBeCloseTo(placeIn(win, NOW - 5 * H));
-    expect(s.width).toBeCloseTo(placeIn(win, NOW - 2 * H) - s.at);
+  it('counts the time on the day it was played, and the longest day', () => {
+    const { lanes, most } = playByDay(items, 'elden', 'Gaming PC', win);
+    expect(lanes[0].days[13]).toEqual({ ms: 3 * H, sessions: 1, arrived: 0 });
+    expect(lanes[1].days[12]).toEqual({ ms: H, sessions: 1, arrived: 0 });
+    expect(most).toBe(3 * H);
+  });
+  it('splits a session that ran past midnight between the two days', () => {
+    const midnight = win.dayStarts[13];
+    const { lanes } = playByDay([{ kind: 'played', gameId: 'elden', atMs: midnight + H, durationMs: 3 * H }], 'elden', 'Gaming PC', win);
+    expect(lanes[0].days[12]).toEqual({ ms: 2 * H, sessions: 1, arrived: 0 });
+    expect(lanes[0].days[13]).toEqual({ ms: H, sessions: 1, arrived: 0 });
+  });
+  it('marks the day a newer save came from a device that told no session', () => {
+    const { lanes, most } = playByDay([{ kind: 'received', gameId: 'elden', atMs: NOW - 2 * H, device: 'Steam Deck' }], 'elden', 'Gaming PC', win);
+    expect(lanes.map((l) => l.device)).toEqual(['Gaming PC', 'Steam Deck']);
+    expect(lanes[1].days[13]).toEqual({ ms: 0, sessions: 0, arrived: 1 });
+    expect(most).toBe(0);
   });
   it('keeps this device’s lane when it never played the game', () => {
-    expect(playLanes([], 'elden', 'Gaming PC', win)).toEqual([{ device: 'Gaming PC', here: true, sessions: [] }]);
+    const { lanes, most } = playByDay([], 'elden', 'Gaming PC', win);
+    expect(lanes.map((l) => l.device)).toEqual(['Gaming PC']);
+    expect(lanes[0].days.every((d) => d.ms === 0 && d.sessions === 0)).toBe(true);
+    expect(most).toBe(0);
   });
 });
 
@@ -72,7 +91,7 @@ describe('branches', () => {
         old: { name: 'old', snapshots: [snap('o', NOW - 60 * 24 * H)] }
       }
     };
-    expect(branchMarks(game, win).map((m) => m.name)).toEqual(['ng']);
+    expect(branchMarks(game, win).map((m) => [m.name, m.day])).toEqual([['ng', 11]]);
   });
   it('says who is on a branch: this device by its own choice, others as of their last sync', () => {
     const game = { activeBranch: 'main', peerBranches: { deck: { branch: 'main', seenMs: 5 }, laptop: { branch: 'ng', seenMs: 6 }, gone: { branch: 'main', seenMs: 7 } } };
@@ -89,14 +108,18 @@ describe('branches', () => {
   });
 });
 
-describe('snapshotMarks', () => {
-  it('places the snapshots inside the window, oldest first, from every branch', () => {
-    const game = { branches: { main: { name: 'main', snapshots: [snap('b', NOW - H), snap('a', NOW - 3 * H), snap('x', NOW - 90 * 24 * H)] }, ng: { name: 'ng', snapshots: [snap('c', NOW - 2 * H)] } } };
-    expect(snapshotMarks(game, win).map((m) => [m.snap.id, m.snap.branch])).toEqual([
+describe('snapshotsByDay', () => {
+  it('puts each snapshot inside the window on its day, oldest first, from every branch', () => {
+    const game = { branches: { main: { name: 'main', snapshots: [snap('b', NOW - H), snap('a', NOW - 3 * H), snap('y', NOW - 26 * H), snap('x', NOW - 90 * 24 * H)] }, ng: { name: 'ng', snapshots: [snap('c', NOW - 2 * H)] } } };
+    const days = snapshotsByDay(game, win);
+    expect(days.length).toBe(14);
+    expect(days[13].map((m) => [m.snap.id, m.snap.branch])).toEqual([
       ['a', 'main'],
       ['c', 'ng'],
       ['b', 'main']
     ]);
+    expect(days[12].map((m) => m.snap.id)).toEqual(['y']);
+    expect(days.flat().length).toBe(4);
   });
 });
 
