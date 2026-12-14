@@ -54,6 +54,10 @@ type DiffFile struct {
 	Status     string `json:"status"` // changed | only-local | only-remote
 	LocalSize  int64  `json:"localSize"`
 	RemoteSize int64  `json:"remoteSize"`
+	// When the file was last written on each side, by that side's clock; 0
+	// where the side has no such file. Shown, never used to pick a side.
+	LocalMtimeMs  int64 `json:"localMtimeMs,omitempty"`
+	RemoteMtimeMs int64 `json:"remoteMtimeMs,omitempty"`
 }
 
 // ErrSyncQueued means a sync was already running for this game, so the
@@ -1510,15 +1514,18 @@ func diffManifests(local, remote delta.Manifest) []DiffFile {
 	for p, lf := range local.Files {
 		if rf, ok := remote.Files[p]; ok {
 			if lf.Hash != rf.Hash {
-				out = append(out, DiffFile{Path: p, Status: "changed", LocalSize: lf.Size, RemoteSize: rf.Size})
+				out = append(out, DiffFile{Path: p, Status: "changed", LocalSize: lf.Size, RemoteSize: rf.Size,
+					LocalMtimeMs: int64(lf.MtimeMs), RemoteMtimeMs: int64(rf.MtimeMs)})
 			}
 		} else {
-			out = append(out, DiffFile{Path: p, Status: "only-local", LocalSize: lf.Size, RemoteSize: -1})
+			out = append(out, DiffFile{Path: p, Status: "only-local", LocalSize: lf.Size, RemoteSize: -1,
+				LocalMtimeMs: int64(lf.MtimeMs)})
 		}
 	}
 	for p, rf := range remote.Files {
 		if _, ok := local.Files[p]; !ok {
-			out = append(out, DiffFile{Path: p, Status: "only-remote", LocalSize: -1, RemoteSize: rf.Size})
+			out = append(out, DiffFile{Path: p, Status: "only-remote", LocalSize: -1, RemoteSize: rf.Size,
+				RemoteMtimeMs: int64(rf.MtimeMs)})
 		}
 	}
 

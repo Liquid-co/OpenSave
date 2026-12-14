@@ -309,6 +309,9 @@
             <span class="spin"><LoaderCircle size={15} /></span>{restoreProgressText(game.restoring, $t)}
           {:else}
             <span class="sicon"><svelte:component this={STATUS_ICON[status.kind]} size={15} /></span>{statusText}
+            {#if status.kind === 'conflict'}
+              <button class="choose" on:click={() => navigate('conflict', { gameId: game.id })}>{$t('conflictDialog.chooseSave')}</button>
+            {/if}
           {/if}
         </p>
       {/key}
@@ -647,6 +650,22 @@
   .s-syncing .sicon {
     color: var(--accent-text);
     animation: turn 1.1s linear infinite;
+  }
+  .choose {
+    flex: none;
+    white-space: nowrap;
+    margin-left: 4px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(var(--warn-rgb), 0.45);
+    background: rgba(var(--warn-rgb), 0.12);
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .choose:hover {
+    background: rgba(var(--warn-rgb), 0.22);
   }
   .s-conflict {
     color: var(--warn);

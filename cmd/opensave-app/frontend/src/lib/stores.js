@@ -86,6 +86,12 @@ export const toasts = createToasts();
 export const cloudAuthEvent = writable(null); // {success, userEmail?, error?} from the OAuth callback
 export const cloudUploadEvent = writable(null); // {gameId, done, total, current, complete} while sync-local runs
 export const backupProgressEvent = writable(null); // {op, done, total, current, complete} while an .sscb export/import runs
+// The conflict the dialog is showing, {gameId, root}, or null. It opens only
+// when asked (navigate('conflict', …)), never by itself.
+export const conflictOpen = writable(null);
+/** The toast that follows one answer to a conflict, from "Taking …" to how
+ *  it went, so the outcome replaces the wait rather than piling on it. */
+export const resolveToastKey = (gameId, root = '') => `resolve:${gameId}\u0000${root}`;
 export const conflictResolution = writable(null); // {gameId, resolution, branchName?, error?} when a background resolution finishes
 export const appUpdate = writable(null);
 // A newer version found by the update check ({latest, current, ...}), for
@@ -105,6 +111,11 @@ export const conflictCount = derived(conflicts, ($c) => Object.keys($c).length);
 export function navigate(name, params = {}) {
   if (name === 'settings') {
     openSettings(params);
+    return;
+  }
+  // A conflict opens over whatever page is showing (components/ConflictDialog).
+  if (name === 'conflict') {
+    conflictOpen.set(params?.gameId ? { gameId: params.gameId, root: params.root ?? '' } : null);
     return;
   }
   view.set({ name, params });
@@ -303,7 +314,7 @@ export function applyMessage(msg) {
         toast(
           `Couldn't apply your choice for “${gameName}” — ${friendlySyncError(data.error)}. The conflict is still open.`,
           'error',
-          { game: data.gameId }
+          { game: data.gameId, key: resolveToastKey(data.gameId), action: { label: 'Review', run: () => navigate('conflict', { gameId: data.gameId }) } }
         );
       } else {
         toast(
@@ -313,7 +324,7 @@ export function applyMessage(msg) {
               ? `Now using the other device's version of “${gameName}” — yours is snapshotted if you change your mind`
               : `Kept this device's version of “${gameName}”`,
           'success',
-          { game: data.gameId }
+          { game: data.gameId, key: resolveToastKey(data.gameId) }
         );
       }
       conflictResolution.set(data ?? null);
@@ -329,7 +340,7 @@ export function applyMessage(msg) {
         toast(
           `Couldn't apply your choice for the “${data.root}” folder of “${name}” — ${friendlySyncError(data.error)}. It's still waiting.`,
           'error',
-          { game: data.gameId }
+          { game: data.gameId, key: resolveToastKey(data.gameId, data.root), action: { label: 'Review', run: () => navigate('conflict', { gameId: data.gameId, root: data.root }) } }
         );
       } else {
         toast(
@@ -337,7 +348,7 @@ export function applyMessage(msg) {
             ? `Now using the other device's “${data.root}” folder for “${name}” — yours is snapshotted if you change your mind`
             : `Kept this device's “${data.root}” folder for “${name}”`,
           'success',
-          { game: data.gameId }
+          { game: data.gameId, key: resolveToastKey(data.gameId, data.root) }
         );
       }
       break;

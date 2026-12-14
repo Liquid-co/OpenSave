@@ -56,6 +56,10 @@ type playSessionsReply struct {
 	Sessions []store.PlaySession `json:"sessions"`
 	// More is set when the page is full and there may be more after it.
 	More bool `json:"more"`
+	// NowMs is the answering device's clock as it answered, so the asker can
+	// tell how far apart the two clocks are (RefreshPeerPlay). Absent from
+	// builds before it.
+	NowMs int64 `json:"nowMs,omitempty"`
 }
 
 // playSessionsSince is this device's answer: its own sessions from the mark.
@@ -64,7 +68,7 @@ func (e *Engine) playSessionsSince(since int64) (playSessionsReply, error) {
 	if err != nil {
 		return playSessionsReply{}, err
 	}
-	return playSessionsReply{Sessions: list, More: len(list) == playSessionsPage}, nil
+	return playSessionsReply{Sessions: list, More: len(list) == playSessionsPage, NowMs: time.Now().UnixMilli()}, nil
 }
 
 // handlePlaySessions answers a paired device on the LAN (requirePairedPeer).
@@ -214,4 +218,43 @@ func plural(n int, one, many string) string {
 		return one
 	}
 	return many
+}
+
+// RefreshPeerPlay asks one device for the sessions it has ended since the
+// last one kept from it now, rather than at the next pull, and reads its
+// clock against this one's on the way: the conflict dialog says when each
+// device last played, and a pull up to five minutes old can miss the session
+// that made the conflict. skew is the device's clock minus this one's;
+// skewKnown is false when it could not be asked or did not say its time.
+func (e *Engine) RefreshPeerPlay(ctx context.Context, peerID string) (skew time.Duration, skewKnown bool) {
+	p, err := e.Store.GetPeer(peerID)
+	if err != nil || playSkips.skip(p.ID, time.Now()) {
+		return 0, false
+	}
+	since, err := e.Store.LatestPeerSessionEnd(p.ID)
+	if err != nil {
+		return 0, false
+	}
+	asked := time.Now()
+	reply, err := e.fetchPlaySessions(ctx, p, since)
+	answered := time.Now()
+	if errors.Is(err, errPlaySessionsUnsupported) {
+		playSkips.mark(p.ID, answered)
+		return 0, false
+	}
+	if err != nil {
+		return 0, false
+	}
+	if _, err := e.Store.AddPeerPlaySessions(p.ID, reply.Sessions, answered); err != nil {
+		e.Log("warn", fmt.Sprintf("could not keep play sessions from %s: %v", p.Name, err))
+	} else if reply.More {
+		e.pullPlaySessionsFrom(ctx, p)
+	}
+	if reply.NowMs <= 0 {
+		return 0, false
+	}
+	// Its clock was read somewhere between asking and the answer: the middle
+	// is the best guess, good to half the round trip.
+	mid := asked.Add(answered.Sub(asked) / 2)
+	return time.UnixMilli(reply.NowMs).Sub(mid), true
 }

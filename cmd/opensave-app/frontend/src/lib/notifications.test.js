@@ -35,7 +35,8 @@ describe('notifications', () => {
       update: { latest: '2.5.0', current: '2.4.0' }
     });
     expect(w.map((x) => x.id.split(':')[0])).toEqual(['conflict', 'emptied', 'pair', 'missing', 'damaged', 'new', 'update']);
-    expect(w[0]).toMatchObject({ title: 'Hades needs a decision', go: { view: 'game', params: { gameId: 'hades' } } });
+    // Review opens the conflict itself, over whatever page is showing.
+    expect(w[0]).toMatchObject({ title: 'Hades needs a decision', go: { view: 'conflict', params: { gameId: 'hades' } } });
     expect(w.find((x) => x.id.startsWith('damaged')).title).toBe("1 snapshot of Hades can't be restored");
   });
 

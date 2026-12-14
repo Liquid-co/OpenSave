@@ -100,6 +100,10 @@ type fakePeer struct {
 	sessions []store.PlaySession
 	status   int
 	asked    atomic.Int32
+	// clock is how far its clock is from this one's; tellsTime makes it say
+	// its time, as builds from the conflict dialog on do.
+	clock     time.Duration
+	tellsTime bool
 }
 
 func (p *fakePeer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -116,7 +120,11 @@ func (p *fakePeer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			out = append(out, s)
 		}
 	}
-	_ = json.NewEncoder(w).Encode(playSessionsReply{Sessions: out, More: len(out) == playSessionsPage})
+	reply := playSessionsReply{Sessions: out, More: len(out) == playSessionsPage}
+	if p.tellsTime {
+		reply.NowMs = time.Now().Add(p.clock).UnixMilli()
+	}
+	_ = json.NewEncoder(w).Encode(reply)
 }
 
 func newPullFixture(t *testing.T, peer *fakePeer) (*Engine, *store.Store) {
@@ -188,5 +196,27 @@ func trackForTest(t *testing.T, s *store.Store, id string) {
 	t.Helper()
 	if err := s.CreateGame(store.Game{ID: id, Name: id, SavePath: filepath.Join(t.TempDir(), id), ActiveBranch: "main"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The conflict dialog asks for the newest sessions as it opens, and reads the
+// other device's clock: its times are its own, and the dialog says when the
+// two are far apart.
+func TestRefreshPeerPlay_KeepsTheNewestAndReadsTheClock(t *testing.T) {
+	peer := &fakePeer{tellsTime: true, clock: 10 * time.Minute,
+		sessions: []store.PlaySession{{GameID: "elden", StartedMs: 1000, EndedMs: 5000}}}
+	e, s := newPullFixture(t, peer)
+	skew, known := e.RefreshPeerPlay(context.Background(), "deck")
+	if !known || skew < 9*time.Minute+50*time.Second || skew > 10*time.Minute+10*time.Second {
+		t.Fatalf("clock read as %v (known %v), want about 10m ahead", skew, known)
+	}
+	if got, _ := s.PeerSessionsOfGame("deck", "elden", 0, 0); len(got) != 1 {
+		t.Fatalf("kept %d sessions, want the 1 it told of", len(got))
+	}
+
+	older := &fakePeer{sessions: peer.sessions}
+	e2, _ := newPullFixture(t, older)
+	if _, known := e2.RefreshPeerPlay(context.Background(), "deck"); known {
+		t.Fatal("a device that does not say its time had its clock reported as known")
 	}
 }

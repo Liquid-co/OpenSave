@@ -74,3 +74,18 @@ func (s *Store) PlayStatsFor(gameID string) (PlayStats, error) {
 	}
 	return st, nil
 }
+
+// SessionsOfGameSince is this device's sessions of a game that ended at or
+// after sinceMs, oldest first, at most limit.
+func (s *Store) SessionsOfGameSince(gameID string, sinceMs int64, limit int) ([]PlaySession, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	out := []PlaySession{}
+	if err := s.db.Select(&out, `SELECT game_id, started_ms, ended_ms FROM play_sessions
+		WHERE game_id = ? AND ended_ms >= ?
+		ORDER BY ended_ms ASC, started_ms ASC LIMIT ?`, gameID, sinceMs, limit); err != nil {
+		return nil, fmt.Errorf("sessions of %s: %w", gameID, err)
+	}
+	return out, nil
+}

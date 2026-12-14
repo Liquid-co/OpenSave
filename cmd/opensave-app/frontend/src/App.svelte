@@ -16,8 +16,7 @@
   import Sidebar from './components/Sidebar.svelte';
   import StatusBar from './components/StatusBar.svelte';
   import Toasts from './components/Toasts.svelte';
-  import ConflictModal from './components/ConflictModal.svelte';
-  import LocationConflictModal from './components/LocationConflictModal.svelte';
+  import ConflictDialog from './components/ConflictDialog.svelte';
   import PairingBanner from './components/PairingBanner.svelte';
   import CloudOfferBanner from './components/CloudOfferBanner.svelte';
   import NewGamesBanner from './components/NewGamesBanner.svelte';
@@ -219,8 +218,7 @@
   </div>
   <StatusBar />
   {#if !ready || bootError}<Toasts floating />{/if}
-  <ConflictModal />
-  <LocationConflictModal />
+  {#if ready}<ConflictDialog />{/if}
   <ConfirmDialog />
   <ContextMenu />
   <Shortcuts />

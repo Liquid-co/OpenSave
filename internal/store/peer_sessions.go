@@ -123,3 +123,18 @@ func (s *Store) RecentPeerPlaySessions(beforeMs int64, limit int) ([]PeerPlaySes
 	}
 	return out, nil
 }
+
+// PeerSessionsOfGame is one device's sessions of one game that ended at or
+// after sinceMs (its clock), oldest first, at most limit.
+func (s *Store) PeerSessionsOfGame(peerID, gameID string, sinceMs int64, limit int) ([]PlaySession, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	out := []PlaySession{}
+	if err := s.db.Select(&out, `SELECT game_id, started_ms, ended_ms FROM peer_play_sessions
+		WHERE peer_id = ? AND game_id = ? AND ended_ms >= ?
+		ORDER BY ended_ms ASC, started_ms ASC LIMIT ?`, peerID, gameID, sinceMs, limit); err != nil {
+		return nil, fmt.Errorf("sessions of %s from %s: %w", gameID, peerID, err)
+	}
+	return out, nil
+}
