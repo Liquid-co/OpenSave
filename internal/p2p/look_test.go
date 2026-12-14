@@ -87,3 +87,24 @@ func TestLookForPeers_OnlyWhenShared(t *testing.T) {
 		t.Fatalf("a shared look was not handed out: %+v", r)
 	}
 }
+
+// Over the relay, as on the LAN: only a paired device that proves itself.
+func TestLook_OverTheRelayNeedsAProvenPairing(t *testing.T) {
+	stranger := newAuthFixture(t, true)
+	w := &WanClient{engine: stranger.engine}
+	if status, _ := w.routeRequest(t.Context(), RelayMessage{Type: "request", From: "someone-else", Route: lookRoute, Method: http.MethodPost}); status != http.StatusUnauthorized {
+		t.Fatalf("an unpaired device was answered: HTTP %d, want 401", status)
+	}
+	keyless := newAuthFixture(t, false)
+	w = &WanClient{engine: keyless.engine}
+	if status, _ := w.routeRequest(t.Context(), RelayMessage{Type: "request", From: keyless.peer.ID, Route: lookRoute, Method: http.MethodPost}); status != http.StatusUnauthorized {
+		t.Fatalf("a keyless pairing was answered: HTTP %d, want 401", status)
+	}
+	f := newAuthFixture(t, true)
+	_ = f.store.SetSharedLook(store.SharedLook{Look: `{"family":"moss"}`, ChangedMs: 7, Shared: true})
+	w = &WanClient{engine: f.engine}
+	status, data := w.routeRequest(t.Context(), f.signedRequest(lookRoute))
+	if reply, ok := data.(lookReply); status != http.StatusOK || !ok || reply.Look != `{"family":"moss"}` {
+		t.Fatalf("a signed request from the paired device: HTTP %d, %#v", status, data)
+	}
+}
