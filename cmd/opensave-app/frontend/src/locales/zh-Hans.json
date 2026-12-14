@@ -1742,6 +1742,7 @@
   "settings.appearance.layout": "布局与动画",
   "settings.appearance.themes": "主题",
   "settings.appearance.themesHint": "所有内容的颜色，并带有自己的强调色。每张预览里都是你的游戏。",
+  "settings.appearance.highContrast": "Windows 高对比度已打开，颜色由 Windows 决定。关闭后会重新显示你的主题。",
   "settings.appearance.lightDark": "浅色或深色",
   "settings.appearance.lightDarkHint": "适用于同时有两种外观的主题。“跟随系统”会随你的电脑昼夜切换。",
   "settings.appearance.onlyDark": "{theme} 只有深色。",

@@ -772,3 +772,78 @@ h2.page-title {
 :root[data-focus-ring='on'] :focus {
   scroll-margin: 12px;
 }
+
+/* ── Windows high contrast (forced colours) ──────────────────────────────
+   Windows draws every colour from a short palette of its own and gives most
+   backgrounds the page's: a state shown by a fill alone, the switch that is
+   on, the segment picked, the page you are on, the save you chose, would
+   simply vanish. Each is drawn in the system's own Highlight instead, bars
+   that are only a fill keep it, and focus is always a Highlight ring. */
+@media (forced-colors: active) {
+  [aria-checked='true'],
+  [aria-selected='true'],
+  [aria-pressed='true'],
+  [aria-current='page'],
+  .pick.on {
+    outline: 2px solid Highlight !important;
+    outline-offset: 1px;
+  }
+  /* Small controls fill as well, the way Windows draws its own. */
+  .sw.on,
+  .seg button.on,
+  [role='option'][aria-selected='true'],
+  [role='tab'][aria-selected='true'],
+  nav [aria-current='page'] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  .sw.on *,
+  .seg button.on *,
+  [role='option'][aria-selected='true'] *,
+  [role='tab'][aria-selected='true'] *,
+  nav [aria-current='page'] * {
+    color: HighlightText !important;
+  }
+  .sw {
+    border: 1px solid ButtonText !important;
+  }
+  .sw .knob {
+    forced-color-adjust: none;
+    background: ButtonText !important;
+  }
+  .sw.on .knob {
+    background: HighlightText !important;
+  }
+  /* The sliding marks are a background under the item; the item is filled now. */
+  .seg-mark,
+  .tab-mark {
+    visibility: hidden;
+  }
+  .bar > *,
+  .fill,
+  .run {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+  .bar,
+  .lane {
+    border: 1px solid GrayText;
+  }
+  /* A radio's dot is a fill too. */
+  .radio {
+    border-color: CanvasText !important;
+  }
+  .on .radio::after {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+  .btn,
+  .tag {
+    border: 1px solid ButtonText;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+}

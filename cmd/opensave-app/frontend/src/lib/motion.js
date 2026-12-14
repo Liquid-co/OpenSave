@@ -19,6 +19,15 @@ export const systemReducesMotion = readable(!!query?.matches, (set) => {
   return () => query?.removeEventListener?.('change', onChange);
 });
 
+/** Windows high contrast (forced colours) is on: Windows picks every colour,
+ *  so a theme shows only once it is off (app.css). */
+const forcedQuery = globalThis.matchMedia?.('(forced-colors: active)');
+export const forcedColors = readable(!!forcedQuery?.matches, (set) => {
+  const onChange = () => set(!!forcedQuery?.matches);
+  forcedQuery?.addEventListener?.('change', onChange);
+  return () => forcedQuery?.removeEventListener?.('change', onChange);
+});
+
 export const motionOn = derived([appearance, systemReducesMotion], ([a, reduce]) => motionAllowed(a, reduce));
 
 /** A Svelte transition that happens only while things may move, and is

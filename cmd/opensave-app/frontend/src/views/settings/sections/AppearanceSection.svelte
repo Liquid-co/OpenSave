@@ -23,6 +23,7 @@
   import ThemeEditor from '../ThemeEditor.svelte';
   import Upload from 'lucide-svelte/icons/upload';
   import { hasBoth } from '../../../lib/themes.js';
+  import { forcedColors } from '../../../lib/motion.js';
   import ThemeCards from '../ThemeCards.svelte';
   import { systemReducesMotion } from '../../../lib/motion.js';
   import { sidebar, chooseSidebar, SIDEBAR_MODES } from '../../../lib/shell.js';
@@ -86,6 +87,7 @@
       <button class="btn small ghost" on:click={() => fileInput.click()}><Upload size={14} />{$t('themeEditor.import')}</button>
       <input class="file" type="file" accept=".opensave-theme,.json,application/json" bind:this={fileInput} on:change={imported} />
     </div>
+    {#if $forcedColors}<p class="hc-note">{$t('settings.appearance.highContrast')}</p>{/if}
     <ThemeCards on:create={() => edit({ ...themeFromLook(look), name: '' }, true)} on:edit={(e) => edit(e.detail, false)} />
   </SettingRow>
   <SettingRow id="lightDark" label={$t('settings.appearance.lightDark')} hint={both ? $t('settings.appearance.lightDarkHint') : $t(look.kind === 'dark' ? 'settings.appearance.onlyDark' : 'settings.appearance.onlyLight', { theme: themeName })}>
@@ -244,6 +246,11 @@
   /* The theme's own: its colour, marked so it reads as "whatever the theme
      has" rather than one more colour. */
   /* At full strength: dimmed, the letter fell under 4.5:1 on its swatch. */
+  .hc-note {
+    margin: 0 0 12px;
+    font-size: var(--text-md);
+    color: var(--text-dim);
+  }
   .own-mark {
     font-size: var(--text-xs);
     font-weight: 800;

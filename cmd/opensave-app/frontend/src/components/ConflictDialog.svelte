@@ -618,7 +618,8 @@
     opacity: 0;
     pointer-events: none;
   }
-  .pick:focus-within {
+  /* From the keyboard only: a click shows the choice already. */
+  .pick:has(input:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
