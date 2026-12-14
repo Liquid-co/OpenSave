@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { conflictTags, clockNote, playStrip, fileSides, choiceOutcome, MORE_PLAY_MS } from './conflictview.js';
+import { conflictTags, clockNote, fileSides, choiceOutcome, MORE_PLAY_MS } from './conflictview.js';
 
 const min = 60_000;
 const side = (playedMs, lastPlayedMs, extra = {}) => ({ recorded: true, playedMs, lastPlayedMs, sessions: [], ...extra });
@@ -35,18 +35,6 @@ describe("the other device's clock", () => {
     expect(clockNote({ clockKnown: true, clockSkewMs: 90_000 })).toBeNull();
     expect(clockNote({ clockKnown: true, clockSkewMs: -7 * min })).toEqual({ ahead: false, minutes: 7 });
     expect(clockNote({ clockKnown: false, clockSkewMs: 60 * min })).toBeNull();
-  });
-});
-
-describe('the strip since the last sync', () => {
-  it('places sessions between the mark and now', () => {
-    const s = playStrip({ lastSyncedMs: 1000, here: { sessions: [[1500, 2000]] }, peer: { sessions: [[2500, 3000]] } }, 3000);
-    expect(s.from).toBe(1000);
-    expect(s.local[0]).toEqual({ left: 0.25, width: 0.25 });
-    expect(s.remote[0]).toEqual({ left: 0.75, width: 0.25 });
-  });
-  it('is empty with no mark and no sessions', () => {
-    expect(playStrip({ lastSyncedMs: 0, here: { sessions: [] }, peer: { sessions: [] } })).toBeNull();
   });
 });
 

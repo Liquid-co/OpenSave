@@ -44,31 +44,6 @@ export function clockNote(facts) {
 }
 
 /**
- * The strip of play since the last sync: each side's sessions placed between
- * the mark and now. With no mark (never synced), it starts at the earliest
- * session either side recorded, or is empty.
- * @returns {{from: number, to: number, local: {left: number, width: number}[], remote: {left: number, width: number}[]}|null}
- */
-export function playStrip(facts, now = Date.now()) {
-  if (!facts) return null;
-  const all = [...(facts.here?.sessions ?? []), ...(facts.peer?.sessions ?? [])];
-  let from = facts.lastSyncedMs || (all.length ? Math.min(...all.map((s) => s[0])) : 0);
-  if (!from) return null;
-  const to = Math.max(now, ...all.map((s) => s[1]));
-  if (to <= from) return null;
-  const span = to - from;
-  const place = (list) =>
-    (list ?? []).map(([a, b]) => {
-      const left = Math.max(0, Math.min(1, (a - from) / span));
-      const right = Math.max(left, Math.min(1, (b - from) / span));
-      return { left, width: right - left };
-    });
-  const local = place(facts.here?.sessions);
-  if (facts.here?.playingNow && local.length === 0) local.push({ left: 1, width: 0 });
-  return { from, to, local, remote: place(facts.peer?.sessions) };
-}
-
-/**
  * What one differing file is on each side, for the table: 'differs' (both
  * have it, with different content), 'new' (only this side has it, and both
  * did not before), 'kept' (only this side has it, but both had it at the last

@@ -1,7 +1,7 @@
 <script>
   // A save that changed on two devices at once (ConflictV4): which one to
   // carry on from. One question, two choices, and beside each only what the
-  // records say: play since the last sync, when each last played, what only
+  // records say: play since the two last synced, when each last played, what only
   // it has, its size, and every file that differs. Nothing is picked for you,
   // and the button says exactly what happens. The save not chosen is never
   // deleted, and the dialog says where it goes.
@@ -27,7 +27,7 @@
   import { whenLabel } from '../lib/snapshots.js';
   import { isHandheld } from '../lib/devices.js';
   import { deviceSlots } from '../lib/activityview.js';
-  import { conflictTags, clockNote, playStrip, fileSides, choiceOutcome } from '../lib/conflictview.js';
+  import { conflictTags, clockNote, fileSides, choiceOutcome } from '../lib/conflictview.js';
   import CoverImage from './CoverImage.svelte';
   import DefaultCover from './ui/DefaultCover.svelte';
   import Chevron from './ui/Chevron.svelte';
@@ -107,7 +107,6 @@
   $: loading = !!entry && !facts;
   $: tags = conflictTags(facts);
   $: clock = clockNote(facts);
-  $: strip = playStrip(facts);
   $: shared = new Set(facts?.sharedBefore ?? []);
   $: neverSynced = !!facts && !facts.lastSyncedMs;
 
@@ -143,13 +142,6 @@
     if (stats?.files === 0) return $t('conflictDialog.empty');
     return typeof stats?.totalBytes === 'number' ? fmtSize(stats.totalBytes) : '—';
   }
-  function stripLabel(name, p) {
-    const played = p?.recorded
-      ? $t('conflictDialog.stripPlayed', { length: playLength(p.playedMs), when: p.playingNow ? $t('conflictDialog.playingNow') : whenLabel(p.lastPlayedMs) })
-      : $t('conflictDialog.stripNone');
-    return $t('conflictDialog.stripAria', { device: name, played });
-  }
-  const pct = (x) => (x * 100).toFixed(3) + '%';
 
   // ── What a choice does ──
   $: outcome = choiceOutcome(choice, c);
@@ -269,6 +261,8 @@
       use:holdsDialog
     >
       <header class="head">
+        <!-- The game's own art behind the question, fading into the panel. -->
+        {#if game}<span class="banner" aria-hidden="true"><CoverImage src={gameCover(game, false)} alt="" /></span>{/if}
         <span class="cover" aria-hidden="true">
           <DefaultCover name={gameName} />
           {#if game}<CoverImage src={gameCover(game, true)} alt="" />{/if}
@@ -292,38 +286,6 @@
       </header>
 
       <div class="body">
-        <!-- Play since the last sync, each device on its own lane. -->
-        <div class="since">
-          <div class="since-head">
-            <span class="since-title">{neverSynced ? $t('conflictDialog.recorded') : $t('conflictDialog.since')}</span>
-            <span class="cap">
-              {#if loading}{$t('conflictDialog.checking')}{:else if neverSynced}{$t('conflictDialog.neverSynced')}{:else if facts?.lastSyncedMs}{whenLabel(facts.lastSyncedMs)}{/if}
-            </span>
-          </div>
-          <div class="lanes" role="img" aria-label="{stripLabel($t('conflictDialog.thisDevice'), facts?.here)} {stripLabel(peerName, facts?.peer)}">
-            <span class="lane-name">{$t('conflictDialog.thisDevice')}</span>
-            <div class="lane" class:pending={loading}>
-              {#each strip?.local ?? [] as s}
-                <span class="run" style="left: {pct(s.left)}; width: max(4px, {pct(s.width)}); background: {hereColour}"></span>
-              {/each}
-            </div>
-            <span class="lane-name" title={peerName}>{peerName}</span>
-            <div class="lane" class:pending={loading}>
-              {#each strip?.remote ?? [] as s}
-                <span class="run" style="left: {pct(s.left)}; width: max(4px, {pct(s.width)}); background: {peerColour}"></span>
-              {/each}
-            </div>
-            <span></span>
-            <div class="axis" aria-hidden="true">
-              <span>{strip ? whenLabel(strip.from) : ''}</span>
-              <span>{$t('conflictDialog.now')}</span>
-            </div>
-          </div>
-          {#if clock}
-            <p class="clock"><Clock size={14} />{$t(clock.ahead ? 'conflictDialog.clockAhead' : 'conflictDialog.clockBehind', { device: peerName, n: clock.minutes })}</p>
-          {/if}
-        </div>
-
         <fieldset class="picks">
           <legend class="sr-only">{$t('conflictDialog.legend')}</legend>
           {#each ['local', 'remote'] as side}
@@ -334,7 +296,7 @@
               <input type="radio" name="conflict-keep" value={side} bind:group={choice} disabled={busy} />
               <div class="ph">
                 <span class="radio" aria-hidden="true"></span>
-                <span class="dev" style="color: {side === 'local' ? hereColour : peerColour}"><svelte:component this={side === 'local' ? hereIcon : peerIcon} size={18} /></span>
+                <span class="dev" style="color: {side === 'local' ? hereColour : peerColour}"><svelte:component this={side === 'local' ? hereIcon : peerIcon} size={17} /></span>
                 <span class="who">{side === 'local' ? $t('conflictDialog.thisDevice') : peerName}</span>
                 <span class="tags">
                   {#each tags[side] as tag}
@@ -342,30 +304,25 @@
                   {/each}
                 </span>
               </div>
-              <dl class="facts">
-                <dt>{neverSynced ? $t('conflictDialog.played') : $t('conflictDialog.playedSince')}</dt>
-                <dd class="big">
-                  {#if !p}<span class="wait">{$t('conflictDialog.checking')}</span>
-                  {:else if p.recorded}{playLength(p.playedMs)}
-                  {:else}<span class="unknown" title={$t('conflictDialog.notRecordedTitle')}>{$t('conflictDialog.notRecorded')}</span>{/if}
-                </dd>
-                <dt>{$t('conflictDialog.lastPlayed')}</dt>
-                <dd>
-                  {#if !p}<span class="wait">{$t('conflictDialog.checking')}</span>
-                  {:else if p.playingNow}{$t('conflictDialog.playingNow')}
-                  {:else if p.recorded}{whenLabel(p.lastPlayedMs)}
-                  {:else}<span class="unknown" title={$t('conflictDialog.notRecordedTitle')}>{$t('conflictDialog.notRecorded')}</span>{/if}
-                </dd>
-                {#if only > 0}
-                  <dt>{$t('conflictDialog.onlyOn')}</dt>
-                  <dd>{$t('conflictDialog.files', { n: only })}</dd>
+              <div class="stats">
+                {#if !p}
+                  <div class="stat wide"><span class="k">{$t('conflictDialog.statPlayed')}</span><span class="v wait">{$t('conflictDialog.checking')}</span></div>
+                {:else if p.recorded}
+                  <div class="stat" title={$t('conflictDialog.statPlayedTitle')}><span class="k">{$t('conflictDialog.statPlayed')}</span><span class="v">{playLength(p.playedMs)}</span></div>
+                  <div class="stat"><span class="k">{$t('conflictDialog.lastPlayed')}</span><span class="v">{p.playingNow ? $t('conflictDialog.playingNow') : whenLabel(p.lastPlayedMs)}</span></div>
+                {:else}
+                  <div class="stat wide" title={$t('conflictDialog.notRecordedTitle')}><span class="k">{$t('conflictDialog.statPlayed')}</span><span class="v unknown">{$t('conflictDialog.notRecorded')}</span></div>
                 {/if}
-                <dt>{$t('conflictDialog.saveSize')}</dt>
-                <dd title={typeof stats?.files === 'number' ? $t('conflictDialog.files', { n: stats.files }) : ''}>{sizeOf(stats)}</dd>
-              </dl>
+                <div class="stat" title={typeof stats?.files === 'number' ? $t('conflictDialog.files', { n: stats.files }) : ''}><span class="k">{$t('conflictDialog.saveSize')}</span><span class="v">{sizeOf(stats)}</span></div>
+              </div>
+              {#if only > 0}<div class="only">{$t('conflictDialog.onlyHere', { n: only })}</div>{/if}
             </label>
           {/each}
         </fieldset>
+
+        {#if clock}
+          <p class="clock"><Clock size={14} />{$t(clock.ahead ? 'conflictDialog.clockAhead' : 'conflictDialog.clockBehind', { device: peerName, n: clock.minutes })}</p>
+        {/if}
 
         {#if diffFiles.length > 0}
           <div class="files">
@@ -432,7 +389,7 @@
   }
   .panel {
     --r: calc(16px * var(--round, 1));
-    width: min(880px, 100%);
+    width: min(780px, 100%);
     max-height: 100%;
     display: flex;
     flex-direction: column;
@@ -444,22 +401,49 @@
     overflow: hidden;
   }
 
+  /* ── The question, over the game's art ── */
   .head {
+    position: relative;
     flex-shrink: 0;
     display: flex;
-    align-items: flex-start;
-    gap: 16px;
-    padding: 22px 20px 16px 24px;
+    align-items: flex-end;
+    gap: 18px;
+    padding: 22px 18px 18px 22px;
+    isolation: isolate;
+  }
+  .banner {
+    position: absolute;
+    inset: 0 0 0 40%;
+    z-index: -1;
+    overflow: hidden;
+    opacity: 0.26;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%);
+    mask-image: linear-gradient(90deg, transparent, #000 60%);
+  }
+  .banner::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 30%, var(--bg-raised));
+  }
+  .banner :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   .cover {
     position: relative;
-    width: 44px;
-    height: 60px;
+    width: 84px;
+    height: 118px;
     flex: none;
     overflow: hidden;
-    border-radius: calc(6px * var(--round, 1));
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+    border-radius: calc(8px * var(--round, 1));
     background: var(--bg-active);
+    box-shadow:
+      0 10px 24px rgba(0, 0, 0, 0.45),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   }
   .cover :global(img) {
     position: absolute;
@@ -471,11 +455,15 @@
   .titles {
     flex: 1;
     min-width: 0;
+    padding-bottom: 2px;
   }
   .game {
     font-size: var(--text-md);
     font-weight: 600;
     color: var(--text-dim);
+  }
+  .titles > * {
+    text-shadow: 0 1px 12px var(--bg-raised);
   }
   h2 {
     font-size: var(--text-xl);
@@ -487,17 +475,19 @@
     margin-top: 4px;
     font-size: var(--text-md);
     color: var(--text-dim);
-    max-width: 62ch;
+    max-width: 58ch;
   }
   .shut {
+    position: absolute;
+    top: 12px;
+    right: 12px;
     width: 34px;
     height: 34px;
-    flex: none;
     display: grid;
     place-items: center;
     border: none;
     border-radius: calc(10px * var(--round, 1));
-    background: transparent;
+    background: rgba(0, 0, 0, 0.25);
     color: var(--text-dim);
     cursor: pointer;
   }
@@ -510,77 +500,10 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 24px 18px;
+    padding: 2px 22px 18px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-  }
-
-  /* ── Since they last synced ── */
-  .since {
-    padding: 12px 16px;
-    border-radius: calc(12px * var(--round, 1));
-    background: var(--bg);
-    border: 1px solid var(--border);
-  }
-  .since-head {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    margin-bottom: 8px;
-  }
-  .since-title {
-    font-size: var(--text-md);
-    font-weight: 600;
-  }
-  .cap {
-    font-size: var(--text-sm);
-    color: var(--text-faint);
-    font-weight: 400;
-  }
-  .lanes {
-    display: grid;
-    grid-template-columns: minmax(80px, 120px) 1fr;
-    column-gap: 12px;
-    row-gap: 7px;
-    align-items: center;
-  }
-  .lane-name {
-    font-size: var(--text-md);
-    color: var(--text-dim);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .lane {
-    position: relative;
-    height: 16px;
-    border-radius: calc(4px * var(--round, 1));
-    background: var(--bg-active);
-    overflow: hidden;
-  }
-  .lane.pending {
-    opacity: 0.6;
-  }
-  .run {
-    position: absolute;
-    top: 3px;
-    bottom: 3px;
-    border-radius: calc(3px * var(--round, 1));
-  }
-  .axis {
-    display: flex;
-    justify-content: space-between;
-    font-size: var(--text-xs);
-    color: var(--text-faint);
-  }
-  .clock {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 10px;
-    font-size: var(--text-sm);
-    color: var(--warn);
+    gap: 12px;
   }
 
   /* ── The two choices ── */
@@ -590,17 +513,19 @@
     padding: 0;
     min-width: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 12px;
   }
   .pick {
     position: relative;
     display: flex;
     flex-direction: column;
+    gap: 10px;
     min-width: 0;
-    border-radius: calc(14px * var(--round, 1));
+    padding: 12px 14px 14px;
+    border-radius: calc(12px * var(--round, 1));
     border: 2px solid var(--border-strong);
-    background: var(--bg-raised);
+    background: var(--bg);
     cursor: pointer;
     transition:
       border-color 0.12s,
@@ -611,7 +536,7 @@
   }
   .pick.on {
     border-color: var(--accent);
-    background: linear-gradient(0deg, var(--accent-soft), var(--accent-soft)), var(--bg-raised);
+    background: linear-gradient(0deg, var(--accent-soft), var(--accent-soft)), var(--bg);
   }
   .pick input {
     position: absolute;
@@ -626,13 +551,12 @@
   .ph {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 14px 16px 10px;
+    gap: 9px;
     min-width: 0;
   }
   .radio {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     flex: none;
     border-radius: 50%;
     border: 2px solid var(--border-strong);
@@ -644,8 +568,8 @@
   }
   .pick.on .radio::after {
     content: '';
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--accent);
   }
@@ -654,7 +578,7 @@
     flex: none;
   }
   .who {
-    font-size: var(--text-lg);
+    font-size: var(--text-base);
     font-weight: 600;
     min-width: 0;
     overflow: hidden;
@@ -671,46 +595,62 @@
   .tag {
     display: inline-flex;
     align-items: center;
-    height: 22px;
-    padding: 0 9px;
+    height: 20px;
+    padding: 0 8px;
     border-radius: 999px;
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-weight: 600;
     white-space: nowrap;
     color: var(--text);
     background: color-mix(in srgb, var(--tone) 22%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 45%, transparent);
   }
-  .facts {
+  /* Three facts side by side, each a label over its value. */
+  .stats {
     display: grid;
-    grid-template-columns: auto 1fr;
-    column-gap: 16px;
-    row-gap: 8px;
-    margin: 0;
-    padding: 4px 16px 16px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding-left: 27px;
   }
-  .facts dt {
-    font-size: var(--text-md);
+  .stat {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .stat.wide {
+    grid-column: span 2;
+  }
+  .k {
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
-  .facts dd {
-    margin: 0;
-    font-size: var(--text-md);
-    font-weight: 600;
-    text-align: right;
-  }
-  .facts dd.big {
+  .v {
     font-size: var(--text-base);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .unknown,
-  .wait {
+  .v.unknown,
+  .v.wait {
     font-weight: 400;
     color: var(--text-faint);
   }
-  .unknown {
-    text-decoration: underline dotted;
-    text-underline-offset: 3px;
+  .stat[title] {
     cursor: help;
+  }
+  .only {
+    padding-left: 27px;
+    font-size: var(--text-sm);
+    color: var(--text-dim);
+  }
+  .clock {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-sm);
+    color: var(--warn);
   }
 
   /* ── Files that differ ── */
@@ -725,7 +665,7 @@
     display: flex;
     align-items: baseline;
     gap: 8px;
-    padding: 10px 14px;
+    padding: 9px 14px;
     border: none;
     background: transparent;
     color: var(--text);
@@ -740,9 +680,13 @@
     font-size: var(--text-md);
     font-weight: 600;
   }
-  /* Five rows, then it scrolls. */
+  .cap {
+    font-size: var(--text-sm);
+    color: var(--text-faint);
+  }
+  /* Four rows, then it scrolls. */
   .table-wrap {
-    max-height: 214px;
+    max-height: 168px;
     overflow-y: auto;
   }
   table {
@@ -756,17 +700,17 @@
     top: 0;
     z-index: 1;
     background: var(--bg);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-weight: 600;
     color: var(--text-faint);
     text-align: left;
-    padding: 6px 14px;
+    padding: 4px 14px;
   }
   th:first-child {
-    width: 44%;
+    width: 42%;
   }
   td {
-    padding: 7px 14px;
+    padding: 6px 14px;
     border-top: 1px solid var(--border);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -786,13 +730,13 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 12px 16px;
-    padding: 14px 20px 14px 24px;
+    gap: 10px 16px;
+    padding: 12px 18px 12px 22px;
     border-top: 1px solid var(--border);
     background: var(--bg-sidebar);
   }
   .note {
-    flex: 1 1 280px;
+    flex: 1 1 260px;
     display: flex;
     align-items: center;
     gap: 10px;
