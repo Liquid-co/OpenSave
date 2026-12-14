@@ -483,6 +483,7 @@ func (d *Daemon) Start() error {
 			return
 		case <-first.C:
 			d.P2P.PullPlaySessions(ctx)
+			d.P2P.PullLooks(ctx)
 		}
 		ticker := time.NewTicker(playSessionsPullInterval)
 		defer ticker.Stop()
@@ -492,6 +493,7 @@ func (d *Daemon) Start() error {
 				return
 			case <-ticker.C:
 				d.P2P.PullPlaySessions(ctx)
+				d.P2P.PullLooks(ctx)
 			}
 		}
 	})

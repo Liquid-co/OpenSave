@@ -44,6 +44,7 @@ func (e *Engine) RegisterRoutes(r chi.Router) {
 		r.Post("/api/p2p/play-sessions", e.handlePlaySessions)
 		r.Post("/api/p2p/sync-event/{gameId}", e.handleSyncEvent)
 		r.Get("/api/p2p/app-binary", e.handleAppBinary)
+		r.Post("/api/p2p/look", e.handleLook)
 
 		// What moves save data, or starts a sync: refused while paused.
 		r.Group(func(r chi.Router) {

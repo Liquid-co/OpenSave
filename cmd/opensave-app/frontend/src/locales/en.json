@@ -1944,6 +1944,8 @@
   "settings.appearance.themes": "Themes",
   "settings.appearance.themesHint": "The colours of everything, with an accent of their own. Your games are in each picture.",
   "settings.appearance.highContrast": "Windows high contrast is on, so Windows chooses the colours. Your theme shows again when it's off.",
+  "settings.appearance.sameLook": "Same look on my other devices",
+  "settings.appearance.sameLookHint": "The theme, light or dark, accent colours and your own themes go to your other devices that have this on, and theirs come here. Text size, motion and layout stay with each device.",
   "settings.appearance.lightDark": "Light or dark",
   "settings.appearance.lightDarkHint": "For a theme with both. Match system follows your computer, day and night.",
   "settings.appearance.onlyDark": "{theme} is dark only.",

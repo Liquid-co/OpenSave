@@ -380,6 +380,7 @@ func (w *WanClient) routeRequest(ctx context.Context, msg RelayMessage) (int, an
 		strings.HasPrefix(route, "/delete-file/") ||
 		route == "/games" ||
 		route == playSessionsRoute ||
+		route == lookRoute ||
 		route == "/unpair" ||
 		route == "/untrack" ||
 		route == "/retrack"
@@ -554,6 +555,9 @@ func (w *WanClient) routeRequest(ctx context.Context, msg RelayMessage) (int, an
 
 	case route == "/games":
 		return 200, w.engine.PeerGameList()
+
+	case route == lookRoute:
+		return 200, w.engine.lookForPeers()
 
 	case route == playSessionsRoute:
 		var body playSessionsRequest

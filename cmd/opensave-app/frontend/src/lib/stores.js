@@ -91,6 +91,8 @@ export const backupProgressEvent = writable(null); // {op, done, total, current,
 // The operating system's accent colour, "#rrggbb", or '' when it has none
 // to offer (main.js reads it).
 export const systemAccentColour = writable('');
+// The newest shared look, when another device's was taken (p2p/look.go).
+export const lookEvent = writable(null);
 export const conflictOpen = writable(null);
 /** The toast that follows one answer to a conflict, from "Taking …" to how
  *  it went, so the outcome replaces the wait rather than piling on it. */
@@ -245,6 +247,10 @@ export function applyMessage(msg) {
     case 'games-update':
       games.set(data ?? {});
       followRestores(data ?? {});
+      break;
+    case 'look':
+      // Another device's look, taken here (lib/sharedlook.js uses it).
+      lookEvent.set(data ?? null);
       break;
     case 'activity': {
       lastActivity.set(data);

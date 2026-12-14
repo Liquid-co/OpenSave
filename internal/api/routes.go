@@ -63,6 +63,8 @@ func (s *Server) routes(r chi.Router) {
 	r.Patch("/api/games/{gameId}/snapshot/{snapshotId}", s.handleEditSnapshot)
 	r.Get("/api/games/{gameId}/sessions", s.handleGameSessions)
 	r.Get("/api/games/{gameId}/conflict-facts", s.handleConflictFacts)
+	r.Get("/api/look", s.handleGetLook)
+	r.Post("/api/look", s.handlePutLook)
 	r.Get("/api/snapshots/check", s.handleSnapshotChecks)
 	r.Get("/api/games/{gameId}/snapshot/{snapshotId}/compare/{otherId}", s.handleCompareSnapshots)
 	r.Post("/api/snapshots/check", s.handleVerifySnapshots)

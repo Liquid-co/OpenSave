@@ -1,7 +1,8 @@
 <script>
   import { onMount, onDestroy } from 'svelte';
-  import { initApi, connectWS, native } from './lib/api.js';
-  import { applyMessage, wsConnected, view, toast, showAbout, cloudOffers, newGames, navigate, settings, games, availableUpdate } from './lib/stores.js';
+  import { initApi, connectWS, native, api } from './lib/api.js';
+  import { startSharedLook } from './lib/sharedlook.js';
+  import { applyMessage, wsConnected, view, toast, showAbout, cloudOffers, newGames, navigate, settings, games, availableUpdate, lookEvent } from './lib/stores.js';
   import { justUpdated, updateNotice } from './lib/update.js';
   import { startController, controllerOn, padUsed, pageStep } from './lib/controller.js';
   import { startFocusRing } from './lib/focusring.js';
@@ -38,6 +39,8 @@
   import ActivityLog from './views/ActivityLog.svelte';
 
   let ready = false;
+  let stopSharedLook = null;
+  onDestroy(() => stopSharedLook?.());
   let bootError = '';
   let retrying = false;
 
@@ -47,6 +50,8 @@
     try {
       await initApi();
       connectWS(applyMessage, (up) => wsConnected.set(up));
+      // "Same look on my other devices" (lib/sharedlook.js), once the daemon answers.
+      stopSharedLook ??= startSharedLook({ api, events: lookEvent });
       ready = true;
     } catch (e) {
       bootError = e.message;

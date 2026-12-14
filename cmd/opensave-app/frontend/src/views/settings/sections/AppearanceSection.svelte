@@ -90,6 +90,9 @@
     {#if $forcedColors}<p class="hc-note">{$t('settings.appearance.highContrast')}</p>{/if}
     <ThemeCards on:create={() => edit({ ...themeFromLook(look), name: '' }, true)} on:edit={(e) => edit(e.detail, false)} />
   </SettingRow>
+  <SettingRow id="sameLook" label={$t('settings.appearance.sameLook')} hint={$t('settings.appearance.sameLookHint')}>
+    <Switch checked={$appearance.sameLook} label={$t('settings.appearance.sameLook')} on:change={(e) => set({ sameLook: e.detail })} />
+  </SettingRow>
   <SettingRow id="lightDark" label={$t('settings.appearance.lightDark')} hint={both ? $t('settings.appearance.lightDarkHint') : $t(look.kind === 'dark' ? 'settings.appearance.onlyDark' : 'settings.appearance.onlyLight', { theme: themeName })}>
     <Segmented options={themeOptions} value={$appearance.theme} disabled={!both} label={$t('settings.appearance.lightDark')} on:change={(e) => set({ theme: e.detail })} />
   </SettingRow>

@@ -96,7 +96,10 @@ export const DEFAULT_APPEARANCE = Object.freeze({
   // (lib/covertint.js), rather than the accent.
   coverColours: true,
   // Themes made here (lib/customthemes.js), newest last.
-  customThemes: Object.freeze([])
+  customThemes: Object.freeze([]),
+  // "Same look on my other devices" (lib/sharedlook.js). This device's own
+  // choice: it does not travel.
+  sameLook: false
 });
 
 // Controller navigation (lib/controller.js): on by itself when a controller is
@@ -153,7 +156,8 @@ export function sanitizeAppearance(raw) {
     controller: CONTROLLER_CHOICES.includes(v.controller) ? v.controller : DEFAULT_APPEARANCE.controller,
     backdrop: v.backdrop === 'accent' ? 'off' : v.backdrop in BACKDROPS ? v.backdrop : DEFAULT_APPEARANCE.backdrop,
     backdropCycle: typeof v.backdropCycle === 'boolean' ? v.backdropCycle : DEFAULT_APPEARANCE.backdropCycle,
-    coverColours: typeof v.coverColours === 'boolean' ? v.coverColours : DEFAULT_APPEARANCE.coverColours
+    coverColours: typeof v.coverColours === 'boolean' ? v.coverColours : DEFAULT_APPEARANCE.coverColours,
+    sameLook: typeof v.sameLook === 'boolean' ? v.sameLook : DEFAULT_APPEARANCE.sameLook
   };
 }
 

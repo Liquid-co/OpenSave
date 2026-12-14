@@ -43,6 +43,7 @@ export const SETTINGS_INDEX = [
   ['general', 'setupGuide', 'settings.general.setupGuide', 'settings.general.setupGuideHint'],
 
   ['appearance', 'theme', 'settings.appearance.themes', 'settings.appearance.themesHint'],
+  ['appearance', 'sameLook', 'settings.appearance.sameLook', 'settings.appearance.sameLookHint'],
   ['appearance', 'lightDark', 'settings.appearance.lightDark', 'settings.appearance.lightDarkHint'],
   ['appearance', 'accent', 'settings.appearance.accent'],
   ['appearance', 'coverColours', 'settings.appearance.coverColours', 'settings.appearance.coverColoursHint'],

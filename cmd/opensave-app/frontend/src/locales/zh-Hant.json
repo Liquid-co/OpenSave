@@ -1743,6 +1743,8 @@
   "settings.appearance.themes": "主題",
   "settings.appearance.themesHint": "所有內容的顏色，並帶有自己的強調色。每張預覽裡都是你的遊戲。",
   "settings.appearance.highContrast": "Windows 高對比已開啟，顏色由 Windows 決定。關閉後會重新顯示你的主題。",
+  "settings.appearance.sameLook": "在我的其他裝置上使用相同外觀",
+  "settings.appearance.sameLookHint": "主題、淺色或深色、強調色和你自己的主題會同步到同樣開啟此選項的其他裝置，它們的變更也會同步到這裡。文字大小、動畫和版面每台裝置各自保留。",
   "settings.appearance.lightDark": "淺色或深色",
   "settings.appearance.lightDarkHint": "適用於同時有兩種外觀的主題。「跟隨系統」會隨你的電腦晝夜切換。",
   "settings.appearance.onlyDark": "{theme} 只有深色。",

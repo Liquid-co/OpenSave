@@ -57,6 +57,8 @@ type Engine struct {
 	// peer action (e.g. auto-tracking a synced game, backfilling its cover).
 	// May be nil.
 	OnGamesUpdate func()
+	// OnLookChanged fires when a paired device's look was taken (look.go).
+	OnLookChanged func(store.SharedLook)
 
 	// OnUntrackRequest / OnRetrackRequest fire when a paired peer tells us it
 	// untracked or re-tracked a game, so this device mirrors the change
