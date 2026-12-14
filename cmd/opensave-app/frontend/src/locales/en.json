@@ -1949,6 +1949,8 @@
   "settings.appearance.onlyDark": "{theme} is dark only.",
   "settings.appearance.onlyLight": "{theme} is light only.",
   "settings.appearance.themeAccent": "The theme's own",
+  "settings.appearance.systemAccent": "Windows' accent colour",
+  "settings.appearance.systemAccentHint": "Windows' accent colour: follows it when you change it in Windows' Personalisation settings",
   "theme.sub.default": "Default",
   "theme.sub.dark": "Dark",
   "theme.sub.light": "Light",

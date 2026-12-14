@@ -317,3 +317,16 @@ describe('applyAppearance', () => {
     expect(root.dataset.onAccent).toBe('light');
   });
 });
+
+describe("Windows' accent colour", () => {
+  it('is kept as a choice, and stands for the theme accent until Windows has answered', async () => {
+    const { SYSTEM_ACCENT, setSystemAccent, sanitizeAppearance, accentHex } = await import('./appearance.js');
+    expect(sanitizeAppearance({ accent: SYSTEM_ACCENT }).accent).toBe(SYSTEM_ACCENT);
+    setSystemAccent('');
+    expect(accentHex(SYSTEM_ACCENT, '#7c5cff')).toBe('#7c5cff');
+    expect(setSystemAccent('#4071CE')).toBe(true);
+    expect(accentHex(SYSTEM_ACCENT, '#7c5cff')).toBe('#4071ce');
+    expect(setSystemAccent('#4071ce')).toBe(false); // unchanged: nothing to redraw
+    setSystemAccent('');
+  });
+});

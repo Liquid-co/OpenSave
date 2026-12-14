@@ -22,6 +22,20 @@ export const THEMES = { dark: 'Dark', light: 'Light', system: 'Match system' };
 // Catppuccin's. Picking a theme picks it; any colour can still be chosen on
 // top.
 export const THEME_ACCENT = 'theme';
+// The accent picked in Windows' own settings (cmd/opensave-app/accent_windows.go),
+// read when the app starts and again whenever its window comes to the front.
+// Until it has been read, or where there is none, the theme's own stands in.
+export const SYSTEM_ACCENT = 'system';
+let systemAccentHex = null;
+/** Records the operating system's accent ("#rrggbb", or '' for none). Returns
+ *  whether it changed. */
+export function setSystemAccent(hex) {
+  const next = normalizeHex(hex) ?? null;
+  if (next === systemAccentHex) return false;
+  systemAccentHex = next;
+  return true;
+}
+export const systemAccent = () => systemAccentHex;
 
 // Around the colour wheel. Any colour can be offered, the bright yellows and
 // limes included: the text on an accent, and the accent used as text on the
@@ -93,6 +107,7 @@ const CONTROLLER_CHOICES = ['auto', 'on', 'off'];
  *  — for the theme's own — `themeAccent`. */
 export function accentHex(accent, themeAccent = LOOKS.night.accent) {
   if (accent === THEME_ACCENT) return themeAccent;
+  if (accent === SYSTEM_ACCENT) return systemAccentHex ?? themeAccent;
   return ACCENTS[accent]?.hex ?? RETIRED_ACCENTS[accent] ?? normalizeHex(accent) ?? ACCENTS[DEFAULT_APPEARANCE.accent].hex;
 }
 
@@ -108,7 +123,7 @@ export function sanitizeAppearance(raw) {
   // A preset by name, or a picked colour by its hex. A picked colour is always
   // among the ones shown, so the one in use can be seen chosen.
   let accent = DEFAULT_APPEARANCE.accent;
-  if (v.accent in ACCENTS || v.accent === THEME_ACCENT) {
+  if (v.accent in ACCENTS || v.accent === THEME_ACCENT || v.accent === SYSTEM_ACCENT) {
     accent = v.accent;
   } else {
     const hex = RETIRED_ACCENTS[v.accent] ?? normalizeHex(v.accent);

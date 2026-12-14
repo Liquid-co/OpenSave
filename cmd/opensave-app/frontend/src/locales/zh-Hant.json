@@ -1748,6 +1748,8 @@
   "settings.appearance.onlyDark": "{theme} 只有深色。",
   "settings.appearance.onlyLight": "{theme} 只有淺色。",
   "settings.appearance.themeAccent": "主題自帶",
+  "settings.appearance.systemAccent": "Windows 輔色",
+  "settings.appearance.systemAccentHint": "Windows 輔色：在 Windows 的個人化設定中變更後會跟著變",
   "theme.sub.default": "預設",
   "theme.sub.dark": "深色",
   "theme.sub.light": "淺色",

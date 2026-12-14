@@ -16,10 +16,10 @@
   import MonitorCog from 'lucide-svelte/icons/monitor-cog';
   import Plus from 'lucide-svelte/icons/plus';
   import X from 'lucide-svelte/icons/x';
-  import { appearance, THEMES, ACCENTS, SCALES, BACKDROPS, THEME_ACCENT, onAccent, accentHex, withCustomAccent, withoutCustomAccent, lookOf } from '../../../lib/appearance.js';
+  import { appearance, THEMES, ACCENTS, SCALES, BACKDROPS, THEME_ACCENT, SYSTEM_ACCENT, onAccent, accentHex, withCustomAccent, withoutCustomAccent, lookOf } from '../../../lib/appearance.js';
   import { themeFromLook } from '../../../lib/customthemes.js';
   import { readThemeFile } from '../../../lib/themefiles.js';
-  import { toast } from '../../../lib/stores.js';
+  import { toast, systemAccentColour } from '../../../lib/stores.js';
   import ThemeEditor from '../ThemeEditor.svelte';
   import Upload from 'lucide-svelte/icons/upload';
   import { hasBoth } from '../../../lib/themes.js';
@@ -106,6 +106,20 @@
       >
         {#if $appearance.accent === THEME_ACCENT}<Check size={14} strokeWidth={3} />{:else}<span class="own-mark">T</span>{/if}
       </button>
+      {#if $systemAccentColour || $appearance.accent === SYSTEM_ACCENT}
+        {@const sys = $systemAccentColour || look.accent}
+        <button
+          class="swatch own"
+          role="radio"
+          aria-checked={$appearance.accent === SYSTEM_ACCENT}
+          aria-label={$t('settings.appearance.systemAccent')}
+          title={$t('settings.appearance.systemAccentHint')}
+          style="--swatch: {sys}; --swatch-on: {onAccent(sys)}"
+          on:click={() => set({ accent: SYSTEM_ACCENT })}
+        >
+          {#if $appearance.accent === SYSTEM_ACCENT}<Check size={14} strokeWidth={3} />{:else}<span class="own-mark">W</span>{/if}
+        </button>
+      {/if}
       <span class="sep" aria-hidden="true"></span>
       {#each Object.entries(ACCENTS) as [id, a]}
         <button

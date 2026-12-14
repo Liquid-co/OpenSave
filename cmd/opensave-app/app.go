@@ -478,6 +478,11 @@ func (a *App) ShowWindow() {
 // for the frontend to hold back a chime and a window raise. See quiet_*.go.
 func (a *App) UserBusy() bool { return userIsBusy() }
 
+// SystemAccent is the accent colour chosen in the operating system, as
+// "#rrggbb", or "" where there is none to read (Appearance offers it only
+// when there is one).
+func (a *App) SystemAccent() string { return systemAccent() }
+
 func (a *App) WindowMinimise() { runtime.WindowMinimise(a.ctx) }
 func (a *App) WindowToggleMaximise() {
 	runtime.WindowToggleMaximise(a.ctx)

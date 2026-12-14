@@ -1748,6 +1748,8 @@
   "settings.appearance.onlyDark": "{theme} 只有深色。",
   "settings.appearance.onlyLight": "{theme} 只有浅色。",
   "settings.appearance.themeAccent": "主题自带",
+  "settings.appearance.systemAccent": "Windows 主题色",
+  "settings.appearance.systemAccentHint": "Windows 主题色：在 Windows 的个性化设置中更改后会跟着变",
   "theme.sub.default": "默认",
   "theme.sub.dark": "深色",
   "theme.sub.light": "浅色",

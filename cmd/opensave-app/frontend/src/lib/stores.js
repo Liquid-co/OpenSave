@@ -88,6 +88,9 @@ export const cloudUploadEvent = writable(null); // {gameId, done, total, current
 export const backupProgressEvent = writable(null); // {op, done, total, current, complete} while an .sscb export/import runs
 // The conflict the dialog is showing, {gameId, root}, or null. It opens only
 // when asked (navigate('conflict', …)), never by itself.
+// The operating system's accent colour, "#rrggbb", or '' when it has none
+// to offer (main.js reads it).
+export const systemAccentColour = writable('');
 export const conflictOpen = writable(null);
 /** The toast that follows one answer to a conflict, from "Taking …" to how
  *  it went, so the outcome replaces the wait rather than piling on it. */

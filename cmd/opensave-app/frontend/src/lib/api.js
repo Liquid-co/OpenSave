@@ -211,6 +211,9 @@ export const native = {
   // Whether a full-screen game or presentation is running (Windows asks the
   // OS; elsewhere, and in a browser, never).
   userBusy: () => app()?.UserBusy?.() ?? Promise.resolve(false),
+  // The accent colour picked in the operating system, "#rrggbb", or '' where
+  // there is none to read (only Windows, and never in a browser).
+  systemAccent: () => app()?.SystemAccent?.() ?? Promise.resolve(''),
   // The native window's colour behind the page (Wails runtime; absent in a browser).
   setWindowBackground: (r, g, b) => globalThis.runtime?.WindowSetBackgroundColour?.(r, g, b, 255),
   isWails: () => !!app()
