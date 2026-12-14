@@ -57,7 +57,18 @@
 
 <div class="field">
   <label for="c-appid">{$t('game.appId.label')}</label>
-  <input id="c-appid" placeholder={$t('game.appId.placeholder')} bind:value />
+  <!-- What Steam calls the number, beside it: the answer sits where the
+       question was typed. -->
+  <div class="id-row">
+    <input id="c-appid" inputmode="numeric" placeholder={$t('game.appId.placeholder')} bind:value aria-describedby="c-appid-check" />
+    <span id="c-appid-check" class="verdict" aria-live="polite">
+      {#if check?.state === 'checking'}
+        <span class="chip quiet">{$t('game.appId.checking')}</span>
+      {:else if check?.state === 'found'}
+        <span class="chip ok"><CircleCheck size={14} />{$t('game.appId.foundPrefix')}&nbsp;<strong>{check.name}</strong></span>
+      {/if}
+    </span>
+  </div>
   <span class="hint">
     {$t('game.appId.hint')}
     <MoreInfo>
@@ -65,11 +76,7 @@
     </MoreInfo>
   </span>
   {#if error}<span class="hint hint-error">{error}</span>{/if}
-  {#if check?.state === 'checking'}
-    <span class="hint appid-check">{$t('game.appId.checking')}</span>
-  {:else if check?.state === 'found'}
-    <span class="hint appid-check ok"><CircleCheck size={13} class="inline-icon" />{$t('game.appId.foundPrefix')} <strong>{check.name}</strong></span>
-  {:else if check?.state === 'unknown'}
+  {#if check?.state === 'unknown'}
     <span class="hint appid-check warn">
       {$t('game.appId.unknown1')}
       <code>store.steampowered.com/app/<strong>1091500</strong>/…</code>{$t('game.appId.unknown2')}
@@ -85,12 +92,46 @@
   .field {
     margin-bottom: 14px;
   }
+  .id-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .id-row input {
+    width: 180px;
+    font-variant-numeric: tabular-nums;
+  }
+  .verdict {
+    min-width: 0;
+    display: flex;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chip.ok {
+    background: rgba(var(--success-rgb), 0.12);
+    color: var(--success);
+  }
+  .chip.ok strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chip.quiet {
+    color: var(--text-faint);
+  }
   .appid-check {
     display: block;
     margin-top: 4px;
-  }
-  .appid-check.ok {
-    color: var(--success);
   }
   .appid-check.warn {
     color: var(--warn);

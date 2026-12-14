@@ -20,7 +20,8 @@
   import { unfold } from '../../lib/motion.js';
 
   export let value;
-  /** [{value, label}] */
+  /** [{value, label, short?}]: `short`, when given, is what the closed box
+   *  shows, and `label` what the list does. */
   export let options = [];
   export let id = undefined;
   export let label = undefined;
@@ -138,7 +139,7 @@
   on:click={() => (open ? hide() : show())}
   on:keydown={boxKeys}
 >
-  <span class="cur" class:placeholder={!current}>{current?.label ?? placeholder}</span>
+  <span class="cur" class:placeholder={!current}>{current?.short ?? current?.label ?? placeholder}</span>
   <span class="chev"><ChevronDown size={15} /></span>
 </button>
 

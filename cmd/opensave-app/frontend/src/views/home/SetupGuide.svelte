@@ -120,26 +120,30 @@
     gap: 12px;
     padding: 8px 0;
   }
+  /* The same numbers as the cloud sign-in's steps (BackupsSetup): filled in
+     the accent for the one to do now, a soft green tick once done. */
   .mark {
     flex-shrink: 0;
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     border-radius: 50%;
     display: grid;
     place-items: center;
-    font-size: var(--text-xs);
+    font-size: var(--text-md);
     font-weight: 700;
-    border: 1.5px solid var(--border-strong);
-    color: var(--text-faint);
+    background: var(--bg-active);
+    color: var(--text-dim);
+    transition:
+      background 0.25s,
+      color 0.25s;
   }
   li.current .mark {
-    border-color: var(--accent);
-    color: var(--accent-text);
+    background: var(--accent-fill);
+    color: var(--on-accent);
   }
   li.done .mark {
-    border-color: transparent;
-    background: var(--success);
-    color: #fff;
+    background: rgba(var(--success-rgb), 0.16);
+    color: var(--success);
   }
   .body {
     flex: 1;

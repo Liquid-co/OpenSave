@@ -11,13 +11,16 @@
   const fly = gated(flyIn);
   import { newGames, navigate, toast } from '../lib/stores.js';
   import { notifyPrefs } from '../lib/notifyprefs.js';
-  import { api } from '../lib/api.js';
+  import { api, coverURL } from '../lib/api.js';
   import { t, segments } from '../lib/i18n.js';
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
 
   let busy = false;
 
   $: names = $newGames.map((g) => g.name);
+  // The games themselves, by their covers: up to three, fanned.
+  $: covers = $newGames.slice(0, 3).map((g) => ({ name: g.name, src: coverURL(g.appId, true, g.name) }));
+  let broken = new Set();
   $: shown = names.slice(0, 3);
   $: more = names.length - shown.length;
 
@@ -48,7 +51,13 @@
 
 {#if $newGames.length > 0 && $notifyPrefs.newGames}
   <div class="new-card" transition:fly={{ y: -20, duration: 200 }}>
-    <div class="new-icon"><Gamepad2 size={19} /></div>
+    <div class="new-art" aria-hidden="true" style="--n: {covers.length}">
+      {#each covers as c, i (c.name)}
+        <span class="art" style="--i: {i}">
+          {#if c.src && !broken.has(c.src)}<img src={c.src} alt="" loading="lazy" on:error={() => (broken = new Set([...broken, c.src]))} />{:else}<Gamepad2 size={14} />{/if}
+        </span>
+      {/each}
+    </div>
     <div class="new-body">
       <div class="new-title">
         {#if names.length === 1}
@@ -69,25 +78,46 @@
 {/if}
 
 <style>
+  /* The same card as the update notice (UpdateNotice): raised, in the
+     accent's outline, part of the page rather than floating over it. */
   .new-card {
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 10px 14px;
+    padding: 10px 10px 10px 14px;
     background: var(--bg-raised);
     border: 1px solid var(--accent);
     border-radius: var(--radius-lg);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--accent-soft);
+    box-shadow:
+      0 4px 14px rgba(0, 0, 0, 0.28),
+      0 0 0 1px var(--accent-soft);
   }
-  .new-icon {
+  /* Covers overlapping a little, the first in front. */
+  .new-art {
     flex-shrink: 0;
-    width: 36px;
-    height: 36px;
-    border-radius: calc(10px * var(--round, 1));
+    position: relative;
+    width: calc(28px + (var(--n) - 1) * 14px);
+    height: 38px;
+  }
+  .art {
+    position: absolute;
+    top: 0;
+    left: calc(var(--i) * 14px);
+    z-index: calc(3 - var(--i));
+    width: 28px;
+    height: 38px;
     display: grid;
     place-items: center;
+    border-radius: calc(5px * var(--round, 1));
     background: var(--accent-soft);
     color: var(--accent-text);
+    box-shadow: 0 0 0 2px var(--bg-raised), 0 2px 6px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+  .art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   /* The buttons go under the text when a narrow window leaves the text
      too little room beside them. */

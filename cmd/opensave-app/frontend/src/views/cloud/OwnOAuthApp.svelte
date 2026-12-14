@@ -28,6 +28,9 @@
   let ownAppID = config.customClientIds?.[provider] ?? '';
   let ownAppSecret = config.customClientSecrets?.[provider] ?? '';
   let showOwnApp = needsOwnApp(provider) && !ownAppID;
+  // OneDrive, before an app is set: the fields are its setup, open, not an
+  // option folded away.
+  $: must = needsOwnApp(provider) && !ownAppID;
 
   async function save() {
     // Changing the id invalidates any tokens already held: they were issued to
@@ -67,18 +70,22 @@
   }
 </script>
 
-<div class="own-app">
-  {#if needsOwnApp(provider) && !ownAppID}
-    <p class="quiet required">
+<!-- Folded like the page's other "if that doesn't work" boxes (the paste
+     fallback, the Drive folder), not as an underlined link under them. -->
+<div class="own-app" class:open={showOwnApp || must}>
+  {#if must}
+    <p class="required">
       <strong>{$t('cloud.oauth.onedriveStrong')}</strong>{$t('cloud.oauth.onedriveBody1')}<button class="linkish" on:click={() => native.openExternal('https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade')}>{$t('cloud.oauth.azurePortal')}</button>{$t('cloud.oauth.onedriveBody2')}<code>http://localhost/callback</code>{$t('cloud.oauth.onedriveBody3')}
     </p>
   {:else}
-    <button class="linkish" on:click={() => (showOwnApp = !showOwnApp)}>
-      <Chevron open={showOwnApp} size={12} /> {$t('cloud.oauth.toggle')}{ownAppID ? $t('cloud.oauth.inUse') : ''}
+    <button class="summary" aria-expanded={showOwnApp} on:click={() => (showOwnApp = !showOwnApp)}>
+      <Chevron open={showOwnApp} size={14} />
+      <span>{$t('cloud.oauth.toggle')}</span>
+      {#if ownAppID}<span class="in-use">{$t('cloud.oauth.inUseTag')}</span>{/if}
     </button>
   {/if}
 
-  {#if showOwnApp || (needsOwnApp(provider) && !ownAppID)}
+  {#if showOwnApp || must}
     <div class="body">
       {#if provider === 'google_drive'}
         <p class="quiet">
@@ -102,11 +109,11 @@
         <label for="cb-clientsecret">{$t('cloud.oauth.clientSecret')} <span class="quiet">{$t('cloud.oauth.clientSecretHint')}</span></label>
         <input id="cb-clientsecret" type="password" bind:value={ownAppSecret} spellcheck="false" />
       </div>
-      <div class="path-row">
+      <div class="row">
         <button class="btn primary" disabled={$busy} on:click={save}>{$t('cloud.oauth.saveCredentials')}</button>
         {#if ownAppID}
           <button
-            class="btn small"
+            class="btn"
             disabled={$busy}
             title={$t('cloud.oauth.builtinTitle')}
             on:click={() => { ownAppID = ''; ownAppSecret = ''; save(); }}
@@ -125,35 +132,88 @@
 </div>
 
 <style>
+  .own-app {
+    border-radius: calc(12px * var(--round, 1));
+    background: var(--bg-hover);
+    border: 1px solid var(--border-strong);
+    padding: 0 14px;
+  }
+  .own-app.open {
+    padding-bottom: 14px;
+  }
+  .summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 12px 0;
+    border: none;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--text-md);
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+  .in-use {
+    margin-left: auto;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: var(--text-xs);
+    line-height: 1.7;
+  }
+  .required {
+    padding: 12px 0 0;
+    font-size: var(--text-md);
+    line-height: 1.5;
+    color: var(--text-dim);
+  }
+  .required strong {
+    color: var(--text);
+  }
   .quiet {
     color: var(--text-faint);
     font-size: var(--text-sm);
-  }
-  .own-app {
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px solid var(--border);
-  }
-  .required {
-    margin: 0 0 10px;
+    line-height: 1.5;
   }
   .body {
-    margin-top: 10px;
+    margin-top: 4px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
+  }
+  .required + .body {
+    margin-top: 12px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .field label {
+    font-size: var(--text-md);
+    font-weight: 600;
+    color: var(--text-dim);
+  }
+  .field label .quiet {
+    font-weight: 400;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
   }
   .linkish {
-    margin-top: 10px;
+    display: inline;
+    padding: 0;
     border: none;
-    background: transparent;
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-    cursor: pointer;
+    background: none;
+    color: var(--accent-text);
+    font: inherit;
     text-decoration: underline;
-    padding: 2px 0;
-  }
-  .linkish:hover {
-    color: var(--text-dim);
+    text-underline-offset: 2px;
+    cursor: pointer;
   }
 </style>

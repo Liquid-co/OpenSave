@@ -38,11 +38,14 @@
 <svelte:window on:dragenter={enter} on:dragleave={leave} on:dragover={over} on:drop={dropped} />
 
 {#if $dragging}
+  <!-- The whole window takes the drop, so the frame goes round all of it;
+       the card in the middle says what a drop does. -->
   <div class="drop">
+    <div class="frame"></div>
     <div class="box">
-      <FolderPlus size={34} strokeWidth={1.6} />
+      <span class="tile"><FolderPlus size={28} strokeWidth={1.8} /></span>
       <strong>{$t('drop.title')}</strong>
-      <span>{$t('drop.hint')}</span>
+      <span class="hint">{$t('drop.hint')}</span>
     </div>
   </div>
 {/if}
@@ -57,23 +60,48 @@
     background: var(--overlay);
     pointer-events: none;
   }
+  .frame {
+    position: absolute;
+    inset: 12px;
+    border: 2px dashed rgba(var(--accent-rgb), 0.7);
+    border-radius: calc(18px * var(--round, 1));
+  }
   .box {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
-    padding: 34px 44px;
-    border: 2px dashed var(--accent);
-    border-radius: var(--radius-lg);
+    gap: 6px;
+    padding: 28px 40px 26px;
+    border: 1px solid var(--border-strong);
+    border-radius: calc(18px * var(--round, 1));
     background: var(--bg-raised);
+    box-shadow: var(--shadow);
+    text-align: center;
+    animation: arrive 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .tile {
+    width: 56px;
+    height: 56px;
+    margin-bottom: 8px;
+    display: grid;
+    place-items: center;
+    border-radius: calc(16px * var(--round, 1));
+    background: var(--accent-soft);
     color: var(--accent-text);
+    /* Bobs as if about to be let go of. */
+    animation: bob 1.6s ease-in-out infinite;
+  }
+  @keyframes bob {
+    50% {
+      transform: translateY(-4px);
+    }
   }
   strong {
     color: var(--text);
-    font-size: var(--text-base);
+    font-size: var(--text-lg);
   }
-  span {
+  .hint {
     color: var(--text-dim);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
   }
 </style>

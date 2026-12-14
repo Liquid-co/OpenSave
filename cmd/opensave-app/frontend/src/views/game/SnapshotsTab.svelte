@@ -14,7 +14,7 @@
   import { api, native } from '../../lib/api.js';
   import { restoreKey } from '../../lib/toasts.js';
   import { fmtSize } from '../../lib/format.js';
-  import { groupByDay, snapshotKind, whenLabel } from '../../lib/snapshots.js';
+  import { groupByDay, kindWords, snapshotKind, whenLabel } from '../../lib/snapshots.js';
   import { askRestore } from '../../lib/restore.js';
   import { t } from '../../lib/i18n.js';
   import { timeAgoParts } from '../../lib/timeago.js';
@@ -40,17 +40,8 @@
   export let takeRequest = 0;
   const { busy, run } = runner;
 
-  // snapshotKind's fixed titles and tag, said in the reader's language; a
-  // daemon comment has no translation and passes through as text.
-  const kindSay = (k) => {
-    if (k.kind === 'manual')
-      return { title: k.title === 'Snapshot' ? { key: 'snapshots.kind.snapshot' } : { text: k.title }, label: { key: 'activity.event.takenByYou' } };
-    if (k.kind === 'auto') return { title: { key: 'activity.event.saveChanged' }, label: { key: 'snapshots.kind.automatic' } };
-    if (k.kind === 'start') return { title: { key: 'activity.event.trackingStart' }, label: { key: 'snapshots.kind.automatic' } };
-    if (k.kind === 'session') return { title: { text: k.title }, label: { key: 'backups.kind.session' } };
-    if (k.kind === 'safety') return { title: { text: k.title }, label: { key: 'backups.kind.safety' } };
-    return { title: { text: k.title }, label: { key: 'snapshots.kind.automatic' } };
-  };
+  // snapshotKind's fixed titles and tag, said in the reader's language.
+  const kindSay = kindWords;
   const say = (x) => x.text ?? $t(x.key, x.params);
   const agoKey = (at, now = Date.now()) => {
     const p = timeAgoParts(at, now);

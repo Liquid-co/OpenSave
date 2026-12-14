@@ -102,6 +102,21 @@ export function snapshotKind(snap, now = new Date()) {
   return { kind: 'other', label: 'Automatic', title: plainTitle(comment) };
 }
 
+/**
+ * snapshotKind's fixed titles and tag as catalog keys, so they are said in
+ * the reader's language: {title, label}, each {key} or {text}. A comment the
+ * daemon or a person wrote has no translation and passes through as text.
+ */
+export function kindWords(k) {
+  if (k.kind === 'manual')
+    return { title: k.title === 'Snapshot' ? { key: 'snapshots.kind.snapshot' } : { text: k.title }, label: { key: 'activity.event.takenByYou' } };
+  if (k.kind === 'auto') return { title: { key: 'activity.event.saveChanged' }, label: { key: 'snapshots.kind.automatic' } };
+  if (k.kind === 'start') return { title: { key: 'activity.event.trackingStart' }, label: { key: 'snapshots.kind.automatic' } };
+  if (k.kind === 'session') return { title: { text: k.title }, label: { key: 'backups.kind.session' } };
+  if (k.kind === 'safety') return { title: { text: k.title }, label: { key: 'backups.kind.safety' } };
+  return { title: { text: k.title }, label: { key: 'snapshots.kind.automatic' } };
+}
+
 const capitalise = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /** Snapshots, newest first, in runs by day: [{day, snaps}]. */

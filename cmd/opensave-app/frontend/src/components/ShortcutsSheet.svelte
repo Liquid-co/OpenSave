@@ -22,31 +22,56 @@
     '?': 'shortcuts.thisList',
     Esc: 'shortcuts.closeDialog'
   };
+  // Under "Go to" a page is said by its name alone.
   const what = (translate, keys) => {
     const n = /^Ctrl ([1-9])$/.exec(keys);
-    if (n && PAGES[Number(n[1]) - 1]) {
-      const page = PAGES[Number(n[1]) - 1];
-      return translate('palette.goTo', { page: translate(PAGE_LABEL_KEYS[page.id]) });
-    }
+    if (n && PAGES[Number(n[1]) - 1]) return translate(PAGE_LABEL_KEYS[PAGES[Number(n[1]) - 1].id]);
     return translate(WHAT[keys] ?? keys);
   };
+
+  // In groups, so the list is read by what you want to do: a flat column of
+  // fifteen was a list to search.
+  const GROUP_OF = (keys) =>
+    /^Ctrl [1-9]$/.test(keys) || keys === 'Ctrl ,' ? 'goTo' : keys === 'Ctrl K' || keys === 'Ctrl F' ? 'find' : keys === '← → ↑ ↓' || keys === 'Shift F10' ? 'library' : 'anywhere';
+  const GROUPS = ['find', 'goTo', 'library', 'anywhere'];
+  const grouped = GROUPS.map((g) => [g, SHORTCUTS.filter(([keys]) => GROUP_OF(keys) === g)]).filter(([, list]) => list.length);
 </script>
 
-<Modal title={$i18n('shortcuts.title')} icon={Keyboard} {onClose} width={520} height="auto">
-  <dl>
-    {#each SHORTCUTS as [keys]}
-      <dt>{#each show(keys).split(' ') as k}<kbd>{k}</kbd>{/each}</dt>
-      <dd>{what($i18n, keys)}</dd>
+<Modal title={$i18n('shortcuts.title')} icon={Keyboard} {onClose} width={640} height="auto">
+  <div class="groups">
+    {#each grouped as [group, list] (group)}
+      <section>
+        <h3>{$i18n('shortcuts.group.' + group)}</h3>
+        <dl>
+          {#each list as [keys]}
+            <dt>{#each show(keys).split(' ') as k}<kbd>{k}</kbd>{/each}</dt>
+            <dd>{what($i18n, keys)}</dd>
+          {/each}
+        </dl>
+      </section>
     {/each}
-  </dl>
+  </div>
 </Modal>
 
 <style>
+  .groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 20px 28px;
+    padding: 18px 22px 22px;
+  }
+  h3 {
+    margin-bottom: 8px;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
   dl {
     display: grid;
     grid-template-columns: max-content 1fr;
-    gap: 10px 18px;
-    padding: 18px 22px 22px;
+    gap: 8px 14px;
     align-items: center;
   }
   dt {

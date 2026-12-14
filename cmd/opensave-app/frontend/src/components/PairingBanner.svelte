@@ -7,7 +7,9 @@
   import { api } from '../lib/api.js';
   import { demandAttention } from '../lib/notify.js';
   import { t, segments } from '../lib/i18n.js';
-  import Link from 'lucide-svelte/icons/link';
+  import Monitor from 'lucide-svelte/icons/monitor';
+  import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
+  import { isHandheld } from '../lib/devices.js';
   import CheckDigits from './ui/CheckDigits.svelte';
   import { get } from 'svelte/store';
   import { deckOn } from '../lib/decklayout.js';
@@ -63,18 +65,15 @@
        fading as it goes. -->
   <div class="pair-wrap" in:fly={{ y: -90, duration: 320, opacity: 1 }} out:fly={{ y: -90, duration: 220 }}>
     {#each $pairingRequests as req (req.peerId)}
-      <div class="pair-card" in:fly={{ y: -20, duration: 200, opacity: 1 }} out:fly={{ y: -20, duration: 180 }}>
+      <div class="pair-card" role="alertdialog" aria-labelledby="pair-{req.peerId}" in:fly={{ y: -20, duration: 200, opacity: 1 }} out:fly={{ y: -20, duration: 180 }}>
         <div class="pair-main">
-          <div class="pair-icon"><Link size={19} /></div>
+          <!-- What is asking, by the same tile the Devices page shows it with. -->
+          <div class="pair-icon"><svelte:component this={isHandheld(req.deviceType) ? Gamepad2 : Monitor} size={20} /></div>
           <div class="pair-body">
-            <div class="pair-title">
+            <div class="pair-title" id="pair-{req.peerId}">
               {#each segments($t('pairing.wantsToPair'), { device: who(req) }, ['device']) as part}{#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}
             </div>
             <div class="pair-sub">{req.isWan ? $t('pairing.subInternet') : $t('pairing.subFrom', { address: req.address })}</div>
-          </div>
-          <div class="pair-actions">
-            <button class="btn small" disabled={busy} on:click={() => reject(req)}>{$t('pairing.ignore')}</button>
-            <button class="btn small primary" use:grab disabled={busy} on:click={() => approve(req)}>{$t('pairing.approve')}</button>
           </div>
         </div>
         {#if req.checkCode}
@@ -87,6 +86,12 @@
         {:else if !req.isWan}
           <div class="pair-check quiet"><p>{$t('pairing.noCheck', { device: who(req) })}</p></div>
         {/if}
+        <!-- Under what they answer, so the words above have the card's whole
+             width: beside them they were cut off mid-sentence. -->
+        <div class="pair-actions">
+          <button class="btn" disabled={busy} on:click={() => reject(req)}>{$t('pairing.ignore')}</button>
+          <button class="btn primary" use:grab disabled={busy} on:click={() => approve(req)}>{$t('pairing.approve')}</button>
+        </div>
       </div>
     {/each}
   </div>
@@ -102,16 +107,16 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    width: min(520px, calc(100vw - 40px));
+    width: min(480px, calc(100vw - 40px));
   }
   .pair-card {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 13px 16px;
+    gap: 14px;
+    padding: 16px 16px 14px;
     background: var(--bg-raised);
     border: 1px solid var(--accent);
-    border-radius: var(--radius-lg);
+    border-radius: calc(18px * var(--round, 1));
     /* Still, no pulse: the outline, the chime and the window coming to the
        front already say someone is asking. */
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
@@ -125,7 +130,7 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 10px 12px;
+    padding: 12px 14px;
     border-radius: calc(12px * var(--round, 1));
     background: var(--bg);
     border: 1px solid var(--border);
@@ -144,9 +149,9 @@
   }
   .pair-icon {
     flex-shrink: 0;
-    width: 36px;
-    height: 36px;
-    border-radius: calc(10px * var(--round, 1));
+    width: 40px;
+    height: 40px;
+    border-radius: calc(12px * var(--round, 1));
     display: grid;
     place-items: center;
     background: var(--accent-soft);
@@ -157,20 +162,19 @@
     min-width: 0;
   }
   .pair-title {
-    font-size: var(--text-md);
+    font-size: var(--text-base);
+    line-height: 1.3;
   }
   .pair-sub {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--text-faint);
-    margin-top: 2px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    margin-top: 3px;
+    line-height: 1.4;
   }
   .pair-actions {
     display: flex;
+    justify-content: flex-end;
     gap: 8px;
-    flex-shrink: 0;
   }
   :global([data-deck='on']) .pair-wrap {
     top: 70px;

@@ -64,7 +64,8 @@
 >
   <div class="panel" bind:this={panel} tabindex="-1" role="dialog" aria-modal="true" use:holdsDialog aria-label={title} style="width: min({width}px, 100%); height: {height}; max-height: {maxHeight}">
     <div class="head">
-      {#if icon}<span class="mark"><svelte:component this={icon} size={20} /></span>{/if}
+      {#if $$slots.mark}<span class="mark art"><slot name="mark" /></span>
+      {:else if icon}<span class="mark"><svelte:component this={icon} size={20} /></span>{/if}
       <div class="titles">
         <h2>{title}</h2>
         {#if $$slots.sub}<p class="sub"><slot name="sub" /></p>{/if}
@@ -126,6 +127,16 @@
     place-items: center;
     background: var(--accent-soft);
     color: var(--accent-text);
+  }
+  /* A picture in the tile instead of an icon (the app's logo in About). */
+  .mark.art {
+    background: none;
+    overflow: hidden;
+  }
+  .mark.art :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   .titles {
     flex: 1;

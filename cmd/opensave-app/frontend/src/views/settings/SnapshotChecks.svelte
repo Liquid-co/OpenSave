@@ -2,6 +2,7 @@
   // Whether every snapshot can still be restored: when they were last read
   // back, what was found, what to do about what was found, and how often it
   // happens by itself. See daemon/verify.go and daemon/repair.go.
+  import Switch from '../../components/ui/Switch.svelte';
   import Select from '../../components/ui/Select.svelte';
   import { onMount } from 'svelte';
   import FileCheck from 'lucide-svelte/icons/file-check';
@@ -198,10 +199,11 @@
   {/if}
 
   <div class="schedule">
-    <label class="toggle">
-      <input type="checkbox" checked={auto} on:change={(e) => setEvery(e.currentTarget.checked ? lastEvery : 0)} />
-      {$t('settings.snapshotChecks.checkAuto')}
-    </label>
+    <!-- A switch, as every other on-or-off setting on this page is. -->
+    <span class="toggle">
+      <Switch checked={auto} label={$t('settings.snapshotChecks.checkAuto')} on:change={(e) => setEvery(e.detail ? lastEvery : 0)} />
+      <span aria-hidden="true">{$t('settings.snapshotChecks.checkAuto')}</span>
+    </span>
     {#if auto}
       <Select
         value={every}
@@ -319,9 +321,8 @@
   .toggle {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     font-size: var(--text-sm);
-    cursor: pointer;
   }
   .schedule .hint,
   .actions .hint {

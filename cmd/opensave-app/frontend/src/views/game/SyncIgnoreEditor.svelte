@@ -13,6 +13,7 @@
   import { t } from '../../lib/i18n.js';
   import Spinner from '../../components/ui/Spinner.svelte';
   import Chevron from '../../components/ui/Chevron.svelte';
+  import MoreInfo from '../../components/ui/MoreInfo.svelte';
 
   export let game;
   /** The rule text being edited; saved with the rest of the form. */
@@ -84,31 +85,38 @@
 
 <div class="section">
   <h4>{$t('game.ignore.title')}</h4>
+  <!-- What it is, then how the patterns work one click away: printed in full
+       it was three paragraphs of grey around one box. -->
   <p class="hint">
     {$t('game.ignore.desc')}
+    <MoreInfo>
+      {$t('game.ignore.patterns1')}<code>.gitignore</code>{$t('game.ignore.patterns2')}<code>Config.gs</code>{$t('game.ignore.patterns3')}<code>/Config.gs</code>{$t('game.ignore.patterns4')}<code>*.log</code>{$t('game.ignore.patterns5')}<code>logs/</code>{$t('game.ignore.patterns6')}<code>!keep.log</code>{$t('game.ignore.patterns7')}
+      <strong>{$t('game.ignore.stillBackedUp1')}</strong>{$t('game.ignore.stillBackedUp2')}
+    </MoreInfo>
   </p>
   <textarea
     class="box"
     rows="4"
     spellcheck="false"
+    aria-label={$t('game.ignore.title')}
     placeholder={'Config.gs\n*.log\nlogs/'}
     bind:value
   ></textarea>
-  <span class="hint">
-    {$t('game.ignore.patterns1')}<code>.gitignore</code>{$t('game.ignore.patterns2')}<code>Config.gs</code>{$t('game.ignore.patterns3')}<code>/Config.gs</code>{$t('game.ignore.patterns4')}<code>*.log</code>{$t('game.ignore.patterns5')}<code>logs/</code>{$t('game.ignore.patterns6')}<code>!keep.log</code>{$t('game.ignore.patterns7')}
-  </span>
-  <span class="hint">
-    <strong>{$t('game.ignore.stillBackedUp1')}</strong>{$t('game.ignore.stillBackedUp2')}
-  </span>
 
   <div class="picker-head">
-    <button class="btn small" on:click={togglePicker}>
+    <button class="btn small" aria-expanded={showFiles} on:click={togglePicker}>
       <Chevron open={showFiles} /> {$t('game.ignore.pick')}
     </button>
     {#if showFiles && saveFiles}
       <span class="hint picker-count">
         {$t('game.ignore.excludedCount', { n: excludedCount, total: saveFiles.length })}
         {#if truncated}{$t('game.ignore.truncated', { n: saveFiles.length })}{/if}
+        <MoreInfo>
+          {$t('game.ignore.tickHint1')}<code>!</code>{$t('game.ignore.tickHint2')}
+          {#if severalFolders}
+            {$t('game.ignore.multiFolder1')}<strong>{$t('game.ignore.multiFolderStrong')}</strong>{$t('game.ignore.multiFolder2')}
+          {/if}
+        </MoreInfo>
       </span>
     {/if}
   </div>
@@ -126,18 +134,12 @@
           <label class="file-row" class:excluded={f.excluded}>
             <input type="checkbox" checked={f.excluded} on:change={() => toggleFile(f)} />
             <span class="file-name">
-              {#if f.location}<span class="file-loc">{f.location} ›</span>{/if}{f.path}
+              {#if f.location}<span class="file-loc">{f.location}</span>{/if}{f.path}
             </span>
             <span class="verdict">{f.excluded ? $t('game.ignore.wontSync') : $t('game.ignore.syncs')}</span>
           </label>
         {/each}
       </div>
-      <span class="hint">
-        {$t('game.ignore.tickHint1')}<code>!</code>{$t('game.ignore.tickHint2')}
-        {#if severalFolders}
-          {$t('game.ignore.multiFolder1')}<strong>{$t('game.ignore.multiFolderStrong')}</strong>{$t('game.ignore.multiFolder2')}
-        {/if}
-      </span>
     {/if}
   {/if}
 </div>
@@ -155,23 +157,12 @@
   }
   .box {
     width: 100%;
-    margin-top: 8px;
+    margin-top: 10px;
     padding: 10px 12px;
-    background: var(--bg);
-    border: 1px solid var(--border-strong);
-    border-radius: calc(8px * var(--round, 1));
-    color: var(--text);
     font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: 1.6;
     resize: vertical;
-    outline: none;
-  }
-  .box:focus {
-    border-color: var(--accent);
-  }
-  .hint + .hint {
-    margin-top: 6px;
   }
   .picker-head {
     display: flex;
@@ -184,21 +175,22 @@
     margin-top: 0;
   }
   .picker {
-    margin-top: 8px;
-    max-height: 280px;
+    margin-top: 10px;
+    max-height: 300px;
     overflow-y: auto;
     border: 1px solid var(--border);
-    border-radius: calc(8px * var(--round, 1));
+    border-radius: calc(10px * var(--round, 1));
     background: var(--bg);
   }
   .file-row {
     display: flex;
     align-items: center;
-    gap: 9px;
-    padding: 5px 10px;
+    gap: 10px;
+    min-height: 36px;
+    padding: 6px 12px;
     border-bottom: 1px solid var(--border);
     cursor: pointer;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .file-row:last-child {
     border-bottom: 0;
@@ -215,12 +207,22 @@
   /* The location a file lives in, when the game has more than its save
      folder — the same filename can appear in two of them. */
   .file-loc {
-    color: var(--accent-text);
     margin-right: 6px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--btn-bg);
+    color: var(--text-dim);
+    font-family: var(--font-ui, inherit);
+    font-size: var(--text-xs);
   }
+  /* The engine's verdict, as a tag: amber when it stays put. */
   .verdict {
     flex: 0 0 auto;
+    padding: 0 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
     font-size: var(--text-xs);
+    line-height: 1.6;
     color: var(--text-faint);
   }
   .file-row.excluded .file-name {
@@ -228,7 +230,8 @@
     color: var(--text-faint);
   }
   .file-row.excluded .verdict {
-    color: var(--warn, var(--accent));
+    border-color: rgba(var(--warn-rgb), 0.45);
+    color: var(--warn);
   }
   .err {
     color: var(--danger, var(--danger));
