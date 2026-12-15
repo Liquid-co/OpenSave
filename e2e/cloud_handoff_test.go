@@ -444,6 +444,11 @@ func TestCloudHandoff_AfterKeepingTheirsTheRecordIsTheirs(t *testing.T) {
 	h.b.API(http.MethodPost, "/api/games/"+h.game+"/resolve-conflict", map[string]any{
 		"peerId": h.a.NodeID(), "resolution": "keep-remote"}, nil)
 	h.reaches(h.b, "A's")
+	// The answer is done with when the conflict goes, a moment after the files
+	// are in place.
+	if !testutil.WaitFor(30*time.Second, func() bool { return len(h.b.Daemon.P2P.Sync.ActiveConflicts()) == 0 }) {
+		t.Fatal("the conflict never went")
+	}
 
 	rec, _, _ := h.b.Daemon.Store.GetCloudHead(h.game)
 	if rec.Snapshot != taken.Snapshot || rec.CarriesOnFrom(given.Snapshot) {

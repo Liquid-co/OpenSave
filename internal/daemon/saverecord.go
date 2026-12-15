@@ -35,7 +35,11 @@ func (d *Daemon) takeSaveRecord(gameID, was string, theirs syncengine.SaveRecord
 		return
 	}
 	if both {
-		rec.Chain = joinChains(rec.Snapshot, theirs.Chain, rec.Chain, []string{theirs.Snapshot})
+		own := rec.Chain
+		if theirs.PutBack {
+			own = nil // going back there started again, and this is that save
+		}
+		rec.Chain = joinChains(rec.Snapshot, theirs.Chain, own, []string{theirs.Snapshot})
 		rec.PutBack = rec.PutBack || theirs.PutBack
 	} else {
 		rec.Snapshot = theirs.Snapshot
