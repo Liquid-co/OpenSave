@@ -78,6 +78,16 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 			return "", err
 		}
 		e.markResolvedConverged(gameID, peer)
+		// The save here is the peer's from now on. Its record is taken over if
+		// the peer sent one that fits; either way the record of the version
+		// given up goes, or the next save made here would claim to carry on
+		// from it.
+		was, _, _ := e.Store.GetCloudHead(gameID)
+		e.noteSameSave(ctx, gameID, peer, remoteData, true)
+		if r := remoteData.SaveRecord; e.ForgetSaveRecord != nil && was.Snapshot != "" &&
+			(r == nil || !r.Exact || r.Snapshot != was.Snapshot) {
+			e.ForgetSaveRecord(gameID, was.Snapshot)
+		}
 		e.clearConflict(gameID)
 		return "", nil
 

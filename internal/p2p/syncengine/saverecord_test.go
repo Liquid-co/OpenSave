@@ -1,0 +1,252 @@
+package syncengine
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/opensave/opensave/internal/delta"
+	"github.com/opensave/opensave/internal/ignore"
+	"github.com/opensave/opensave/internal/store"
+)
+
+// recordEnv is a game here with one snapshot of its save, and the record a
+// daemon would keep of it.
+type recordEnv struct {
+	*engineEnv
+	t    *testing.T
+	game store.Game
+	snap store.Snapshot
+}
+
+func setupRecord(t *testing.T) *recordEnv {
+	t.Helper()
+	env := setupEngine(t)
+	write(t, env.localDir, "slot1.sav", "v1")
+	snap, err := env.engine.Snapshots.Create("game1", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	game, err := env.store.GetGame("game1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &recordEnv{engineEnv: env, t: t, game: game, snap: snap}
+	r.record(store.CloudHead{Snapshot: snap.ID, Chain: []string{snap.ID}})
+	return r
+}
+
+func (r *recordEnv) record(rec store.CloudHead) {
+	r.t.Helper()
+	rec.GameID = "game1"
+	if err := r.store.SetCloudHead(rec); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *recordEnv) manifest(dir string) delta.Manifest {
+	r.t.Helper()
+	m, err := delta.BuildManifest(dir)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return filterManifest(m, ignore.Rules{})
+}
+
+func (r *recordEnv) carriedOn(theirs *SaveRecord) (string, bool) {
+	r.t.Helper()
+	local, remote := r.manifest(r.localDir), r.manifest(r.remoteDir)
+	base, whose, ok := r.engine.carriedOn(context.Background(), r.game, local, remote, r.peer, theirs)
+	want := map[string]string{"ours": local.ManifestHash(), "theirs": remote.ManifestHash()}[whose]
+	if ok && base.ManifestHash() != want {
+		r.t.Errorf("the base found is not the save it was said to be (%s)", whose)
+	}
+	return whose, ok
+}
+
+// Which of two saves is only behind, and when neither can be said to be.
+func TestCarriedOn(t *testing.T) {
+	const older, newer = "snap_1000", "snap_9000000000000"
+	for _, tc := range []struct {
+		name   string
+		setup  func(r *recordEnv) // after the snapshot of v1 here
+		theirs func(r *recordEnv) *SaveRecord
+		whose  string // "" when nothing can be said
+	}{
+		{"theirs carries on from ours", nil,
+			func(r *recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: newer, Chain: []string{r.snap.ID, newer}, Exact: true}
+			}, "ours"},
+		{"theirs carries on from ours, and has changed since", nil,
+			func(r *recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: newer, Chain: []string{r.snap.ID, newer}}
+			}, "ours"},
+		{"theirs carries on from ours, which has changed since",
+			func(r *recordEnv) { write(r.t, r.localDir, "slot1.sav", "played on here") },
+			func(r *recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: newer, Chain: []string{r.snap.ID, newer}, Exact: true}
+			}, ""},
+		{"theirs carries on from ours, which was put back on purpose",
+			func(r *recordEnv) {
+				r.record(store.CloudHead{Snapshot: r.snap.ID, Chain: []string{r.snap.ID}, PutBack: true})
+			},
+			func(r *recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: newer, Chain: []string{r.snap.ID, newer}, Exact: true}
+			}, ""},
+		{"ours carries on from theirs",
+			func(r *recordEnv) {
+				write(r.t, r.localDir, "slot1.sav", "played on here")
+				r.record(store.CloudHead{Snapshot: r.snap.ID, Chain: []string{older, r.snap.ID}})
+			},
+			func(*recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: older, Chain: []string{older}, Exact: true}
+			}, "theirs"},
+		{"ours carries on from theirs, which has changed since",
+			func(r *recordEnv) {
+				r.record(store.CloudHead{Snapshot: r.snap.ID, Chain: []string{older, r.snap.ID}})
+			},
+			func(*recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: older, Chain: []string{older}}
+			}, ""},
+		{"ours carries on from theirs, which was put back on purpose",
+			func(r *recordEnv) {
+				r.record(store.CloudHead{Snapshot: r.snap.ID, Chain: []string{older, r.snap.ID}})
+			},
+			func(*recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: older, Chain: []string{older}, Exact: true, PutBack: true}
+			}, ""},
+		// The snapshots of a game untracked and tracked again are still there,
+		// and its record can begin from one. A file that left the folder in
+		// between was not deleted by anybody this could ask.
+		{"ours carries on from theirs, but by a snapshot from before an untrack",
+			func(r *recordEnv) {
+				r.record(store.CloudHead{Snapshot: r.snap.ID, Chain: []string{older, r.snap.ID}})
+				if err := r.store.ForgetGameSyncState("game1"); err != nil {
+					r.t.Fatal(err)
+				}
+			},
+			func(*recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: older, Chain: []string{older}, Exact: true}
+			}, ""},
+		// Both had moved on from it, and the peer is back at it without saying
+		// how: a device that went back before it kept note of that.
+		{"ours carries on from theirs, but from before the two last synced",
+			func(r *recordEnv) {
+				r.record(store.CloudHead{Snapshot: r.snap.ID, Chain: []string{older, r.snap.ID}})
+				r.engine.recordSynced("game1", r.peer.ID)
+			},
+			func(*recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: older, Chain: []string{older}, Exact: true}
+			}, ""},
+		{"ours carries on from theirs, made since the two last synced",
+			func(r *recordEnv) {
+				r.engine.recordSynced("game1", r.peer.ID)
+				r.record(store.CloudHead{Snapshot: r.snap.ID, Chain: []string{newer, r.snap.ID}})
+			},
+			func(*recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: newer, Chain: []string{newer}, Exact: true}
+			}, "theirs"},
+		{"the two parted", nil,
+			func(*recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: newer, Chain: []string{older, newer}, Exact: true}
+			}, ""},
+		{"a device that sends no record", nil, func(*recordEnv) *SaveRecord { return nil }, ""},
+		{"nothing recorded here",
+			func(r *recordEnv) { r.record(store.CloudHead{}) },
+			func(r *recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: newer, Chain: []string{r.snap.ID, newer}, Exact: true}
+			}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := setupRecord(t)
+			write(t, r.remoteDir, "slot1.sav", "theirs")
+			if tc.setup != nil {
+				tc.setup(r)
+			}
+			whose, ok := r.carriedOn(tc.theirs(r))
+			if whose != tc.whose || ok != (tc.whose != "") {
+				t.Errorf("found %q (%v), want %q", whose, ok, tc.whose)
+			}
+		})
+	}
+}
+
+// What a peer sends is written to this device's own record and names a file in
+// the cloud, so only snapshot ids are taken from it.
+func TestSaveRecord_OnlySnapshotIDsAreTaken(t *testing.T) {
+	good := &SaveRecord{Snapshot: "snap_2", Chain: []string{"snap_1", "snap_2"}}
+	if !good.usable() {
+		t.Fatal("an ordinary record was refused")
+	}
+	for name, r := range map[string]*SaveRecord{
+		"none":            nil,
+		"no snapshot":     {Chain: []string{"snap_1"}},
+		"a path":          {Snapshot: "../../snap_1", Chain: []string{"snap_1"}},
+		"a path in chain": {Snapshot: "snap_1", Chain: []string{"snap_1/../../x", "snap_1"}},
+		"a line more":     {Snapshot: "snap_1\n", Chain: nil},
+		"endless":         {Snapshot: "snap_1", Chain: strings.Split(strings.Repeat("snap_1 ", maxPeerChain+1), " ")},
+	} {
+		if r.usable() {
+			t.Errorf("%s: taken at its word", name)
+		}
+	}
+}
+
+// Whether the save still is a snapshot, in every location and by the game's
+// rules.
+func TestSaveIs(t *testing.T) {
+	r := setupRecord(t)
+	is := func() bool {
+		t.Helper()
+		m, err := delta.BuildManifest(r.localDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.engine.saveIs("game1", r.snap.ID, m)
+	}
+	if !is() || !is() { // the second time from memory
+		t.Fatal("the save just snapshotted is not recognised")
+	}
+	write(t, r.localDir, "slot2.sav", "another")
+	if is() {
+		t.Error("a file more, and it is still taken for the snapshot")
+	}
+	game := r.game
+	game.SyncIgnore = "slot2.sav"
+	if err := r.store.UpdateGame(game); err != nil {
+		t.Fatal(err)
+	}
+	if !is() {
+		t.Error("a file this device keeps for itself counts as a change of the save")
+	}
+	write(t, r.localDir, "slot1.sav", "v2")
+	if is() {
+		t.Error("changed, and it is still taken for the snapshot")
+	}
+	write(t, r.localDir, "slot1.sav", "v1")
+	m, _ := delta.BuildManifest(r.localDir)
+	m.Extra = map[string]delta.RootManifest{"config": {Files: map[string]delta.FileEntry{"a.ini": {Hash: "x"}}}}
+	if r.engine.saveIs("game1", r.snap.ID, m) {
+		t.Error("a second location the snapshot does not hold was not noticed")
+	}
+	if r.engine.saveIs("game1", "snap_1", m) {
+		t.Error("a snapshot not held here was matched")
+	}
+}
+
+// Sent with a manifest that leaves a location out, the record does not say the
+// save is that snapshot.
+func TestSaveRecordFor_APartIsNotTheWhole(t *testing.T) {
+	r := setupRecord(t)
+	m := r.manifest(r.localDir)
+	if rec := r.engine.SaveRecordFor("game1", m, true); rec == nil || !rec.Exact || rec.Snapshot != r.snap.ID {
+		t.Errorf("record = %+v, want the snapshot, exactly", rec)
+	}
+	if rec := r.engine.SaveRecordFor("game1", m, false); rec == nil || rec.Exact {
+		t.Errorf("record = %+v for a save described in part", rec)
+	}
+	r.record(store.CloudHead{})
+	if rec := r.engine.SaveRecordFor("game1", m, true); rec != nil {
+		t.Errorf("record = %+v, though none is kept", rec)
+	}
+}

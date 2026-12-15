@@ -166,6 +166,19 @@ type Engine struct {
 	// by game and location so several can wait on a decision at once.
 	rootConflicts map[string]*RootConflict
 
+	// TakeSaveRecord is told that the save here was found to be the one a peer
+	// describes, replacing the record of the snapshot it was (saverecord.go).
+	// both says it is still that snapshot too: the same files, two names.
+	// ForgetSaveRecord is told that the save here was replaced by one nobody
+	// described. Set by the daemon, which keeps the records; optional.
+	TakeSaveRecord   func(gameID, was string, theirs SaveRecord, both bool)
+	ForgetSaveRecord func(gameID, was string)
+	// saveIsMu guards saveIsKnown, the last match saveIs found per game, and
+	// samePairs, the last two snapshots noteSameSave found alike.
+	saveIsMu    sync.Mutex
+	saveIsKnown map[string]string
+	samePairs   map[string]string
+
 	// DeviceSettingsFor returns the exclusion patterns for a game's device
 	// settings (presets/devicesettings.go), set by the daemon; nil leaves
 	// them syncing. See IgnoreText.
@@ -614,13 +627,21 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	localManifest = filterManifest(localManifest, ignoreRules)
 	remoteData.Manifest = filterManifest(remoteData.Manifest, ignoreRules)
 
-	// 3. Existing unresolved conflict blocks further syncing.
+	// 3. Existing unresolved conflict blocks further syncing — while there is
+	// still something to decide. The two can come to hold the same save by
+	// another way: one of them took the other's from the cloud, or somebody
+	// copied it across. The question then stayed up for good, over two saves
+	// with nothing between them.
 	e.mu.Lock()
-	if existing := e.activeConflicts[gameID]; existing != nil {
-		e.mu.Unlock()
-		return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
-	}
+	existing := e.activeConflicts[gameID]
 	e.mu.Unlock()
+	if existing != nil {
+		if existing.Peer.ID != peer.ID || !sameFiles(localManifest, remoteData.Manifest) {
+			return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
+		}
+		e.Log("info", fmt.Sprintf("%q is the same on this device and %q now — the conflict is over", game.Name, peer.Name))
+		e.clearConflict(gameID)
+	}
 
 	// The peer still holds the version "Keep mine" declined here: not a
 	// change to take, but a choice it hasn't acted on yet (choices.go). It is
@@ -765,6 +786,28 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		}
 	}
 
+	// Both moved off the base, as far as it says. But a save can also have gone
+	// between the two through the cloud, which no direct sync was there to
+	// record: then one of them is at a save the other carried on from, and only
+	// behind (saverecord.go). Looked at first where the game has other
+	// locations, whose bases are judged on their own after this one is settled.
+	//
+	// Not after switching branch above: the save here is a folder emptied for a
+	// branch not yet filled, and no record is about it.
+	if shared := e.sharedRoots(gameID, remoteData); !aligned &&
+		(len(shared) > 0 || DetectConflict(localManifest, remoteData.Manifest, lastSyncMs, agreedHash)) {
+		if base, whose, ok := e.carriedOn(ctx, game, localManifest, remoteData.Manifest, peer, remoteData.SaveRecord); ok {
+			was := agreedHash
+			agreedHash = e.bankCarriedOn(gameID, peer, localManifest, remoteData.Manifest, base, shared)
+			if agreedHash != was {
+				e.Log("info", fmt.Sprintf("%q: %s", game.Name, map[string]string{
+					"theirs": "this device's save carries on from the one " + peer.Name + " has",
+					"ours":   peer.Name + "'s save carries on from the one here",
+				}[whose]))
+			}
+		}
+	}
+
 	// A save that differs from the agreed state only by deletions the other
 	// device asked for, arriving while this runs, has not changed of its own
 	// accord (peerdeleted.go).
@@ -848,6 +891,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		// are read through the gate — so the branch hold goes first.
 		releaseAligned()
 		e.syncExtraRoots(ctx, gameID, game, peer, remoteData)
+		e.noteSameSave(ctx, gameID, peer, remoteData, false)
 		return Result{Status: "in_sync", Direction: "none"}, nil
 	}
 
@@ -1026,6 +1070,9 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// the thing anyone actually opened the app about — is already settled and
 	// recorded before any of them is touched.
 	e.syncExtraRoots(ctx, gameID, game, peer, remoteData)
+	if !decision.HasPush() {
+		e.noteSameSave(ctx, gameID, peer, remoteData, false)
+	}
 
 	return e.classifyResult(decision), nil
 }
