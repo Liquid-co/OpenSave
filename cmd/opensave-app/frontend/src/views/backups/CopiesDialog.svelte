@@ -18,7 +18,7 @@
   import { api } from '../../lib/api.js';
   import { toast, askConfirm } from '../../lib/stores.js';
   import { fmtSize } from '../../lib/format.js';
-  import { snapshotKind, dayLabel } from '../../lib/snapshots.js';
+  import { titleOf, dayLabel } from '../../lib/snapshots.js';
   import { copyKind, copyTime, gameState } from '../../lib/backupsview.js';
   import { t } from '../../lib/i18n.js';
 
@@ -32,11 +32,11 @@
   $: copies = [...game.copies].sort((a, b) => copyTime(b) - copyTime(a));
   $: st = gameState(game);
 
-  function describe(c) {
+  $: describe = (c) => {
     const kind = copyKind(c);
     if (kind === 'unknown') return { kind, title: $t('backups.tip.unknownTitle') };
-    return { kind, title: snapshotKind({ comment: c.comment ?? '', isSystemAuto: !!c.isSystemAuto }).title };
-  }
+    return { kind, title: titleOf({ comment: c.comment ?? '', isSystemAuto: !!c.isSystemAuto }, $t) };
+  };
 
   let deleting = '';
   async function remove(c) {
@@ -56,7 +56,7 @@
   }
 </script>
 
-<Modal title={game.gameName} icon={Cloud} width={640} height="auto" maxHeight="min(86vh, 780px)" onClose={close}>
+<Modal title={game.gameName} icon={Cloud} width={640} height="auto" maxHeight="min(86 * var(--vh), 780px)" onClose={close}>
   <svelte:fragment slot="sub">
     {#if copies.length}{$t('backups.copies', { n: copies.length, size: fmtSize(game.totalSize) })}{:else}{$t('backups.noCopies')}{/if}
   </svelte:fragment>

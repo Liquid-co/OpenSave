@@ -25,6 +25,7 @@
   import LibraryTile from './LibraryTile.svelte';
   import LibraryViewOptions from './LibraryViewOptions.svelte';
   import { untrackGames } from '../../lib/gameactions.js';
+  import { hangFrom } from '../../lib/pagesize.js';
   import { collections, collectionFilter, collectionChips, inCollection } from '../../lib/collections.js';
   import Star from 'lucide-svelte/icons/star';
   import LayoutGrid from 'lucide-svelte/icons/layout-grid';
@@ -79,6 +80,13 @@
     }
   ];
   let viewAnchor;
+  // The View panel opens whichever way there is room, as the menus do.
+  const VIEW_HEIGHT = 420;
+  let viewHang = { up: false, room: VIEW_HEIGHT };
+  function toggleView() {
+    if (!viewOpen) viewHang = hangFrom(viewAnchor, VIEW_HEIGHT);
+    viewOpen = !viewOpen;
+  }
   // A press outside either menu closes it; one inside, or on its own button,
   // is left to them.
   const sortOutside = (e) => {
@@ -291,12 +299,12 @@
       <Dropdown items={sortItems} bind:open={sortOpen} minWidth={sortWidth} label={$t('home.library.sort')} />
     </div>
     <div class="anchor" bind:this={viewAnchor}>
-      <button class="tool" class:on={viewOpen} aria-expanded={viewOpen} aria-haspopup="dialog" on:click={() => (viewOpen = !viewOpen)}>
+      <button class="tool" class:on={viewOpen} aria-expanded={viewOpen} aria-haspopup="dialog" on:click={toggleView}>
         <LayoutGrid size={15} />{$t('home.library.view')}
         <span class="chev"><ChevronDown size={13} /></span>
       </button>
       {#if viewOpen}
-        <div class="view-panel" role="dialog" aria-label={$t('home.library.viewLabel')} transition:unfold={{ origin: 'top right' }}>
+        <div class="view-panel" class:up={viewHang.up} style="max-height: {viewHang.room}px" role="dialog" aria-label={$t('home.library.viewLabel')} transition:unfold={{ origin: viewHang.up ? 'bottom right' : 'top right', y: viewHang.up ? 6 : -6 }}>
           <div class="view-head">
             <span class="view-title">{$t('home.library.viewLabel')}</span>
             <span class="view-hint">{$t('home.library.viewHint')}</span>
@@ -457,6 +465,7 @@
   .find input {
     flex: 1;
     min-width: 0;
+    padding: 0;
     border: none;
     outline: none;
     background: transparent;
@@ -557,12 +566,17 @@
     top: calc(100% + 6px);
     z-index: 70;
     width: 380px;
-    max-width: calc(100vw - 32px);
+    max-width: calc(100 * var(--vw) - 32px);
+    overflow-y: auto;
     padding: 16px 16px 14px;
     background: var(--bg-raised);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow);
+  }
+  .view-panel.up {
+    top: auto;
+    bottom: calc(100% + 6px);
   }
   .view-head {
     display: flex;

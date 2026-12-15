@@ -10,7 +10,7 @@
   import { t } from '../../lib/i18n.js';
   import { timeAgoParts } from '../../lib/timeago.js';
   import { playLength } from '../../lib/format.js';
-  import { snapshotKind } from '../../lib/snapshots.js';
+  import { kindWords, snapshotKind } from '../../lib/snapshots.js';
   import { gameRows, sortRows, nextSort, NORMAL_SORT, barParts } from '../../lib/activityview.js';
   import { gatedFlip } from '../../lib/motion.js';
 
@@ -29,7 +29,7 @@
   const tick = setInterval(() => (now = Date.now()), 60_000);
   onDestroy(() => clearInterval(tick));
 
-  const ago = (ms) => {
+  $: ago = (ms) => {
     if (!ms) return '';
     const p = timeAgoParts(new Date(ms).toISOString(), now);
     if (p.kind === 'invalid') return p.text;
@@ -47,18 +47,18 @@
   );
 
   // The newest snapshot on any branch, said the way the snapshot list says it.
-  function lastSnapshot(gameId) {
+  $: lastSnapshot = (gameId) => {
     let best = null;
     for (const b of Object.values($games[gameId]?.branches ?? {})) {
       for (const s of b.snapshots ?? []) if (!best || s.timestamp > best.timestamp) best = s;
     }
     return best ? snapshotKind(best, new Date(now)) : null;
-  }
+  };
   // A snapshot with a reason of its own (imported from a backup, synced from
   // another device) says it; only a plain automatic one is "Save changed".
-  const kindLabel = (k) =>
+  $: kindLabel = (k) =>
     k.kind === 'manual' || k.kind === 'other'
-      ? k.title
+      ? ((w) => w.text ?? $t(w.key, w.params))(kindWords(k).title)
       : k.kind === 'session'
         ? $t('activity.games.afterPlaying')
         : k.kind === 'safety'
@@ -101,7 +101,7 @@
           <td>
             <button class="game" on:click|stopPropagation={() => navigate('game', { gameId: r.gameId })}>
               <span class="thumb"><span class="initials">{initials(game.name)}</span><CoverImage src={gameCover(game, true)} alt="" /></span>
-              <span class="name">{game.name}</span>
+              <span class="name" title={game.name}>{game.name}</span>
             </button>
           </td>
           <td class="two">
@@ -112,7 +112,7 @@
           </td>
           <td class="time">
             {#if r.playedMs > 0}
-              <span class="main">{playLength(r.playedMs)}</span>
+              <span class="main" title={playLength(r.playedMs)}>{playLength(r.playedMs)}</span>
               <span class="bar" style="--row: {Math.min(row, 12)}" role="img" aria-label={parts.map((p) => `${p.device} ${playLength(p.ms)}`).join(', ')}>
                 {#each parts as p (p.device)}<span class="seg slot-{p.slot}" style="flex: {p.share}" title="{p.device}: {playLength(p.ms)}"></span>{/each}
               </span>
@@ -130,14 +130,14 @@
           </td>
           <td class="two">
             {#if $conflicts[r.gameId]}
-              <span class="main warn">{$t('activity.games.needsDecision')}</span>
+              <span class="main warn" title={$t('activity.games.needsDecision')}>{$t('activity.games.needsDecision')}</span>
               <span class="sub">{ago(r.lastSyncedAt) || '—'}</span>
             {:else if r.lastSyncedAt}
               <span class="main" title={$t('activity.games.withDevice', { device: r.lastSyncedWith || $t('activity.timeline.anotherDevice') })}>{$t('activity.games.withDevice', { device: r.lastSyncedWith || $t('activity.timeline.anotherDevice') })}</span>
               <span class="sub">{ago(r.lastSyncedAt)}</span>
             {:else}
-              <span class="none">{$t('activity.games.notSynced')}</span>
-              <span class="sub">{$t('activity.games.onlyHere')}</span>
+              <span class="none" title={$t('activity.games.notSynced')}>{$t('activity.games.notSynced')}</span>
+              <span class="sub" title={$t('activity.games.onlyHere')}>{$t('activity.games.onlyHere')}</span>
             {/if}
           </td>
         </tr>

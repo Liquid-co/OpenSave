@@ -71,7 +71,7 @@
       }
     });
   }
-  const menuItems = (m) => [
+  $: menuItems = (m) => [
     { label: $t('themeEditor.menu.edit'), icon: Pencil, run: () => dispatch('edit', m) },
     { label: $t('themeEditor.menu.duplicate'), icon: Copy, run: () => duplicate(m) },
     { label: $t('themeEditor.menu.export'), icon: Download, run: () => exportToFile(m, $t) },

@@ -9,7 +9,7 @@
   // their new places (the one played first), the highlight passing to it.
   import { askConfirm, peers, settings } from '../../lib/stores.js';
   import { api } from '../../lib/api.js';
-  import { snapshotKind } from '../../lib/snapshots.js';
+  import { titleOf } from '../../lib/snapshots.js';
   import { branchOrigin, latestOf, devicesOn } from '../../lib/gamepage.js';
   import { timeAgoParts } from '../../lib/timeago.js';
   import { gatedFlip, pop } from '../../lib/motion.js';
@@ -41,15 +41,15 @@
   };
   // A branch kept from another device's save gets that device's name, not
   // the made-up name it was stored under.
-  const title = (x) => (x.origin.kind === 'kept' && x.origin.peer ? $t('game.branches.keptName', { device: x.origin.peer, date: day(x.origin.ms) }) : x.b.name);
-  function originText(o) {
+  $: title = (x) => (x.origin.kind === 'kept' && x.origin.peer ? $t('game.branches.keptName', { device: x.origin.peer, date: day(x.origin.ms) }) : x.b.name);
+  $: originText = (o) => {
     if (o.kind === 'main') return o.ms ? $t('game.branches.originMain', { date: day(o.ms) }) : $t('game.branches.originMainNoDate');
     if (o.kind === 'copied') return $t('game.branches.originCopied', { from: o.from, date: day(o.ms) });
     if (o.kind === 'kept') return $t('game.branches.originKept', { device: o.peer || $t('transfers.anotherDevice') });
     if (o.kind === 'made') return $t('game.branches.originMade', { date: day(o.ms) });
     return $t('game.branches.originEmpty');
-  }
-  const deviceNames = (on) => (on.length ? on.map((d) => (d.here ? $t('game.branches.thisPc') : d.name)).join(', ') : $t('game.branches.noDevices'));
+  };
+  $: deviceNames = (on) => (on.length ? on.map((d) => (d.here ? $t('game.branches.thisPc') : d.name)).join(', ') : $t('game.branches.noDevices'));
 
   // ── Acting ──
   let dialogOpen = false;
@@ -87,7 +87,7 @@
       </div>
       <div class="fact latest">
         <div class="cap">{$t('game.branches.latestSave')}</div>
-        <div class="val">{x.latest ? $t('game.branches.latestValue', { title: snapshotKind(x.latest).title === 'Snapshot' ? $t('snapshots.kind.snapshot') : snapshotKind(x.latest).title, when: ago(x.latest.timestamp) }) : $t('game.branches.noSnapshots')}</div>
+        <div class="val">{x.latest ? $t('game.branches.latestValue', { title: titleOf(x.latest, $t), when: ago(x.latest.timestamp) }) : $t('game.branches.noSnapshots')}</div>
       </div>
       <div class="fact devices" title={x.on.some((d) => !d.here) ? $t('game.branches.asOfSync') : ''}>
         <div class="cap">{$t('game.branches.devicesOn')}</div>
@@ -256,7 +256,7 @@
     color: var(--text-faint);
   }
   /* Narrow: the facts go under the name. */
-  @media (max-width: 1100px) {
+  @container app (max-width: 1100px) {
     .branch {
       flex-wrap: wrap;
     }

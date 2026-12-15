@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { emptiedWhere, newlyEmptied, waitsOnAnswer } from './emptied.js';
 import { gameStatus, librarySummary } from './gamestatus.js';
+import { translate } from './i18n.js';
+import en from '../locales/en.json';
+
+const t = (key, params) => translate(en, key, params, new Intl.PluralRules('en'));
 
 const game = (id, emptied = null) => ({ id, name: id.toUpperCase(), emptied, branches: {} });
 
@@ -21,8 +25,8 @@ describe('emptied saves', () => {
   });
 
   it('names where the files went from', () => {
-    expect(emptiedWhere([''])).toBe('its save folder');
-    expect(emptiedWhere(['', 'Config'])).toBe('its save folder and its “Config” location');
+    expect(emptiedWhere([''], t)).toBe('its save folder');
+    expect(emptiedWhere(['', 'Config'], t)).toBe('its save folder and its “Config” location');
   });
 
   it('comes first on the tile, and in the line above the library', () => {

@@ -96,6 +96,12 @@
     opened = new Set([tab]);
     report = null;
   }
+  // A link to another tab of the game already on screen.
+  let linked = params;
+  $: if (params !== linked) {
+    linked = params;
+    if (params.tab) tab = tabFor(params);
+  }
   $: if (!opened.has(tab)) opened = new Set(opened).add(tab);
 
   // ── What Activity knows of it: its sessions on every device ──

@@ -577,7 +577,7 @@
     border-color: var(--accent);
     color: var(--accent-text);
   }
-  @media (max-width: 760px) {
+  @container app (max-width: 760px) {
     .big-row,
     .small-row,
     .two {

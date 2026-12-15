@@ -25,7 +25,7 @@
   export let closable = true;
   /** Widest the panel gets, in pixels; it narrows with the window. */
   export let width = 760;
-  export let height = 'min(78vh, 720px)';
+  export let height = 'min(78 * var(--vh), 720px)';
   /** Tallest it gets. Never past the window: by default it stops at the
    *  backdrop's padding, and its .body scrolls (see the style below). */
   export let maxHeight = '100%';

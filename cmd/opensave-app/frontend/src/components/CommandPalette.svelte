@@ -95,7 +95,7 @@
     ...($syncPause.paused
       ? [{ label: $t('pause.resume'), kind: 'Action', icon: Play, idle: true, keywords: ['unpause', 'start'], run: resumeSync }]
       : PAUSE_CHOICES.map((c) => ({
-          label: $t('palette.pauseFor', { when: c.label }),
+          label: $t(c.key),
           kind: 'Action',
           icon: Pause,
           keywords: ['stop', 'hold', 'offline'],
@@ -201,6 +201,7 @@
         bind:value={query}
         on:keydown={onKeydown}
         placeholder={$t('palette.placeholder')}
+        aria-label={$t('palette.placeholder')}
         role="combobox"
         aria-expanded="true"
         aria-controls="palette-results"
@@ -263,7 +264,7 @@
     display: flex;
     justify-content: center;
     align-items: flex-start;
-    padding: 12vh 20px 20px;
+    padding: calc(12 * var(--vh)) 20px 20px;
   }
   .palette {
     width: min(620px, 100%);
@@ -308,7 +309,7 @@
   }
   ul {
     list-style: none;
-    max-height: min(52vh, 440px);
+    max-height: min(52 * var(--vh), 440px);
     overflow-y: auto;
     padding: 6px 8px 8px;
   }

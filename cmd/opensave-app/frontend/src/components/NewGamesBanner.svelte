@@ -42,7 +42,7 @@
     await dismiss();
   }
 
-  const list = (items, rest) => {
+  $: list = (items, rest) => {
     const all = rest > 0 ? [...items, $t('newGames.more', { n: rest })] : items;
     if (all.length === 1) return all[0];
     return all.slice(0, -1).join($t('newGames.listSep')) + $t('newGames.listAnd') + all[all.length - 1];
@@ -67,7 +67,7 @@
         {/if}
       </div>
       <div class="new-sub">
-        {#if names.length > 1}{list(shown, more)} · {/if}{$t('newGames.subNothing')}
+        {#if names.length > 1}{list(shown, more)}. {/if}{$t('newGames.subNothing')}
       </div>
     </div>
     <div class="new-actions">

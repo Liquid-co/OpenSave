@@ -19,8 +19,9 @@ export function newlyEmptied(before, games) {
   return { now, fresh };
 }
 
-/** Where the files went from, in words: "its save folder", or a location. */
-export function emptiedWhere(locations = []) {
-  const names = locations.map((n) => (n === '' ? 'its save folder' : `its “${n}” location`));
-  return names.length ? names.join(' and ') : 'its save folder';
+/** Where the files went from, in words: "its save folder", or a location.
+ *  `t` is the translate function. */
+export function emptiedWhere(locations, t) {
+  const names = (locations ?? []).map((n) => (n === '' ? t('emptied.saveFolder') : t('emptied.location', { name: n })));
+  return names.length ? names.join(t('emptied.and')) : t('emptied.saveFolder');
 }

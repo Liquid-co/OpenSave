@@ -221,7 +221,7 @@
     color: #fff;
   }
   /* Narrow windows: the search keeps its icon and its keys. */
-  @media (max-width: 900px) {
+  @container app (max-width: 900px) {
     .placeholder {
       display: none;
     }

@@ -43,12 +43,12 @@ export function summarize(preview) {
   };
 }
 
-/** "2 files change, 1 comes back, 1 is removed" — only the parts that apply. */
-export function describeSummary(s) {
-  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+/** "2 files change, 1 comes back, 1 is removed" — only the parts that apply.
+ *  `t` is the translate function. */
+export function describeSummary(s, t) {
   const parts = [];
-  if (s.changed) parts.push(n(s.changed, 'file changes', 'files change'));
-  if (s.restored) parts.push(`${s.restored} ${s.restored === 1 ? 'comes' : 'come'} back`);
-  if (s.removed) parts.push(`${s.removed} ${s.removed === 1 ? 'is' : 'are'} removed`);
-  return parts.join(', ');
+  if (s.changed) parts.push(t('restore.sum.changed', { n: s.changed }));
+  if (s.restored) parts.push(t('restore.sum.back', { n: s.restored }));
+  if (s.removed) parts.push(t('restore.sum.removed', { n: s.removed }));
+  return parts.join(t('restore.sum.join'));
 }

@@ -18,6 +18,7 @@
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
   import Check from 'lucide-svelte/icons/check';
   import { unfold } from '../../lib/motion.js';
+  import { boxOf, pageSize } from '../../lib/pagesize.js';
 
   export let value;
   /** [{value, label, short?}]: `short`, when given, is what the closed box
@@ -40,14 +41,15 @@
   $: current = options.find((o) => o.value === value);
 
   function measure() {
-    const r = box.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom - 12;
+    const r = boxOf(box);
+    const page = pageSize();
+    const below = page.height - r.bottom - 12;
     const above = r.top - 12;
     const wants = Math.min(options.length * 36 + 12, 320);
     const up = below < wants && above > below;
     const room = Math.max(Math.min(up ? above : below, 320), 120);
     place = `left: ${Math.round(r.left)}px; min-width: ${Math.round(r.width)}px; max-height: ${Math.round(room)}px; ${
-      up ? `bottom: ${Math.round(window.innerHeight - r.top + 6)}px` : `top: ${Math.round(r.bottom + 6)}px`
+      up ? `bottom: ${Math.round(page.height - r.top + 6)}px` : `top: ${Math.round(r.bottom + 6)}px`
     }`;
   }
   async function show() {
@@ -55,6 +57,10 @@
     measure();
     open = true;
     await tick();
+    // A choice longer than the box makes the list wider than it: kept inside
+    // the window, by its right edge then lining up with the box's.
+    const over = list ? boxOf(box).left + list.offsetWidth - (pageSize().width - 8) : 0;
+    if (over > 0) place = place.replace(/^left: -?\d+px/, `left: ${Math.max(8, Math.round(boxOf(box).right - list.offsetWidth))}px`);
     (list?.querySelector('[aria-selected="true"]') ?? list?.querySelector('button'))?.focus({ preventScroll: false });
   }
   function hide(focusBox = true) {
@@ -139,7 +145,7 @@
   on:click={() => (open ? hide() : show())}
   on:keydown={boxKeys}
 >
-  <span class="cur" class:placeholder={!current}>{current?.short ?? current?.label ?? placeholder}</span>
+  <span class="cur" class:placeholder={!current} title={current?.label}>{current?.short ?? current?.label ?? placeholder}</span>
   <span class="chev"><ChevronDown size={15} /></span>
 </button>
 
@@ -213,6 +219,7 @@
   .list {
     position: fixed;
     z-index: 140;
+    max-width: calc(100 * var(--vw) - 16px);
     display: flex;
     flex-direction: column;
     gap: 2px;

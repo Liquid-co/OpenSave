@@ -62,7 +62,7 @@
   let now = Date.now();
   const tick = setInterval(() => (now = Date.now()), 60_000);
   onDestroy(() => clearInterval(tick));
-  const ago = (ms) => {
+  $: ago = (ms) => {
     const p = timeAgoParts(new Date(ms).toISOString(), now);
     if (p.kind === 'invalid') return p.text;
     const { kind, ...params } = p;

@@ -132,7 +132,7 @@
   }
 </script>
 
-<Modal title={$t('cloud.export.title')} icon={FileDown} onClose={close} closable={!exporting} width={920} height="min(84vh, 820px)">
+<Modal title={$t('cloud.export.title')} icon={FileDown} onClose={close} closable={!exporting} width={920} height="min(84 * var(--vh), 820px)">
   <svelte:fragment slot="sub">
     {#if !items}
       {$t('cloud.export.looking')}

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
 import { answerRestore, askRestore, describeSummary, restoreRequest, summarize } from './restore.js';
+import { translate } from './i18n.js';
+import en from '../locales/en.json';
+
+const t = (key, params) => translate(en, key, params, new Intl.PluralRules('en'));
 
 describe('summarize', () => {
   const preview = {
@@ -35,9 +39,9 @@ describe('summarize', () => {
 
 describe('describeSummary', () => {
   it('says only what applies, in the singular or plural', () => {
-    expect(describeSummary({ changed: 2, restored: 1, removed: 1 })).toBe('2 files change, 1 comes back, 1 is removed');
-    expect(describeSummary({ changed: 1, restored: 0, removed: 3 })).toBe('1 file changes, 3 are removed');
-    expect(describeSummary({ changed: 0, restored: 2, removed: 0 })).toBe('2 come back');
+    expect(describeSummary({ changed: 2, restored: 1, removed: 1 }, t)).toBe('2 files change, 1 comes back, 1 is removed');
+    expect(describeSummary({ changed: 1, restored: 0, removed: 3 }, t)).toBe('1 file changes, 3 are removed');
+    expect(describeSummary({ changed: 0, restored: 2, removed: 0 }, t)).toBe('2 come back');
   });
 });
 

@@ -256,7 +256,7 @@
 {:else}
   <div class="feed">
     {#each groups as group (group.day)}
-      <h4 class="day">{group.day}</h4>
+      <h4 class="day">{group.day === 'Today' ? $i18n('activity.day.today') : group.day === 'Yesterday' ? $i18n('activity.day.yesterday') : group.day}</h4>
       <div class="card entries">
         {#each group.entries as entry}
           <div class="entry lvl-{entry.level}">
@@ -333,9 +333,15 @@
   /* The period's figures. */
   .stats {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
     margin-bottom: 22px;
+  }
+  /* Two and two, never three and one left over. */
+  @container app (max-width: 900px) {
+    .stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   .stat {
     display: flex;
@@ -607,7 +613,7 @@
 
   /* Technical log: the entries exactly as written, oldest first. */
   .log {
-    height: calc(100vh - var(--titlebar-h) - var(--statusbar-h) - 130px);
+    height: calc(100 * var(--vh) - var(--titlebar-h) - var(--statusbar-h) - 130px);
     overflow-y: auto;
     font-family: 'Cascadia Code', 'Consolas', monospace;
     font-size: var(--text-xs);

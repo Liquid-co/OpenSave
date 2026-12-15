@@ -117,9 +117,7 @@
   }
 
   $: trackedPaths = new Set($gameList.map((g) => normPath(g.savePath)));
-  const isTracked = (r) => trackedPaths.has(normPath(r.savePath));
-  // Note: reference trackedPaths directly (not via isTracked) so Svelte sees
-  // it as a dependency and refreshes the list when tracked-state changes.
+  $: isTracked = (r) => trackedPaths.has(normPath(r.savePath));
 
   // Off means no empty folders. It said that before and did not do it: a game
   // whose folders are ALL empty was kept anyway, so the toggle hid some empty
@@ -307,7 +305,7 @@
 <svelte:window on:keydown={onKeydown} />
 
 {#if open}
-  <Modal title={$t('home.scan.title')} icon={ScanSearch} onClose={close} width={920} height="min(82vh, 860px)">
+  <Modal title={$t('home.scan.title')} icon={ScanSearch} onClose={close} width={920} height="min(82 * var(--vh), 860px)">
     <svelte:fragment slot="sub">
       {#if scanning}{$t('home.scan.subScanning')}{:else if emptyCount > 0 && !showEmpty}{$t('home.scan.foundSummaryEmpty', { n: scanCounts.all, m: availableGroups.length, e: emptyCount })}{:else}{$t('home.scan.foundSummary', { n: scanCounts.all, m: availableGroups.length })}{/if}
     </svelte:fragment>

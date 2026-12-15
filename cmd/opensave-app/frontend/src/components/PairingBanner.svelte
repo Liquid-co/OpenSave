@@ -107,7 +107,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    width: min(480px, calc(100vw - 40px));
+    width: min(480px, calc(100 * var(--vw) - 40px));
   }
   .pair-card {
     display: flex;
@@ -178,6 +178,6 @@
   }
   :global([data-deck='on']) .pair-wrap {
     top: 70px;
-    width: min(620px, calc(100vw - 40px));
+    width: min(620px, calc(100 * var(--vw) - 40px));
   }
 </style>

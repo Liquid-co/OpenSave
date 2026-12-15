@@ -185,19 +185,19 @@ export const ARRIVAL_QUIET_MS = 5 * 60_000;
 
 /** The message for an activity event of a save arriving, or null when it is
  *  not one or one was shown for that game lately. lastShown is updated. */
-export function arrivalMessage(ev, games, lastShown, now = Date.now()) {
+export function arrivalMessage(ev, games, lastShown, t, now = Date.now()) {
   if (ev?.kind !== 'received' || !games?.[ev.gameId]) return null;
   if (now - (lastShown[ev.gameId] ?? 0) < ARRIVAL_QUIET_MS) return null;
   lastShown[ev.gameId] = now;
-  return `${games[ev.gameId].name}: got ${plural(ev.files || 1, 'file')} from ${ev.device}`;
+  return t('arrival.message', { name: games[ev.gameId].name, files: t('arrival.files', { n: ev.files || 1 }), device: ev.device });
 }
 
 /** An arrival as the desktop shows it: the game's name over what came, with
  *  its cover. Asked only once arrivalMessage has said to. */
-export function arrivalNote(ev, games) {
+export function arrivalNote(ev, games, t) {
   const game = games?.[ev.gameId];
   if (!game) return null;
-  return { title: game.name, body: `Got ${plural(ev.files || 1, 'file')} from ${ev.device}`, game };
+  return { title: game.name, body: t('arrival.note', { files: t('arrival.files', { n: ev.files || 1 }), device: ev.device }), game };
 }
 
 /** A game whose automatic snapshots keep missing files it holds open
@@ -211,13 +211,13 @@ export function incompleteSnapshotsMessage(data, t) {
 }
 
 /** New games found, as the desktop shows them. */
-export function newGamesNote(found) {
+export function newGamesNote(found, t) {
   if (!found?.length) return null;
   const names = found.map((g) => g.name);
-  const body = names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  const body = names.length <= 3 ? names.join(', ') : t('newGames.noteMore', { names: names.slice(0, 2).join(', '), n: names.length - 2 });
   return {
-    title: names.length === 1 ? 'New game found' : `${names.length} new games found`,
-    body: `${body} — track ${names.length === 1 ? 'it' : 'them'} to keep ${names.length === 1 ? 'its' : 'their'} saves in sync`,
+    title: t('newGames.noteTitle', { n: names.length }),
+    body: t('newGames.noteBody', { names: body, n: names.length }),
     open: { view: 'home', params: {} }
   };
 }
@@ -226,14 +226,14 @@ export function newGamesNote(found) {
 // that look like the real thing, gone once the bell has been looked at.
 export const exampleEvents = writable([]);
 
-export function exampleEvent(now = Date.now()) {
+export function exampleEvent(t, now = Date.now()) {
   return {
     id: `example:${now}`,
     example: true,
     atMs: now,
     tone: 'info',
-    title: 'Hades: got 3 files from Steam Deck',
-    detail: 'An example — this is how a save arriving from another device shows',
+    title: t('notifications.exampleTitle'),
+    detail: t('notifications.exampleDetail'),
     unread: true,
     go: null
   };

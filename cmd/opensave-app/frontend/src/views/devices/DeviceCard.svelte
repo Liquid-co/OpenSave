@@ -39,7 +39,7 @@
   let now = Date.now();
   const tick = setInterval(() => (now = Date.now()), 60_000);
   onDestroy(() => clearInterval(tick));
-  const ago = (at) => {
+  $: ago = (at) => {
     if (!at) return $t('devices.never');
     const p = timeAgoParts(typeof at === 'number' ? new Date(at).toISOString() : at, now);
     if (p.kind === 'invalid') return p.text;

@@ -350,6 +350,9 @@
   main {
     flex: 1;
     overflow-y: auto;
+    /* Kept on a page that does not scroll, so every page's right edge is in
+       the same place. */
+    scrollbar-gutter: stable;
     padding: 24px 28px;
     min-width: 0;
   }

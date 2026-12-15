@@ -8,6 +8,7 @@
 import { derived, get, readable } from 'svelte/store';
 import { cubicIn, cubicOut } from 'svelte/easing';
 import { flip } from 'svelte/animate';
+import { pageZoom, toPage } from './pagesize.js';
 import { appearance, motionAllowed } from './appearance.js';
 
 const query = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -174,7 +175,10 @@ export function slidingIndicator(node, { mode = 'underline', inset = 0, offsetX 
  *  measuring hundreds of tiles every change costs more than it shows. */
 export function gatedFlip(node, fromTo, { limit = Infinity, count = 0, ...params } = {}) {
   if (!get(motionOn) || count > limit) return { duration: 0 };
-  return flip(node, fromTo, { duration: 260, easing: cubicOut, ...params });
+  // Measured on screen, moved in the page's own pixels (lib/pagesize.js).
+  const zoom = pageZoom();
+  const { from, to } = fromTo;
+  return flip(node, zoom === 1 ? fromTo : { from: toPage(from, zoom), to: toPage(to, zoom) }, { duration: 260, easing: cubicOut, ...params });
 }
 
 /** Something arriving from just below, as the page itself does. */

@@ -5,6 +5,7 @@
   // side of the pointer instead of running off it.
   import { tick } from 'svelte';
   import { contextMenu, closeMenu } from '../lib/contextmenu.js';
+  import { toPage, pageSize } from '../lib/pagesize.js';
 
   let el;
   let pos = { left: 0, top: 0 };
@@ -19,17 +20,14 @@
   // where the pointer is, a menu near the right edge is squeezed to fit the
   // space left there, and the flip is worked out from that squeezed size.
   async function place(menu) {
-    const zoom = Number(document.documentElement.style.zoom) || 1;
-    const x = menu.x / zoom;
-    const y = menu.y / zoom;
+    const { left: x, top: y } = toPage({ left: menu.x, top: menu.y, width: 0, height: 0 });
     pos = { left: 0, top: 0, measuring: true };
     await tick();
     if (!el) return;
     // offsetWidth, not the bounding box: the opening animation scales it.
     const width = el.offsetWidth;
     const height = el.offsetHeight;
-    const vw = window.innerWidth / zoom;
-    const vh = window.innerHeight / zoom;
+    const { width: vw, height: vh } = pageSize();
     pos = {
       left: x + width > vw - 8 ? Math.max(8, x - width) : x,
       top: y + height > vh - 8 ? Math.max(8, y - height) : y

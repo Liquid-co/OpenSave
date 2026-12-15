@@ -342,7 +342,7 @@
     grid-template-columns: 1fr 1fr;
     gap: 16px;
   }
-  @media (max-width: 760px) {
+  @container app (max-width: 760px) {
     .two {
       grid-template-columns: 1fr;
     }

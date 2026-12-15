@@ -80,8 +80,8 @@
     {#if lost}
       <span class="item warn" title={$t('statusBar.reconnectingTitle')}>{$t('statusBar.reconnecting')}</span>
     {:else if $syncPause.paused}
-      <span class="item warn" title={$t('shell.status.pausedTitle', { length: pauseLength($syncPause, now) })}>
-        <b>{$t('shell.status.paused')}</b>{pauseShort($syncPause, now)}
+      <span class="item warn" title={$t('shell.status.pausedTitle', { length: pauseLength($syncPause, now, $t) })}>
+        <b>{$t('shell.status.paused')}</b>{pauseShort($syncPause, now, $t)}
       </span>
       <button class="bar-btn" on:click={resumeSync} title={$t('statusBar.resumeTitle')}><Play size={11} />{$t('statusBar.resume')}</button>
     {:else}
@@ -380,12 +380,12 @@
     color: var(--text-faint);
   }
   /* Narrow windows: the reassurance goes before the facts do. */
-  @media (max-width: 1180px) {
+  @container app (max-width: 1180px) {
     .item.link .faint:last-child {
       display: none;
     }
   }
-  @media (max-width: 980px) {
+  @container app (max-width: 980px) {
     .chips {
       display: none;
     }

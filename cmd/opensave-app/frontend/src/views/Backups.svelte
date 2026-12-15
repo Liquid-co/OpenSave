@@ -316,7 +316,7 @@
     animation-delay: calc(var(--n) * 55ms);
   }
   /* Narrow windows: the side cards go under the list. */
-  @media (max-width: 1180px) {
+  @container app (max-width: 1180px) {
     .cols {
       flex-direction: column;
       align-items: stretch;
@@ -328,7 +328,7 @@
       align-items: start;
     }
   }
-  @media (max-width: 760px) {
+  @container app (max-width: 760px) {
     .side {
       grid-template-columns: 1fr;
     }

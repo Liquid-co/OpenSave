@@ -18,7 +18,7 @@
   const fly = gated(flyIn);
   $: n = $updateNotice;
   $: how = n?.kind === 'available' ? updateAction(n.update) : null;
-  const bold = (key, params, names) => segments($t(key, params), params, names);
+  $: bold = (key, params, names) => segments($t(key, params), params, names);
 </script>
 
 {#if n}

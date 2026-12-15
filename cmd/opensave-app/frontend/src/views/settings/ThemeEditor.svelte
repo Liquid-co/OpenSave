@@ -17,6 +17,7 @@
   import { gameList, toast } from '../../lib/stores.js';
   import { gameCover } from '../../lib/api.js';
   import { collapse } from '../../lib/motion.js';
+  import { boxOf } from '../../lib/pagesize.js';
   import { t } from '../../lib/i18n.js';
   import Select from '../../components/ui/Select.svelte';
   import CoverImage from '../../components/CoverImage.svelte';
@@ -49,7 +50,7 @@
     const cs = getComputedStyle(el);
     const fit = () => {
       const top = parseFloat(cs.paddingTop);
-      const start = Math.max(0, editor.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - top);
+      const start = Math.max(0, boxOf(editor).top - boxOf(el).top + el.scrollTop - top);
       node.style.setProperty('--stick', `${start}px`);
       node.style.setProperty('--room', `${el.clientHeight - top - parseFloat(cs.paddingBottom) - start}px`);
     };
@@ -85,7 +86,7 @@
         .filter((k) => f[k])
         .map((k) => ({
           value: 'look:' + f[k],
-          label: f.dark && f.light ? `${$t('theme.name.' + family)} · ${$t('theme.sub.' + k)}` : $t('theme.name.' + family)
+          label: f.dark && f.light ? `${$t('theme.name.' + family)} (${$t('theme.sub.' + k)})` : $t('theme.name.' + family)
         }))
     ),
     ...mine.filter((m) => m.id !== draft.id).map((m) => ({ value: 'mine:' + m.id, label: m.name }))
@@ -746,7 +747,7 @@
 
   /* Too narrow for two columns: one, with the preview under the form and
      above its buttons, scrolling with the rest. */
-  @media (max-width: 1000px) {
+  @container app (max-width: 1000px) {
     .editor {
       grid-template-columns: minmax(0, 1fr);
     }

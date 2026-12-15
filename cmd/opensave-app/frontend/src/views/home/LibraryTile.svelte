@@ -180,9 +180,9 @@
     </div>
     {#if cover === 'wide'}
       <div class="meta">
-        {$t('home.tile.snapshots', { n: snapshots })}{#if game.playtimeMs >= 60_000}{' · '}{$t('home.tile.played', { length: playLength(game.playtimeMs) })}{/if}
+        {$t('home.tile.snapshots', { n: snapshots })}{#if game.playtimeMs >= 60_000}{', '}{$t('home.tile.played', { length: playLength(game.playtimeMs) })}{/if}
         {#if game.activeBranch && game.activeBranch !== 'main'}
-          {' · '}{#each segments($t('home.tile.onBranch', { branch: game.activeBranch }), { branch: game.activeBranch }, ['branch']) as part}{#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}
+          {', '}{#each segments($t('home.tile.onBranch', { branch: game.activeBranch }), { branch: game.activeBranch }, ['branch']) as part}{#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}
         {/if}
       </div>
     {/if}

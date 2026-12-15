@@ -14,7 +14,7 @@
   import { api, native } from '../../lib/api.js';
   import { restoreKey } from '../../lib/toasts.js';
   import { fmtSize } from '../../lib/format.js';
-  import { groupByDay, kindWords, snapshotKind, whenLabel } from '../../lib/snapshots.js';
+  import { groupByDay, kindWords, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
   import { askRestore } from '../../lib/restore.js';
   import { t } from '../../lib/i18n.js';
   import { timeAgoParts } from '../../lib/timeago.js';
@@ -42,8 +42,8 @@
 
   // snapshotKind's fixed titles and tag, said in the reader's language.
   const kindSay = kindWords;
-  const say = (x) => x.text ?? $t(x.key, x.params);
-  const agoKey = (at, now = Date.now()) => {
+  $: say = (x) => x.text ?? $t(x.key, x.params);
+  $: agoKey = (at, now = Date.now()) => {
     const p = timeAgoParts(at, now);
     if (p.kind === 'invalid') return p.text;
     const { kind, ...params } = p;
@@ -74,7 +74,7 @@
     .flatMap((b) => (b.snapshots ?? []).map((s) => ({ ...s, branch: b.name })))
     .sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
   $: groups = groupByDay(allSnapshots, now);
-  $: latestId = allSnapshots.find((s) => s.branch === game.activeBranch)?.id;
+  $: latestId = newestSave(allSnapshots.filter((s) => s.branch === game.activeBranch))?.id;
 
   // A snapshot that appears while the page is open is one just taken (or
   // just arrived): it lights up as it lands.
@@ -95,7 +95,7 @@
     known = new Set(ids);
   }
 
-  const named = (snap) => $t('game.snapshots.named', { when: whenLabel(snap.timestamp, now) });
+  $: named = (snap) => $t('game.snapshots.named', { when: whenLabel(snap.timestamp, now) });
 
   // ── Taking one ──
   let composing = false;
@@ -170,7 +170,7 @@
   let filesOf = null; // the snapshot whose files are open
   let comparing = null;
   let menuFor = null; // the row whose ⋯ menu is open
-  const menuOf = (snap) => [
+  $: menuOf = (snap) => [
     { label: $t('game.snapshots.files'), icon: FileText, run: () => (filesOf = snap) },
     ...(allSnapshots.length > 1 ? [{ label: $t('game.snapshots.compare'), icon: GitCompareArrows, run: () => (comparing = snap) }] : []),
     { label: snap.pinned ? $t('game.snapshots.unpin') : $t('game.snapshots.pin'), icon: snap.pinned ? PinOff : Pin, hint: snap.pinned ? '' : $t('game.history.pinHint'), run: () => togglePin(snap) },
@@ -183,7 +183,7 @@
 {#if composing}
   <div class="composer" transition:collapse>
     <span class="ctile"><Camera size={17} /></span>
-    <input bind:this={composer} placeholder={$t('game.snapshots.commentPlaceholder')} bind:value={comment} on:keydown={composerKeys} maxlength="200" />
+    <input bind:this={composer} placeholder={$t('game.snapshots.commentPlaceholder')} aria-label={$t('game.snapshots.commentPlaceholder')} bind:value={comment} on:keydown={composerKeys} maxlength="200" />
     <button class="btn primary" disabled={$busy} on:click={takeSnapshot}>{$t('game.snapshots.takeNow')}</button>
     <button class="btn ghost" on:click={() => (composing = false)}>{$t('common.cancel')}</button>
   </div>

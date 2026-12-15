@@ -41,7 +41,7 @@
   };
 </script>
 
-<Modal title={$t('game.snapshots.filesIn', { snap: named })} icon={FolderArchive} width={640} height="auto" maxHeight="min(86vh, 760px)" onClose={close}>
+<Modal title={$t('game.snapshots.filesIn', { snap: named })} icon={FolderArchive} width={640} height="auto" maxHeight="min(86 * var(--vh), 760px)" onClose={close}>
   <svelte:fragment slot="sub">{files ? $t('game.history.filesSub', { n: files.length, size: fmtSize(total) }) : ''}</svelte:fragment>
   {#if !files}
     <ModalLoading>{$t('game.history.readingFiles')}</ModalLoading>

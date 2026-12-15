@@ -110,7 +110,8 @@
   "settings.general.controller": "Controller",
   "settings.general.notifications": "Notifications",
   "settings.general.library": "Library",
-  "settings.general.libraryHint": "How your games are laid out on Home. Changes apply straight away.",
+  "settings.appearance.libraryLayout": "Layout",
+  "settings.general.libraryHint": "How your games are laid out in the Library.",
   "settings.general.setupGuide": "Setup guide",
   "settings.general.setupGuideHint": "The getting-started checklist on Home: find your saves, add your other devices, back up to the cloud.",
   "settings.general.showSetupAgain": "Show it again",
@@ -156,7 +157,7 @@
   "settings.sync.publicIp": "Public IP:",
   "settings.sync.unavailable": "unavailable",
   "settings.sync.relayPortLabel": "Relay port:",
-  "settings.sync.cloudBackupHint": "Where backups go, whether every snapshot is sent there, and whether newer saves are brought from your other devices are all set on the Cloud Backup page.",
+  "settings.sync.cloudBackupHint": "Where backups go, whether every snapshot is sent there, and whether newer saves are brought from your other devices are all set on the Backups page.",
   "common.cancel": "Cancel",
   "common.nowTracking": "Now tracking \"{name}\"",
   "home.addGame.adding": "Adding…",
@@ -198,7 +199,7 @@
   "home.library.verbSnapshot": "Took a snapshot of",
   "home.library.verbSync": "Started syncing",
   "home.library.view": "View",
-  "home.library.viewHint": "Also in Settings → General.",
+  "home.library.viewHint": "Also in Settings → Appearance.",
   "home.library.viewLabel": "Library view",
   "home.offered.chooseFolder": "Choose folder…",
   "home.offered.decline": "Decline",
@@ -387,7 +388,7 @@
   "cloudOffer.bringing": "Bringing…",
   "cloudOffer.diverged": "This device's save has changes of its own that aren't in {device}'s. Bringing theirs replaces them — this device's save is kept as a snapshot you can go back to.",
   "cloudOffer.notNow": "Not now",
-  "cloudOffer.sub": "Saved {when} · in {place}",
+  "cloudOffer.sub": "Saved {when}, in {place}",
   "cloudOffer.title": "{device} has a newer save for {game}",
   "cloudOffer.where.cloud": "your cloud backup",
   "cloudOffer.where.local": "your backup folder",
@@ -397,8 +398,8 @@
   "pairing.ignore": "Ignore",
   "pairing.openToAccept": "Open OpenSave to accept or decline.",
   "pairing.pairedWith": "Paired with {device}",
-  "pairing.subFrom": "From {address} · approve to start syncing your saves",
-  "pairing.subInternet": "Over the internet · approve to start syncing your saves",
+  "pairing.subFrom": "From {address}. Approve to start syncing your saves",
+  "pairing.subInternet": "Over the internet. Approve to start syncing your saves",
   "pairing.wantsToPair": "{device} wants to pair",
   "newGames.listAnd": " and ",
   "newGames.listSep": ", ",
@@ -431,7 +432,6 @@
   "palette.launchGame": "Launch {game}",
   "palette.noMatches": "Nothing matches “{query}”.",
   "palette.openSaveFolder": "Open {game} save folder",
-  "palette.pauseFor": "Pause syncing {when}",
   "palette.placeholder": "Jump to a game, a page or an action…",
   "palette.show": "Show {name}",
   "palette.showSetup": "Show the setup guide",
@@ -923,8 +923,8 @@
   },
   "settings.storageUsage.cleanNone": "Nothing to clean up",
   "settings.storageUsage.shareToast": {
-    "one": "{n} snapshot now shares unchanged files · {size} freed",
-    "other": "{n} snapshots now share unchanged files · {size} freed"
+    "one": "{n} snapshot now shares unchanged files, {size} freed",
+    "other": "{n} snapshots now share unchanged files, {size} freed"
   },
   "settings.storageUsage.shareNone": "Nothing more to share",
   "settings.storageUsage.deleteConfirmBody": "Delete the {size} snapshot of {game} from {when}?{pinned} This can't be undone; the current save isn't affected.",
@@ -933,7 +933,7 @@
   "settings.storageUsage.freedToast": "Freed {size}",
   "settings.storageUsage.readError": "Couldn't read storage: {error}",
   "settings.storageUsage.cleaning": "Cleaning up…",
-  "settings.storageUsage.cleanNow": "Clean up now · frees {size}",
+  "settings.storageUsage.cleanNow": "Clean up now, frees {size}",
   "settings.storageUsage.reclaimHint": {
     "one": "{n} snapshot is past a game's limits, on an old conflict branch, or past the age rule. Pinned snapshots are never among them.",
     "other": "{n} snapshots are past a game's limits, on an old conflict branch, or past the age rule. Pinned snapshots are never among them."
@@ -1331,6 +1331,10 @@
   "shell.sync.button.paused": "Paused",
   "shell.sync.button.alone": "No devices yet",
   "shell.sync.button.offline": "No devices online",
+  "shell.sync.button.choose": {
+    "one": "1 save to choose",
+    "other": "{n} saves to choose"
+  },
   "shell.sync.headline.synced": "Everything's synced",
   "shell.sync.headline.syncing": {
     "one": "Syncing 1 game",
@@ -1339,6 +1343,10 @@
   "shell.sync.headline.paused": "Syncing is paused",
   "shell.sync.headline.alone": "Only this device so far",
   "shell.sync.headline.offline": "No devices online",
+  "shell.sync.headline.choose": {
+    "one": "1 game waits for you to choose a save",
+    "other": "{n} games wait for you to choose a save"
+  },
   "shell.sync.detail.paused": "Paused {length}. Snapshots are still taken.",
   "shell.sync.detail.alone": "Pair a device to sync your saves with it.",
   "shell.sync.detail.last": "Last sync {when}.",
@@ -1627,7 +1635,7 @@
   "folders.place.steam": "Steam games",
   "folders.emptyPrograms": "No folders or programs in here",
   "backups.title": "Backups",
-  "backups.inTheCloud": "In the cloud",
+  "backups.inTheCloud": "Your backups",
   "backups.filter.all": "All",
   "backups.filter.safe": "Backed up",
   "backups.filter.notYet": "Not yet",
@@ -1654,10 +1662,10 @@
   "backups.hero.reading": "Reading your cloud…",
   "backups.hero.noneTracked": "Nothing to back up yet",
   "backups.hero.allSafe": {
-    "one": "Your game is safe in your cloud",
-    "other": "All {n} games are safe in your cloud"
+    "one": "Your game is backed up",
+    "other": "All {n} games are backed up"
   },
-  "backups.hero.someSafe": "{safe} of {n} games are safe in your cloud",
+  "backups.hero.someSafe": "{safe} of {n} games are backed up",
   "backups.hero.last": "Last backup {ago}.",
   "backups.hero.nothingYet": "Nothing is up there yet.",
   "backups.hero.oneWaiting": "{game} has a snapshot waiting to go up.",
@@ -1930,7 +1938,7 @@
   "settings.section.syncHint": "What syncs on its own, and how fast.",
   "settings.section.devices": "Devices",
   "settings.section.devicesHint": "How your devices reach each other over the internet.",
-  "settings.section.cloud": "Cloud backup",
+  "settings.section.cloud": "Backups",
   "settings.section.cloudHint": "Copies of your saves kept away from this device.",
   "settings.section.notifications": "Notifications",
   "settings.section.notificationsHint": "What OpenSave tells you about, and how.",
@@ -2118,5 +2126,132 @@
   "settings.controller.deckTriggers": "Settings' sections, or a screenful up or down",
   "settings.controller.rightStick": "Right stick",
   "settings.controller.deckScroll": "Scroll without moving the selection",
-  "settings.controller.onInDeck": "Always on in the Steam Deck layout"
+  "settings.controller.onInDeck": "Always on in the Steam Deck layout",
+  "gameMenu.favouriteAdd": "Add to Favourites",
+  "gameMenu.favouriteRemove": "Remove from Favourites",
+  "gameMenu.collections": "Collections…",
+  "gameMenu.rename": "Rename…",
+  "gameMenu.sync": "Sync now",
+  "gameMenu.snapshot": "Snapshot now",
+  "gameMenu.launch": "Launch",
+  "gameMenu.folder": "Open save folder",
+  "gameMenu.restoreLatest": "Restore latest snapshot…",
+  "gameMenu.noneYet": "none yet",
+  "gameMenu.untrack": "Stop tracking",
+  "toast.syncing": "Syncing",
+  "toast.snapshotTaken": "Snapshot taken",
+  "toast.launching": "Launching…",
+  "toast.renamed": "Renamed to {name}",
+  "toast.untracked": "{name} untracked",
+  "toast.untrackedDetail": "Its snapshots stay on disk",
+  "toast.untrackedMany": {
+    "one": "Stopped tracking 1 game. Its snapshots stay on disk.",
+    "other": "Stopped tracking {n} games. Their snapshots stay on disk."
+  },
+  "toast.cloudKept": "{name}'s cloud snapshots were kept.",
+  "toast.cloudDelete": "Delete them",
+  "toast.cloudConfirm": "Delete \"{name}\"'s snapshots from the cloud? Snapshots on your devices are not touched.",
+  "toast.cloudConfirmTitle": "Delete cloud copies?",
+  "toast.cloudConfirmYes": "Delete from cloud",
+  "toast.cloudRemoved": {
+    "one": "Removed 1 cloud snapshot",
+    "other": "Removed {n} cloud snapshots"
+  },
+  "toast.cloudNone": "No cloud snapshots to remove",
+  "toast.cloudFailed": "Cloud cleanup failed: {error}",
+  "toast.nameEmpty": "A game's name cannot be empty.",
+  "toast.nameLong": "A game's name can be at most {max} characters (this one is {n}).",
+  "toast.nameBreaks": "A game's name cannot contain line breaks.",
+  "pause.for.15": "Pause syncing for 15 minutes",
+  "pause.for.60": "Pause syncing for 1 hour",
+  "pause.for.180": "Pause syncing for 3 hours",
+  "pause.for.resume": "Pause syncing until I resume",
+  "pause.length.resume": "until you resume",
+  "pause.length.moment": "for less than a minute",
+  "pause.length.minutes": "for {n} more minutes",
+  "pause.length.hours": {
+    "one": "for 1 hour",
+    "other": "for {n} hours"
+  },
+  "pause.length.hoursMinutes": "for {hours} {minutes}",
+  "pause.hours": {
+    "one": "1 hour",
+    "other": "{n} hours"
+  },
+  "pause.minutes": {
+    "one": "1 minute",
+    "other": "{n} minutes"
+  },
+  "pause.short.resume": "until resumed",
+  "pause.short.hours": "{h} h left",
+  "pause.short.hoursMinutes": "{h} h {m} min left",
+  "pause.short.minutes": "{m} min left",
+  "toast.paused": "Syncing paused — snapshots are still taken",
+  "toast.pausedUntil": "Syncing paused until you resume — snapshots are still taken",
+  "toast.resumed": "Syncing resumed — catching up",
+  "confirm.title": "Are you sure?",
+  "confirm.yes": "Confirm",
+  "toast.aGame": "a game",
+  "syncError.space": "not enough free storage to save the incoming files",
+  "syncError.locked": "the save folder is read-only or locked by another program",
+  "syncError.dropped": "the connection to the other device dropped",
+  "toast.syncStalled": "Sync of {name} stalled — it will retry automatically",
+  "toast.syncFailed": "Couldn't sync {name}",
+  "toast.triesAgain": "It tries again on its own.",
+  "toast.triesAgainBecause": "{reason}. It tries again on its own.",
+  "toast.synced": "{name} synced",
+  "toast.syncedLater": "It worked on a later try",
+  "toast.cloudPulled": "Newer save from the cloud",
+  "toast.cloudPulledFrom": "{name}, from {device}",
+  "toast.cloudPulledBody": "Brought {device}'s newer save from the cloud",
+  "toast.choiceFailed": "Couldn't apply your choice for “{name}” — {error}. The conflict is still open.",
+  "toast.keptBoth": "Both versions kept for “{name}” — you carry on with yours, and the other device's is on branch \"{branch}\"",
+  "toast.keptTheirs": "Now using the other device's version of “{name}” — yours is snapshotted if you change your mind",
+  "toast.keptMine": "Kept this device's version of “{name}”",
+  "toast.folderChoiceFailed": "Couldn't apply your choice for the “{folder}” folder of “{name}” — {error}. It's still waiting.",
+  "toast.folderKeptTheirs": "Now using the other device's “{folder}” folder for “{name}” — yours is snapshotted if you change your mind",
+  "toast.folderKeptMine": "Kept this device's “{folder}” folder for “{name}”",
+  "toast.updateFailed": "Update failed — {error}. Nothing was changed; you're still on the current version.",
+  "toast.relayConnected": "Connected to relay room “{room}”",
+  "arrival.files": {
+    "one": "1 file",
+    "other": "{n} files"
+  },
+  "arrival.message": "{name}: got {files} from {device}",
+  "arrival.note": "Got {files} from {device}",
+  "newGames.noteTitle": {
+    "one": "New game found",
+    "other": "{n} new games found"
+  },
+  "newGames.noteBody": {
+    "one": "{names} — track it to keep its saves in sync",
+    "other": "{names} — track them to keep their saves in sync"
+  },
+  "newGames.noteMore": "{names} and {n} more",
+  "notifications.exampleTitle": "Hades: got 3 files from Steam Deck",
+  "notifications.exampleDetail": "An example — this is how a save arriving from another device shows",
+  "restore.sum.changed": {
+    "one": "1 file changes",
+    "other": "{n} files change"
+  },
+  "restore.sum.back": {
+    "one": "1 comes back",
+    "other": "{n} come back"
+  },
+  "restore.sum.removed": {
+    "one": "1 is removed",
+    "other": "{n} are removed"
+  },
+  "restore.sum.join": ", ",
+  "emptied.saveFolder": "its save folder",
+  "emptied.location": "its “{name}” location",
+  "emptied.and": " and ",
+  "snapshots.title.restoring": "Before restoring {what}",
+  "snapshots.title.syncReplaced": "Before a sync replaced it",
+  "snapshots.title.fileBack": "Before putting back {file} from {from}",
+  "snapshots.title.switching": "Before switching to {branch}",
+  "snapshots.title.keeping": "Before keeping {device}'s version",
+  "snapshots.title.mirror": "Synced from {device}",
+  "snapshots.title.branchStart": "Start of {branch}, copied from {from}",
+  "snapshots.title.afterPlaying": "After playing ({length})"
 }

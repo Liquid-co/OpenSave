@@ -159,7 +159,7 @@
     gap: 16px;
     align-items: start;
   }
-  @media (max-width: 1000px) {
+  @container app (max-width: 1000px) {
     .cols {
       grid-template-columns: 1fr;
     }

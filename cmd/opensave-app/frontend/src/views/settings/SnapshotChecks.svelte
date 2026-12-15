@@ -125,7 +125,7 @@
   $: nextAt = auto && $settings?.lastVerifyMs ? $settings.lastVerifyMs + every * 86_400_000 : 0;
 
   const iso = (ms) => new Date(ms).toISOString();
-  const nameOf = (id) => $games[id]?.name ?? id;
+  $: nameOf = (id) => $games[id]?.name ?? id;
   // The damaged, by game: a list of every row reads as a wall of paths.
   $: byGame = Object.entries(
     (summary?.damaged ?? []).reduce((acc, s) => {

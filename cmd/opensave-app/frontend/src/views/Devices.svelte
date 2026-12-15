@@ -258,7 +258,7 @@
     gap: 14px;
   }
   /* Below 900px the side column moves under the devices (scaling rules). */
-  @media (max-width: 900px) {
+  @container app (max-width: 900px) {
     .side {
       max-width: none;
     }

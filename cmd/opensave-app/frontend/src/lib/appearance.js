@@ -322,7 +322,10 @@ export function applyAppearance(
   root.dataset.onAccent = vars['--on-accent'] === '#ffffff' ? 'light' : 'dark';
   // zoom rather than a larger root font size: much of the app is measured in
   // pixels — icons, tiles, paddings — and would stay put while the text grew.
+  // --zoom is the same for CSS, whose window units the zoom multiplies too
+  // (app.css --vh), and lib/pagesize.js for what is measured.
   root.style.zoom = a.scale === 1 ? '' : String(a.scale);
+  root.style.setProperty('--zoom', String(a.scale));
   setWindowBackground?.(...hexToRgb(look.bg));
 }
 

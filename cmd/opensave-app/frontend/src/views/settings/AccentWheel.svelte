@@ -2,9 +2,10 @@
   // A colour wheel for picking any accent: hue around the circle, saturation
   // out from the centre, brightness on the slider below. Shown in a popover by
   // the Appearance section; says what was picked through on:pick, or on:close.
-  import { createEventDispatcher, onMount } from 'svelte';
+  import { createEventDispatcher, onMount, tick } from 'svelte';
   import { hsvToHex, hexToHsv, normalizeHex, onAccent } from '../../lib/appearance.js';
   import { t } from '../../lib/i18n.js';
+  import { boxOf, hangFrom, scrollerOf } from '../../lib/pagesize.js';
 
   export let initial = '#8a63f4';
   /** Which edge of its button the wheel lines up with. */
@@ -58,10 +59,29 @@
     if (n) ({ h, s, v } = hexToHsv(n));
   }
 
-  onMount(() => wheel?.focus());
+  // Up, or scrolled inside, where there is no room under its button.
+  let pop;
+  let hang = null;
+  onMount(async () => {
+    hang = hangFrom(pop.parentElement, pop.offsetHeight, 16);
+    // Its button can have wrapped to the start of a line, where a wheel lined
+    // up with its right edge reaches out of the page on the left.
+    if (align === 'right' && boxOf(pop).left < boxOf(scrollerOf(pop)).left) align = 'left';
+    // Once it is where it goes: focused before that, the page scrolls to
+    // where it was.
+    await tick();
+    wheel?.focus({ preventScroll: true });
+  });
+  // Closes the wheel alone: the window it is open in closes on Escape too.
+  function popKey(e) {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    dispatch('close');
+  }
 </script>
 
-<div class="wheel-pop align-{align}" role="dialog" aria-label={$t('colourWheel.aria')}>
+<div class="wheel-pop align-{align}" class:up={hang?.up} style:max-height={hang ? `${hang.room}px` : null} bind:this={pop} role="dialog" tabindex="-1" aria-label={$t('colourWheel.aria')} on:keydown={popKey}>
   <div
     class="wheel"
     bind:this={wheel}
@@ -130,6 +150,12 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-lg, calc(12px * var(--round, 1)));
     box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5);
+    overflow-y: auto;
+    outline: none;
+  }
+  .wheel-pop.up {
+    top: auto;
+    bottom: calc(100% + 8px);
   }
   .wheel {
     position: relative;

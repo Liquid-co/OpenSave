@@ -49,9 +49,9 @@
 </script>
 
 {#if req}
-  <Modal title={$t('restore.title')} icon={RotateCcw} onClose={() => answer(false)} width={600} height="auto" maxHeight="min(80vh, 680px)">
+  <Modal title={$t('restore.title')} icon={RotateCcw} onClose={() => answer(false)} width={600} height="auto" maxHeight="min(80 * var(--vh), 680px)">
     <svelte:fragment slot="sub">
-      {req.game.name} · {$t('restore.snapshotFrom', { when: whenLabel(req.snap.timestamp) })}
+      {req.game.name}, {$t('restore.snapshotFrom', { when: whenLabel(req.snap.timestamp) })}
     </svelte:fragment>
 
     <div class="body">
@@ -62,7 +62,7 @@
       {:else if preview.identical}
         <p class="lead">{$t('restore.identical')}</p>
       {:else}
-        <p class="lead">{describeSummary(preview)}{#if preview.unchanged}{$t('restore.unchanged', { n: preview.unchanged })}{/if}</p>
+        <p class="lead">{describeSummary(preview, $t)}{#if preview.unchanged}{$t('restore.unchanged', { n: preview.unchanged })}{/if}</p>
         <ul class="files">
           {#each preview.changes as c, i}
             <li class="file {c.change}" style="--i: {Math.min(i, 8)}">

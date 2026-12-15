@@ -19,6 +19,8 @@ import {
 import { translate } from './i18n.js';
 import en from '../locales/en.json';
 
+const say = (key, params) => translate(en, key, params, new Intl.PluralRules('en'));
+
 const games = {
   hades: { id: 'hades', name: 'Hades', branches: { main: { snapshots: [{ id: 's1', problem: 'damaged' }] } } },
   celeste: { id: 'celeste', name: 'Celeste', emptied: { state: 'held' }, branches: {} },
@@ -74,11 +76,11 @@ describe('a save arriving', () => {
     const shown = {};
     const t0 = 1_000_000;
     const ev = { kind: 'received', gameId: 'hades', device: 'Steam Deck', files: 2 };
-    expect(arrivalMessage(ev, games, shown, t0)).toBe('Hades: got 2 files from Steam Deck');
-    expect(arrivalMessage(ev, games, shown, t0 + 60_000)).toBeNull();
-    expect(arrivalMessage({ ...ev, gameId: 'celeste' }, games, shown, t0 + 60_000)).toBe('Celeste: got 2 files from Steam Deck');
-    expect(arrivalMessage(ev, games, shown, t0 + ARRIVAL_QUIET_MS + 1)).not.toBeNull();
-    expect(arrivalMessage({ ...ev, kind: 'sent' }, games, {}, t0)).toBeNull();
+    expect(arrivalMessage(ev, games, shown, say, t0)).toBe('Hades: got 2 files from Steam Deck');
+    expect(arrivalMessage(ev, games, shown, say, t0 + 60_000)).toBeNull();
+    expect(arrivalMessage({ ...ev, gameId: 'celeste' }, games, shown, say, t0 + 60_000)).toBe('Celeste: got 2 files from Steam Deck');
+    expect(arrivalMessage(ev, games, shown, say, t0 + ARRIVAL_QUIET_MS + 1)).not.toBeNull();
+    expect(arrivalMessage({ ...ev, kind: 'sent' }, games, {}, say, t0)).toBeNull();
   });
 });
 

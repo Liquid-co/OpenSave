@@ -19,6 +19,7 @@
   import { onDestroy } from 'svelte';
   import { beltSlots, beltX, beltRest, inView, wrap } from '../../lib/belt.js';
   import { motionOn } from '../../lib/motion.js';
+  import { pageWidth, pageZoom } from '../../lib/pagesize.js';
   import CoverImage from '../../components/CoverImage.svelte';
   import { gameCover } from '../../lib/api.js';
   import { navigate, settings, toast } from '../../lib/stores.js';
@@ -46,10 +47,9 @@
 
   // ── The belt ──
   const GAP = 16;
-  let innerWidth = 1280;
   let width = 0; // the row's own width
   let row;
-  $: slots = beltSlots(innerWidth);
+  $: slots = beltSlots($pageWidth);
   $: belt = items.length > slots;
   $: shown = belt ? items : items.slice(0, slots);
   $: step = width > 0 ? (width + GAP) / slots : 0;
@@ -108,9 +108,10 @@
       dragging = true;
       row.setPointerCapture?.(press.id);
     }
-    offset = press.offset - dx;
+    // The pointer moves in window pixels, the belt in the page's own.
+    offset = press.offset - dx / pageZoom();
     const dt = e.timeStamp - press.lastT;
-    if (dt > 0) press.v = 0.7 * press.v + 0.3 * ((press.lastX - e.clientX) / dt);
+    if (dt > 0) press.v = 0.7 * press.v + 0.3 * ((press.lastX - e.clientX) / pageZoom() / dt);
     press.lastX = e.clientX;
     press.lastT = e.timeStamp;
   }
@@ -169,16 +170,15 @@
   const menu = (e, item) => openGameMenu(e, item.game, [{ label: $t('home.recent.remove'), icon: EyeOff, run: () => remove(item) }]);
 
   $: here = $settings?.deviceName ?? '';
-  function line(item) {
+  $: line = (item) => {
     if (item.playing) {
       const ms = now - item.at;
       return ms >= 60_000 ? $t('home.recent.playingFor', { length: playLength(ms) }) : $t('home.recent.playingNow');
     }
     return $t('home.recent.where', { device: item.on || here, when: ago(item.at) });
-  }
+  };
 </script>
 
-<svelte:window bind:innerWidth />
 
 <section class="recent" aria-labelledby="recent-title">
   <h2 id="recent-title" class="section-title">{$t('home.recent.title')}</h2>
@@ -223,7 +223,7 @@
         </span>
         <span class="caption">
           <span class="name">{item.game.name}</span>
-          <span class="line">{#if item.playing}<Gamepad2 size={13} />{/if}{line(item, now, $t)}</span>
+          <span class="line">{#if item.playing}<Gamepad2 size={13} />{/if}{line(item)}</span>
         </span>
       </button>
       </div>

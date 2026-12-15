@@ -21,7 +21,7 @@
   $: input = { games: $games, conflicts: $conflicts, locationConflicts: $locationConflicts, pairingRequests: $pairingRequests, cloudOffers: $cloudOffers, newGames: $newGames };
   $: items = waitingOnYou(input);
   $: words = waitingText(input, $t);
-  const said = (s) => (s ? $t(s.key, s.params) : '');
+  $: said = (s) => (s ? $t(s.key, s.params) : '');
   // Gone the moment there is nothing left to answer.
   $: if (!items.length) needsYouOpen.set(false);
 

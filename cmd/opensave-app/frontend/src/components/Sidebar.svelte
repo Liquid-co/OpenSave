@@ -24,13 +24,15 @@
   };
   import { settingsMenu } from '../lib/settingsmenu.js';
   import { slidingIndicator, sidebarSlide, gatedFlip, pop } from '../lib/motion.js';
-  import { view, navigate, settings, conflictCount, pairingRequests, syncActivity } from '../lib/stores.js';
+  import { view, navigate, settings, conflicts, locationConflicts, pairingRequests, syncActivity } from '../lib/stores.js';
   import { gameCover } from '../lib/api.js';
   import CoverImage from './CoverImage.svelte';
   import { visibleGames } from '../lib/gameactions.js';
+  import { conflictedIds } from '../lib/gamestatus.js';
   import { openGameMenu } from '../lib/contextmenu.js';
   import { collections, FAVOURITES } from '../lib/collections.js';
   import { sidebar, sidebarShown } from '../lib/shell.js';
+  import { pageWidth } from '../lib/pagesize.js';
   import { PAGE_LABEL_KEYS } from '../lib/shortcuts.js';
   import { t } from '../lib/i18n.js';
   import LayoutGrid from 'lucide-svelte/icons/layout-grid';
@@ -51,26 +53,25 @@
     { id: 'settings', icon: Settings }
   ];
 
-  let width = globalThis.innerWidth ?? 1440;
-  $: shown = sidebarShown($sidebar, width);
+  $: shown = sidebarShown($sidebar, $pageWidth);
   $: full = shown === 'full';
 
   $: deviceName = $settings?.deviceName ?? '…';
   $: favouriteIds = new Set($collections.find((c) => c.id === FAVOURITES)?.gameIds ?? []);
   $: favourites = $visibleGames.filter((g) => favouriteIds.has(g.id)).sort((a, b) => a.name.localeCompare(b.name));
 
-  function badgeFor(id) {
-    if (id === 'devices' && $pairingRequests.length > 0) return $pairingRequests.length;
-    if (id === 'home' && $conflictCount > 0) return $conflictCount;
-    return 0;
-  }
+  // A game's page is part of the Library, as on the Deck — unless the game is
+  // a favourite, whose own row below is the one marked.
+  $: page = $view.name === 'game' && !favouriteIds.has($view.params?.gameId) ? 'home' : $view.name;
+
+  // Set, not looked up by a function: markup calling one that reads a store
+  // does not run it again when the store changes (lib/followed.test.js).
+  $: badges = { devices: $pairingRequests.length, home: conflictedIds($conflicts, $locationConflicts).size };
 
   function initials(name) {
     return name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   }
 </script>
-
-<svelte:window bind:innerWidth={width} />
 
 {#if shown !== 'hidden'}
   <aside class:icons={!full} aria-label={$t('shell.sidebar.label')} transition:sidebarSlide>
@@ -87,16 +88,16 @@
     <nav use:slidingIndicator={{ mode: 'fill', className: 'slide-nav' }} aria-label={$t('shell.sidebar.pages')}>
       {#each nav as item}
         <button
-          class:active={item.id === 'settings' ? !!$settingsMenu : $view.name === item.id && !$settingsMenu}
+          class:active={item.id === 'settings' ? !!$settingsMenu : page === item.id && !$settingsMenu}
           on:click={() => navigate(item.id)}
           title={full ? '' : $t(PAGE_LABEL_KEYS[item.id])}
           aria-label={full ? null : $t(PAGE_LABEL_KEYS[item.id])}
-          aria-current={$view.name === item.id ? 'page' : null}
+          aria-current={page === item.id ? 'page' : null}
         >
           <svelte:component this={item.icon} size={17} strokeWidth={1.8} />
           {#if full}<span class="lbl">{$t(PAGE_LABEL_KEYS[item.id])}</span>{/if}
-          {#if badgeFor(item.id)}
-            <span class="nav-badge">{badgeFor(item.id)}</span>
+          {#if badges[item.id]}
+            <span class="nav-badge">{badges[item.id]}</span>
           {/if}
         </button>
       {/each}

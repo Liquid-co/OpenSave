@@ -119,7 +119,7 @@
     padding: 6px 13px;
   }
 
-  @media (max-width: 520px) {
+  @container app (max-width: 520px) {
     .discord-banner {
       flex-wrap: wrap;
     }

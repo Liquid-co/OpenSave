@@ -21,7 +21,7 @@
   import { t } from '../../lib/i18n.js';
   import { timeAgoParts } from '../../lib/timeago.js';
   import { playLength, fmtSize } from '../../lib/format.js';
-  import { snapshotKind, whenLabel } from '../../lib/snapshots.js';
+  import { kindWords, snapshotKind, whenLabel } from '../../lib/snapshots.js';
   import { TIMELINE_FILTERS, byDay, filterItems, runs } from '../../lib/timeline.js';
   import { gatedFlip } from '../../lib/motion.js';
 
@@ -105,9 +105,8 @@
           };
         if (why.kind === 'auto') return { title: { key: 'activity.event.saveChanged', params: {} }, detail: null };
         if (why.kind === 'start') return { title: { key: 'activity.event.trackingStart', params: {} }, detail: null };
-        // A safety or other kind's title is the daemon's own comment, which
-        // only exists in English: shown as it came.
-        return { title: { text: why.title }, detail: null };
+        // What the daemon wrote, in the reader's words where they are known.
+        return { title: kindWords(why).title, detail: null };
       }
       default:
         return { title: { text: item.kind }, detail: null };

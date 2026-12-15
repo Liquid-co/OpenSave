@@ -35,6 +35,7 @@
   import { get } from 'svelte/store';
   import { gameCover, isDaemonURL } from '../lib/api.js';
   import { gated } from '../lib/motion.js';
+  import { pageZoom } from '../lib/pagesize.js';
   // `t` is a toast in the loop below, so the store comes in under its own name.
   import { t as i18n } from '../lib/i18n.js';
   import { onDestroy } from 'svelte';
@@ -68,10 +69,10 @@
   // Away from the edge they sit on: up from the bottom, down from the top.
   $: away = top ? 1 : -1;
 
-  const gameOf = (t) => (t.game == null ? null : typeof t.game === 'string' ? ($games[t.game] ?? null) : t.game);
+  $: gameOf = (t) => (t.game == null ? null : typeof t.game === 'string' ? ($games[t.game] ?? null) : t.game);
   // A game's art for what happened to it; an icon for what went wrong or is
   // still going, where the colour says more than the art.
-  const artFor = (t) => (t.kind === 'success' || t.kind === 'received' || t.kind === 'info' ? gameOf(t) : null);
+  $: artFor = (t) => (t.kind === 'success' || t.kind === 'received' || t.kind === 'info' ? gameOf(t) : null);
   // The one button beside the words: Try again, when there is that to do,
   // over anything else.
   const button = (t) => (t.retry ? 'retry' : t.action ? 'action' : null);
@@ -135,7 +136,7 @@
   }
   function pull(e) {
     if (!drag) return;
-    const dx = e.clientX - drag.x0;
+    const dx = (e.clientX - drag.x0) / pageZoom(); // the page's own pixels, as it is moved in
     if (!drag.moved && Math.abs(dx) < 5) return;
     const now = performance.now();
     if (!drag.moved) {

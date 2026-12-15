@@ -100,7 +100,7 @@
   let now = Date.now();
   const tick = setInterval(() => (now = Date.now()), 30_000);
   onDestroy(() => clearInterval(tick));
-  const ago = (ms) => {
+  $: ago = (ms) => {
     const p = timeAgoParts(new Date(ms).toISOString(), now);
     if (p.kind === 'invalid') return p.text;
     const { kind, ...params } = p;
@@ -334,7 +334,7 @@
         <strong>{$t('game.header.emptiedFetchingTitle')}</strong>
         <p>{$t('game.header.emptiedFetchingBody')}</p>
       {:else}
-        <strong>{$t('game.header.emptiedTitle', { where: emptiedWhere(game.emptied.locations) })}</strong>
+        <strong>{$t('game.header.emptiedTitle', { where: emptiedWhere(game.emptied.locations, $t) })}</strong>
         <p>
           {$t('game.header.emptiedBody')}
           {#if game.emptied.putBackFrom}
@@ -595,13 +595,17 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    font-size: clamp(1.7rem, 3.2vw, 2.6rem);
+    font-size: clamp(1.7rem, 3.2 * var(--vw), 2.6rem);
     font-weight: 700;
     line-height: 1.08;
     letter-spacing: -0.01em;
   }
   .name {
     min-width: 0;
+    /* The line is set tight and the overflow cut off: without room of its own
+       below, the tail of a y or a g goes with it. */
+    padding-bottom: 0.18em;
+    margin-bottom: -0.18em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

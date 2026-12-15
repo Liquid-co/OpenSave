@@ -211,7 +211,7 @@
 
 {#if !$deckOn}
   <SettingGroup title={$t('settings.general.library')}>
-    <SettingRow id="library" label={$t('settings.general.library')} hint={$t('settings.general.libraryHint')} under>
+    <SettingRow id="library" label={$t('settings.appearance.libraryLayout')} hint={$t('settings.general.libraryHint')} under>
       <LibraryViewOptions />
     </SettingRow>
   </SettingGroup>

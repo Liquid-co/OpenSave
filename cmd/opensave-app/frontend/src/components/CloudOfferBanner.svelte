@@ -38,7 +38,7 @@
 
   const key = (o) => `${o.gameId}:${o.snapshotId}`;
   // The game it is about, by its cover, with the cloud on its corner.
-  const coverOf = (o) => {
+  $: coverOf = (o) => {
     const g = $gameList.find((x) => x.id === o.gameId);
     return coverURL(g?.appId, true, o.gameName);
   };

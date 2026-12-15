@@ -84,7 +84,7 @@
     </div>
   {/each}
   <div class="add">
-    <input placeholder={$t('game.locations.namePlaceholder')} bind:value={newLocation} />
+    <input placeholder={$t('game.locations.namePlaceholder')} aria-label={$t('game.locations.namePlaceholder')} bind:value={newLocation} />
     <button class="btn" disabled={!newLocation || $busy} on:click={() => pick(newLocation)}>
       {$t('game.locations.addFolder')}
     </button>

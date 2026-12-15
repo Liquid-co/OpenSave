@@ -30,7 +30,7 @@
   const leave = gated(fade);
 
   $: shown = shelfOrder(games);
-  const coverOf = (g) => gameCover(tracked.find((x) => x.id === g.gameId) ?? { name: g.gameName, appId: g.appId }, true);
+  $: coverOf = (g) => gameCover(tracked.find((x) => x.id === g.gameId) ?? { name: g.gameName, appId: g.appId }, true);
 
   /** "Today, 3:35 PM", "Yesterday", "Monday", "16 Nov". */
   function when(ms) {
@@ -43,7 +43,7 @@
     return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
   }
 
-  function lines(g) {
+  $: lines = (g) => {
     const st = gameState(g);
     const newest = newestCopy(g);
     const copies = $t('backups.copies', { n: g.copies.length, size: fmtSize(g.totalSize) });
@@ -52,7 +52,7 @@
     if (st === 'behind') return { st, top: when(copyTime(newest)), sub: $t('backups.state.behind') };
     if (st === 'cloudOnly') return { st, top: when(copyTime(newest)), sub: $t('backups.state.cloudOnly') };
     return { st, top: when(copyTime(newest)), sub: copies };
-  }
+  };
 </script>
 
 <div class="shelf">

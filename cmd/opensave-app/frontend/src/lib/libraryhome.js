@@ -71,19 +71,20 @@ export function playedFromReport(report) {
 /**
  * Where syncing stands, for the button at the top right and the panel it
  * opens. In order: paused, syncing now, no other device paired, none of them
- * online, and synced.
- * @returns {{kind: 'paused'|'syncing'|'alone'|'offline'|'synced', running: number, paired: number, online: number, lastAt: number}}
+ * online, games not syncing until somebody chooses a save, and synced.
+ * @returns {{kind: 'paused'|'syncing'|'alone'|'offline'|'choose'|'synced', running: number, paired: number, online: number, lastAt: number, undecided: number}}
  */
-export function syncState({ peers = {}, activity = {}, paused = false } = {}) {
+export function syncState({ peers = {}, activity = {}, paused = false, undecided = 0 } = {}) {
   const list = Object.values(peers ?? {});
   const online = list.filter((p) => p.status === 'online').length;
   const running = Object.values(activity ?? {}).filter((a) => a?.state === 'running').length;
   const lastAt = list.reduce((best, p) => Math.max(best, ms(p.lastSynced)), 0);
-  const base = { running, paired: list.length, online, lastAt };
+  const base = { running, paired: list.length, online, lastAt, undecided };
   if (paused) return { kind: 'paused', ...base };
   if (running > 0) return { kind: 'syncing', ...base };
   if (list.length === 0) return { kind: 'alone', ...base };
   if (online === 0) return { kind: 'offline', ...base };
+  if (undecided > 0) return { kind: 'choose', ...base };
   return { kind: 'synced', ...base };
 }
 

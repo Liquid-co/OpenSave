@@ -5,7 +5,7 @@
 // (Activity's own report); a branch's origin is read from its first snapshot,
 // which says how it began; a paired device's branch is the one it answered
 // the last sync with, and is never said to be more current than that.
-import { MIRROR_PREFIX } from './snapshots.js';
+import { MIRROR_PREFIX, newestSave } from './snapshots.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -128,11 +128,7 @@ export function branchOrigin(branch) {
 }
 
 /** The branch's newest snapshot, or null. */
-export function latestOf(branch) {
-  let best = null;
-  for (const s of branch?.snapshots ?? []) if (!best || s.timestamp > best.timestamp) best = s;
-  return best;
-}
+export const latestOf = (branch) => newestSave(branch?.snapshots);
 
 /**
  * The devices on a branch: this one when it is the branch being played, and

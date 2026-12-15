@@ -272,7 +272,7 @@
               {/if}
               <span class="text">
                 <span class="t">{e.line}</span>
-                <span class="d">{e.detail ? `${e.detail} · ` : ''}{w.text ?? $t(w.key, w.params)}</span>
+                <span class="d">{e.detail ? `${e.detail}, ` : ''}{w.text ?? $t(w.key, w.params)}</span>
               </span>
               {#if e.unread}<span class="dot" aria-label={$t('notifications.unread')}></span>{/if}
             </button>
@@ -352,7 +352,7 @@
     right: 0;
     z-index: 60;
     width: 380px;
-    max-height: min(560px, 75vh);
+    max-height: min(560px, 75 * var(--vh));
     display: flex;
     flex-direction: column;
     background: var(--bg-raised);

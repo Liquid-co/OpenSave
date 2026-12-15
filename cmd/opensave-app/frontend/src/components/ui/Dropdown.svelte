@@ -5,11 +5,15 @@
   // Library's split buttons and its Sort. (Right-click menus are
   // ContextMenu: they open where the pointer is, which is not this.)
   //
+  // Upward when there is no room under the control — the last rows of a list —
+  // and no taller than the room there is.
+  //
   // Keys: the arrows move between items, Home and End to either end, Enter
   // or Space chooses, Escape closes and gives focus back to the control.
-  import { createEventDispatcher, tick } from 'svelte';
+  import { createEventDispatcher, onMount, tick } from 'svelte';
   import Check from 'lucide-svelte/icons/check';
   import { unfold } from '../../lib/motion.js';
+  import { hangFrom } from '../../lib/pagesize.js';
 
   /** [{label, hint?, icon?, checked?, disabled?, danger?, run} | null (a rule)] */
   export let items = [];
@@ -22,8 +26,23 @@
 
   const dispatch = createEventDispatcher();
   let menu;
+  let spot; // marks the control's own box while the menu is closed
+  let up = false;
+  let room = 0;
 
-  $: if (open) focusFirst();
+  $: if (open) {
+    place(items);
+    focusFirst();
+  }
+  // Worked out before the menu is drawn, from what its rows come to, so it
+  // opens the right way rather than turning round after. One made already
+  // open has no place of its own yet, and is worked out as it is put there.
+  function place(list) {
+    if (!spot) return;
+    const wants = list.reduce((sum, i) => sum + (i === null ? 13 : i.hint ? 50 : 38) + 2, 14);
+    ({ up, room } = hangFrom(spot.parentElement, wants));
+  }
+  onMount(() => open && place(items));
   async function focusFirst() {
     await tick();
     buttons()[0]?.focus({ preventScroll: true });
@@ -58,17 +77,19 @@
   }
 </script>
 
+<span class="spot" bind:this={spot} aria-hidden="true"></span>
 {#if open}
   <div
     class="dropdown align-{align}"
+    class:up
     use:holdsLayer
     role="menu"
     aria-label={label}
     tabindex="-1"
     bind:this={menu}
-    style="min-width: {Math.max(minWidth, 220)}px"
+    style="min-width: {Math.max(minWidth, 220)}px; max-height: {room ? `${room}px` : 'none'}"
     on:keydown={keys}
-    transition:unfold={{ origin: `top ${align}`, duration: 150 }}
+    transition:unfold={{ origin: `${up ? 'bottom' : 'top'} ${align}`, duration: 150, y: up ? 6 : -6 }}
   >
     {#each items as item, i (i)}
       {#if item === null}
@@ -104,7 +125,18 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    overflow-y: auto;
     outline: none;
+  }
+  .dropdown.up {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+  .dropdown > * {
+    flex-shrink: 0;
+  }
+  .spot {
+    display: none;
   }
   .align-right {
     right: 0;

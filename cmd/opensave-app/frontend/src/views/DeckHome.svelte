@@ -41,7 +41,7 @@
   let now = Date.now();
   const clock = setInterval(() => (now = Date.now()), 30_000);
   onDestroy(() => clearInterval(clock));
-  const ago = (ms) => {
+  $: ago = (ms) => {
     const p = timeAgoParts(new Date(ms).toISOString(), now);
     if (p.kind === 'invalid') return p.text;
     const { kind, ...rest } = p;

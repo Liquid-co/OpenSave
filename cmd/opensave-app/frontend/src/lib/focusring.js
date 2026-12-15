@@ -13,6 +13,8 @@
 // lib/controller.js). Not after a click, and not on a text field the pointer
 // put focus in, which draws its own.
 
+import { toPage } from './pagesize.js';
+
 /** Room between the control and the ring, in pixels. */
 export const RING_GAP = 3;
 
@@ -33,6 +35,13 @@ export function ringFor(el, { padMoving = false } = {}) {
   }
   // A text field shows the browser's caret and its own focused border.
   return !el.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, [contenteditable="true"]');
+}
+
+/** A control's corner in pixels. Something round says 50%, which is of its own
+ *  size: read as 50 pixels, the ring round a large circle was a box. */
+export function cornerOf(value, { offsetWidth = 0, offsetHeight = 0 } = {}) {
+  const n = parseFloat(value) || 0;
+  return String(value).trim().endsWith('%') ? (Math.min(offsetWidth, offsetHeight) * n) / 100 : n;
 }
 
 /** The ring's box for a control's box: around it, by RING_GAP. */
@@ -79,7 +88,7 @@ export function startFocusRing({ win = globalThis.window, doc = globalThis.docum
       hide();
       return;
     }
-    const b = ringBox(r);
+    const b = ringBox(toPage(r));
     // The first time, it appears in place; after that it slides there.
     if (!placed) ring.classList.add('jump');
     ring.style.transform = `translate(${b.x}px, ${b.y}px)`;
@@ -103,7 +112,7 @@ export function startFocusRing({ win = globalThis.window, doc = globalThis.docum
     }
     if (el !== target) {
       target = el;
-      radius = parseFloat(win.getComputedStyle(el).borderTopLeftRadius) || 0;
+      radius = cornerOf(win.getComputedStyle(el).borderTopLeftRadius, el);
     }
     if (!frame) frame = win.requestAnimationFrame(follow);
   }

@@ -58,17 +58,22 @@ export function humanizeComment(comment, now = new Date()) {
 // older snapshots keep whatever they were given.
 const safetyPattern = /^(before|pre-rollback|safety|auto backup before|this device's version)/i;
 
-// The daemon's own wording for the copies it keeps, said plainly. Anything
-// not listed is shown as written.
+// The daemon's own wording for the copies it keeps, said plainly: in English,
+// and as the catalog's words for it (kindWords). Anything not listed is shown
+// as written.
 const plainTitles = [
-  [/^pre-rollback safety restore point \(before restoring (.+)\)$/i, (m) => `Before restoring ${m[1]}`],
-  [/^before sync replaced local files$/i, () => 'Before a sync replaced it'],
-  [/^safety snapshot before restoring file "(.+)" from (.+)$/i, (m) => `Before putting back ${m[1]} from ${m[2]}`],
-  [/^auto backup before switching to branch "(.+)"$/i, (m) => `Before switching to ${m[1]}`],
+  [/^pre-rollback safety restore point \(before restoring (.+)\)$/i, (m) => `Before restoring ${m[1]}`, 'restoring', (m) => ({ what: m[1] })],
+  [/^before sync replaced local files$/i, () => 'Before a sync replaced it', 'syncReplaced', () => ({})],
+  [/^safety snapshot before restoring file "(.+)" from (.+)$/i, (m) => `Before putting back ${m[1]} from ${m[2]}`, 'fileBack', (m) => ({ file: m[1], from: m[2] })],
+  [/^auto backup before switching to branch "(.+)"$/i, (m) => `Before switching to ${m[1]}`, 'switching', (m) => ({ branch: m[1] })],
+  // Answering a conflict with the other device's version (syncengine/conflict.go).
+  [/^this device's version \(before keeping (.+)'s\)$/i, (m) => `Before keeping ${m[1]}'s version`, 'keeping', (m) => ({ device: m[1] })],
+  // The save as a session left it (daemon/sessions.go).
+  [/^after playing \((.+)\)$/i, (m) => `After playing (${m[1]})`, 'afterPlaying', (m) => ({ length: m[1] })],
   // The copy a sync keeps of the other device's snapshot (syncengine,
   // recordMirrorSnapshot): "Synced from peer: Steam Deck (Auto backup)".
-  [/^synced from peer: (.+?)(?: \(.*\))?$/i, (m) => `Synced from ${m[1]}`],
-  [/^branch "(.+)" created from "(.+)"$/i, (m) => `Start of ${m[1]}, copied from ${m[2]}`]
+  [/^synced from peer: (.+?)(?: \(.*\))?$/i, (m) => `Synced from ${m[1]}`, 'mirror', (m) => ({ device: m[1] })],
+  [/^branch "(.+)" created from "(.+)"$/i, (m) => `Start of ${m[1]}, copied from ${m[2]}`, 'branchStart', (m) => ({ branch: m[1], from: m[2] })]
 ];
 
 function plainTitle(comment) {
@@ -77,6 +82,16 @@ function plainTitle(comment) {
     if (m) return say(m);
   }
   return capitalise(comment);
+}
+
+/** The same title as the catalog's words for it; as it is when a person wrote
+ *  it, or no version here knows it. */
+function titleWords(comment) {
+  for (const [re, , key, params] of plainTitles) {
+    const m = re.exec(comment);
+    if (m) return { key: `snapshots.title.${key}`, params: params(m) };
+  }
+  return { text: capitalise(comment) };
 }
 
 /**
@@ -95,11 +110,11 @@ export function snapshotKind(snap, now = new Date()) {
   if (comment === '') return { kind: 'auto', label: 'Automatic', title: 'Save changed' };
   if (/^initial snapshot$/i.test(comment)) return { kind: 'start', label: 'Automatic', title: 'When tracking started' };
   // The save as a play session left it (daemon/sessions.go).
-  if (/^after playing/i.test(comment)) return { kind: 'session', label: 'After playing', title: comment };
+  if (/^after playing/i.test(comment)) return { kind: 'session', label: 'After playing', title: comment, words: titleWords(comment) };
   if (safetyPattern.test(comment)) {
-    return { kind: 'safety', label: 'Safety copy', title: plainTitle(comment) };
+    return { kind: 'safety', label: 'Safety copy', title: plainTitle(comment), words: titleWords(comment) };
   }
-  return { kind: 'other', label: 'Automatic', title: plainTitle(comment) };
+  return { kind: 'other', label: 'Automatic', title: plainTitle(comment), words: titleWords(comment) };
 }
 
 /**
@@ -112,9 +127,15 @@ export function kindWords(k) {
     return { title: k.title === 'Snapshot' ? { key: 'snapshots.kind.snapshot' } : { text: k.title }, label: { key: 'activity.event.takenByYou' } };
   if (k.kind === 'auto') return { title: { key: 'activity.event.saveChanged' }, label: { key: 'snapshots.kind.automatic' } };
   if (k.kind === 'start') return { title: { key: 'activity.event.trackingStart' }, label: { key: 'snapshots.kind.automatic' } };
-  if (k.kind === 'session') return { title: { text: k.title }, label: { key: 'backups.kind.session' } };
-  if (k.kind === 'safety') return { title: { text: k.title }, label: { key: 'backups.kind.safety' } };
-  return { title: { text: k.title }, label: { key: 'snapshots.kind.automatic' } };
+  if (k.kind === 'session') return { title: k.words ?? { text: k.title }, label: { key: 'backups.kind.session' } };
+  if (k.kind === 'safety') return { title: k.words ?? { text: k.title }, label: { key: 'backups.kind.safety' } };
+  return { title: k.words ?? { text: k.title }, label: { key: 'snapshots.kind.automatic' } };
+}
+
+/** Why a snapshot exists, said in full by `t`, the translate function. */
+export function titleOf(snap, t, now = new Date()) {
+  const { title } = kindWords(snapshotKind(snap, now));
+  return title.text ?? t(title.key, title.params);
 }
 
 const capitalise = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -129,4 +150,16 @@ export function groupByDay(snaps, now = new Date()) {
     else groups.push({ day, snaps: [s] });
   }
   return groups;
+}
+
+/**
+ * The newest of some snapshots, or null: the newest that is a save in its own
+ * right. A safety copy is the save before a sync or a restore replaced it, so
+ * right after one it is the newest by date and the last thing anybody means by
+ * "latest" — restoring it undoes the sync. Only where there is nothing else.
+ */
+export function newestSave(snapshots) {
+  const newest = (list) => list.reduce((best, s) => (!best || s.timestamp > best.timestamp ? s : best), null);
+  const all = snapshots ?? [];
+  return newest(all.filter((s) => !s.safety)) ?? newest(all);
 }

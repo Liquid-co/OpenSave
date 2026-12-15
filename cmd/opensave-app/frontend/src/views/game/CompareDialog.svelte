@@ -43,12 +43,12 @@
     }
   }
 
-  const say = (x) => x.text ?? $t(x.key, x.params);
-  const titleOf = (s) => s.note || say(kindWords(snapshotKind(s)).title);
+  $: say = (x) => x.text ?? $t(x.key, x.params);
+  $: titleOf = (s) => s.note || say(kindWords(snapshotKind(s)).title);
   // The list says what each one is; the closed box only when, since the card
   // under it says the rest.
   $: options = snapshots.map((s) => ({ value: s.id, label: `${whenLabel(s.timestamp)} — ${titleOf(s)}`, short: whenLabel(s.timestamp) }));
-  const byId = (id) => snapshots.find((s) => s.id === id);
+  $: byId = (id) => snapshots.find((s) => s.id === id);
   const swap = () => ([from, to] = [to, from]);
   const icons = { changed: FilePen, added: FilePlus, removed: FileMinus };
   const SUM_KEYS = { changed: 'game.compare.nChanged', added: 'game.compare.nAdded', removed: 'game.compare.nRemoved' };
@@ -57,7 +57,7 @@
     c.change === 'changed' ? `${fmtSize(c.fromSize)} → ${fmtSize(c.toSize)}` : fmtSize(c.change === 'added' ? c.toSize : c.fromSize);
 </script>
 
-<Modal title={$t('game.compare.title')} icon={GitCompareArrows} {onClose} width={680} height="auto" maxHeight="min(82vh, 720px)">
+<Modal title={$t('game.compare.title')} icon={GitCompareArrows} {onClose} width={680} height="auto" maxHeight="min(82 * var(--vh), 720px)">
   <svelte:fragment slot="sub">{game.name}</svelte:fragment>
   <div class="body">
     <div class="pick">

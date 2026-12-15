@@ -6,18 +6,24 @@
   import { settingsMenu } from '../../lib/settingsmenu.js';
   import { waitingOnYou } from '../../lib/notifications.js';
   import { syncState } from '../../lib/libraryhome.js';
+  import { conflictedIds } from '../../lib/gamestatus.js';
   import { DECK_TABS, needsYouOpen } from '../../lib/decklayout.js';
   import { PAGE_LABEL_KEYS } from '../../lib/shortcuts.js';
   import { t } from '../../lib/i18n.js';
   import CircleCheck from 'lucide-svelte/icons/circle-check';
   import RefreshCw from 'lucide-svelte/icons/refresh-cw';
-  import Pause from 'lucide-svelte/icons/pause';
+  import CirclePause from 'lucide-svelte/icons/circle-pause';
+  import CloudOff from 'lucide-svelte/icons/cloud-off';
+  import Unplug from 'lucide-svelte/icons/unplug';
+  import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
   import Bell from 'lucide-svelte/icons/bell';
   import logoUrl from '../../assets/logo.png';
 
   $: current = $settingsMenu ? 'settings' : $view.name === 'game' ? 'home' : $view.name;
-  $: state = syncState({ peers: $peers, activity: $syncActivity, paused: $syncPause.paused });
-  $: syncText = state.kind === 'syncing' ? $t('shell.sync.button.syncing', { n: state.running }) : $t('shell.sync.button.' + state.kind);
+  $: state = syncState({ peers: $peers, activity: $syncActivity, paused: $syncPause.paused, undecided: conflictedIds($conflicts, $locationConflicts).size });
+  $: syncText = $t('shell.sync.button.' + state.kind, { n: state.kind === 'choose' ? state.undecided : state.running });
+  // The same marks as the desktop's title bar (SyncPanel).
+  const ICONS = { synced: CircleCheck, syncing: RefreshCw, paused: CirclePause, alone: Unplug, offline: CloudOff, choose: TriangleAlert };
   $: waiting = waitingOnYou({ games: $games, conflicts: $conflicts, locationConflicts: $locationConflicts, pairingRequests: $pairingRequests, cloudOffers: $cloudOffers, newGames: $newGames });
 </script>
 
@@ -32,7 +38,7 @@
   <span class="glyph" aria-hidden="true">R1</span>
   <span class="grow"></span>
   <span class="sync s-{state.kind}">
-    {#if state.kind === 'syncing'}<RefreshCw size={18} />{:else if state.kind === 'paused'}<Pause size={18} />{:else}<CircleCheck size={18} />{/if}
+    <svelte:component this={ICONS[state.kind]} size={18} />
     {syncText}
   </span>
   {#if waiting.length}

@@ -82,7 +82,7 @@
   ];
 </script>
 
-<Modal title={$t('cloud.import.title')} icon={ArchiveRestore} onClose={close} closable={!importing} width={600} height="auto" maxHeight="min(86vh, 760px)">
+<Modal title={$t('cloud.import.title')} icon={ArchiveRestore} onClose={close} closable={!importing} width={600} height="auto" maxHeight="min(86 * var(--vh), 760px)">
   <svelte:fragment slot="sub">{$t('cloud.import.sub')}</svelte:fragment>
 
   <div class="body">

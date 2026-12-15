@@ -74,6 +74,9 @@ describe('syncState', () => {
   it('tells apart no devices, none online, and synced', () => {
     expect(syncState({}).kind).toBe('alone');
     expect(syncState({ peers: { laptop } }).kind).toBe('offline');
+    // Not "Synced" over a game that stopped syncing until a save is chosen.
+    expect(syncState({ peers: { deck }, undecided: 2 })).toMatchObject({ kind: 'choose', undecided: 2 });
+    expect(syncState({ peers: { laptop }, undecided: 2 }).kind).toBe('offline');
     const s = syncState({ peers: { deck, laptop } });
     expect([s.kind, s.paired, s.online, s.lastAt]).toEqual(['synced', 2, 1, Date.parse(deck.lastSynced)]);
   });

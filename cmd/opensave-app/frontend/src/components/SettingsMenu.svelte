@@ -652,7 +652,7 @@
   }
 
   /* A narrow window: the sections take less room. */
-  @media (max-width: 820px) {
+  @container app (max-width: 820px) {
     .side {
       width: 200px;
     }

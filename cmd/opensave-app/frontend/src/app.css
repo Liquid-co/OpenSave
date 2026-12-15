@@ -25,6 +25,11 @@
   --radius: calc(10px * var(--round, 1));
   --radius-lg: calc(14px * var(--round, 1));
   --radius-xl: calc(20px * var(--round, 1));
+  /* A hundredth of the window, whatever size the page is drawn at: Settings →
+     Appearance → Size zooms the page, and the plain vh and vw with it, so
+     80vh of a page at 125% is the whole window. */
+  --vh: calc(1vh / var(--zoom, 1));
+  --vw: calc(1vw / var(--zoom, 1));
   --sidebar-w: 224px;
   --sidebar-w-icons: 64px;
   --titlebar-h: 44px;
@@ -155,6 +160,10 @@ body,
 }
 
 body {
+  /* What a page lays itself out by when the window is narrow:
+     @container app (max-width: …), not @media, which does not know the page
+     is drawn larger and so has less room. */
+  container: app / inline-size;
   /* A theme can choose another (lib/customthemes.js FONTS). */
   font-family: var(--font-ui, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Cantarell', 'Ubuntu', sans-serif);
   background: var(--bg);

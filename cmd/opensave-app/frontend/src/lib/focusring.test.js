@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOLDERS, ringBox, ringFor, RING_GAP } from './focusring.js';
+import { HOLDERS, ringBox, ringFor, RING_GAP, cornerOf } from './focusring.js';
 
 // A stand-in for an element: what it matches, as a set of selectors.
 const el = ({ focusVisible = false, text = false, holder = false } = {}) => {
@@ -55,5 +55,14 @@ describe('ringBox', () => {
       width: 100 + RING_GAP * 2,
       height: 40 + RING_GAP * 2
     });
+  });
+});
+
+describe('cornerOf', () => {
+  it('reads a round control as round, whatever its size', () => {
+    expect(cornerOf('9px')).toBe(9);
+    expect(cornerOf('50%', { offsetWidth: 192, offsetHeight: 192 })).toBe(96);
+    expect(cornerOf('50%', { offsetWidth: 28, offsetHeight: 28 })).toBe(14);
+    expect(cornerOf('', {})).toBe(0);
   });
 });

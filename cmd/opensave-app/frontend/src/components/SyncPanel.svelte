@@ -10,6 +10,7 @@
   import CirclePause from 'lucide-svelte/icons/circle-pause';
   import CloudOff from 'lucide-svelte/icons/cloud-off';
   import Unplug from 'lucide-svelte/icons/unplug';
+  import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
   import Pause from 'lucide-svelte/icons/pause';
   import Play from 'lucide-svelte/icons/play';
   import Cloud from 'lucide-svelte/icons/cloud';
@@ -18,7 +19,9 @@
   import Monitor from 'lucide-svelte/icons/monitor';
   import { isHandheld } from '../lib/devices.js';
   import { unfold, pop, rise } from '../lib/motion.js';
-  import { peers, syncActivity, syncPause, settings, gameList, navigate, toast } from '../lib/stores.js';
+  import { peers, syncActivity, syncPause, settings, gameList, conflicts, locationConflicts, navigate, toast } from '../lib/stores.js';
+  import { conflictedIds } from '../lib/gamestatus.js';
+  import { openBell } from '../lib/notifications.js';
   import { syncState } from '../lib/libraryhome.js';
   import { syncPanelOpen } from '../lib/shell.js';
   import { syncAllGames } from '../lib/gameactions.js';
@@ -42,18 +45,16 @@
   onDestroy(() => clearInterval(tick));
   $: if ($syncPause || $syncPanelOpen) now = Date.now();
 
-  $: state = syncState({ peers: $peers, activity: $syncActivity, paused: $syncPause.paused });
-  const ICONS = { synced: CircleCheck, syncing: RefreshCw, paused: CirclePause, alone: Unplug, offline: CloudOff };
+  $: state = syncState({ peers: $peers, activity: $syncActivity, paused: $syncPause.paused, undecided: conflictedIds($conflicts, $locationConflicts).size });
+  const ICONS = { synced: CircleCheck, syncing: RefreshCw, paused: CirclePause, alone: Unplug, offline: CloudOff, choose: TriangleAlert };
 
-  $: label =
-    state.kind === 'syncing'
-      ? $t('shell.sync.button.syncing', { n: state.running })
-      : $t('shell.sync.button.' + state.kind);
-  $: headline =
-    state.kind === 'syncing' ? $t('shell.sync.headline.syncing', { n: state.running }) : $t('shell.sync.headline.' + state.kind);
+  // How many are syncing, or are waiting for a save to be chosen.
+  $: n = state.kind === 'choose' ? state.undecided : state.running;
+  $: label = $t('shell.sync.button.' + state.kind, { n });
+  $: headline = $t('shell.sync.headline.' + state.kind, { n });
   $: detail =
     state.kind === 'paused'
-      ? $t('shell.sync.detail.paused', { length: pauseLength($syncPause, now) })
+      ? $t('shell.sync.detail.paused', { length: pauseLength($syncPause, now, $t) })
       : state.kind === 'alone'
         ? $t('shell.sync.detail.alone')
         : state.lastAt
@@ -100,7 +101,7 @@
   const pauseMenu = (e) =>
     openMenu(
       e,
-      PAUSE_CHOICES.map((c) => ({ label: `Pause syncing ${c.label}`, icon: Pause, run: () => pauseSync(c.minutes) }))
+      PAUSE_CHOICES.map((c) => ({ label: $t(c.key), icon: Pause, run: () => pauseSync(c.minutes) }))
     );
   function go(page) {
     close();
@@ -135,6 +136,10 @@
           <p class="headline" role="status">{headline}</p>
           <p class="detail">{detail}</p>
         </div>
+        {#if state.kind === 'choose'}
+          <span class="grow"></span>
+          <button class="btn small" on:click={() => (close(), openBell.set(true))}>{$t('home.needs.review')}</button>
+        {/if}
       </div>
 
       <ul class="devices">
@@ -236,6 +241,8 @@
   .kind-syncing .state-icon {
     color: var(--accent-text);
   }
+  .kind-choose .icon,
+  .kind-choose .state-icon,
   .kind-paused .icon,
   .kind-paused .state-icon,
   .kind-offline .icon,
@@ -261,7 +268,7 @@
     right: 0;
     z-index: 60;
     width: 360px;
-    max-width: calc(100vw - 24px);
+    max-width: calc(100 * var(--vw) - 24px);
     background: var(--bg-raised);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-lg);

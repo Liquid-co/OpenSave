@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { desktopNote, toDesktop, inFront } from './notify.js';
 import { arrivalNote, newGamesNote } from './notifications.js';
 import { DEFAULT_NOTIFY, sanitizeNotify } from './notifyprefs.js';
+import { translate } from './i18n.js';
+import en from '../locales/en.json';
+
+const t = (key, params) => translate(en, key, params, new Intl.PluralRules('en'));
 
 const hades = { id: 'hades', name: 'Hades', appId: '1145360', savePath: '/x/Hades' };
 const prefs = { ...DEFAULT_NOTIFY };
@@ -45,15 +49,15 @@ describe('desktop notifications', () => {
   });
 
   it('say what happened plainly', () => {
-    expect(arrivalNote({ gameId: 'hades', files: 3, device: 'Steam Deck' }, { hades })).toMatchObject({
+    expect(arrivalNote({ gameId: 'hades', files: 3, device: 'Steam Deck' }, { hades }, t)).toMatchObject({
       title: 'Hades',
       body: 'Got 3 files from Steam Deck',
       game: hades
     });
-    expect(arrivalNote({ gameId: 'gone' }, { hades })).toBeNull();
-    expect(newGamesNote([{ name: 'Balatro' }]).title).toBe('New game found');
-    expect(newGamesNote([{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }]).body).toMatch(/^A, B and 2 more/);
-    expect(newGamesNote([])).toBeNull();
+    expect(arrivalNote({ gameId: 'gone' }, { hades }, t)).toBeNull();
+    expect(newGamesNote([{ name: 'Balatro' }], t).title).toBe('New game found');
+    expect(newGamesNote([{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }], t).body).toMatch(/^A, B and 2 more/);
+    expect(newGamesNote([], t)).toBeNull();
   });
 
   it('know whether OpenSave is in front', () => {

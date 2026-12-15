@@ -17,7 +17,7 @@
   // left to right, as the page arrives. None of it starts invisible.
   import { createEventDispatcher, onDestroy } from 'svelte';
   import { playByDay, snapshotsByDay, branchMarks, timelineWindow } from '../../lib/gamepage.js';
-  import { snapshotKind } from '../../lib/snapshots.js';
+  import { snapshotKind, titleOf } from '../../lib/snapshots.js';
   import { playLength } from '../../lib/format.js';
   import { t } from '../../lib/i18n.js';
   import GitBranch from 'lucide-svelte/icons/git-branch';
@@ -42,7 +42,7 @@
   $: empty = !snapDays.some((d) => d.length) && play.lanes.every((l) => l.days.every((d) => !d.sessions && !d.arrived));
   $: last = win.dayStarts.length - 1;
 
-  const slotOf = (device) => slots.get(device) ?? 5;
+  $: slotOf = (device) => slots.get(device) ?? 5;
   const kindOf = (s) => {
     if (s.safety) return 'safety';
     const k = snapshotKind(s).kind;
@@ -61,20 +61,20 @@
   const dayName = (ms) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   // Under each column its date: the month where a month begins (and on the
   // first column), today as Today.
-  const dayHead = (ms, i) => {
+  $: dayHead = (ms, i) => {
     if (i === last) return $t('game.timeline.today');
     const d = new Date(ms);
     return i === 0 || d.getDate() === 1 ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : String(d.getDate());
   };
   // How full a day's column is: the share of the longest day, never so little
   // that a short session cannot be seen.
-  const fill = (ms) => (play.most > 0 ? Math.max(0.18, ms / play.most) : 0.18);
-  const name = (l) => (l.here ? $t('game.timeline.thisPc') : l.device);
-  const playTip = (l, day, i) => $t('game.timeline.playTip', { device: name(l), day: dayName(win.dayStarts[i]), length: playLength(day.ms), n: day.sessions });
-  const arrivedTip = (l, i) => $t('game.timeline.arrivedTip', { device: name(l), day: dayName(win.dayStarts[i]) });
-  const snapTip = (list, i) =>
+  $: fill = (ms) => (play.most > 0 ? Math.max(0.18, ms / play.most) : 0.18);
+  $: name = (l) => (l.here ? $t('game.timeline.thisPc') : l.device);
+  $: playTip = (l, day, i) => $t('game.timeline.playTip', { device: name(l), day: dayName(win.dayStarts[i]), length: playLength(day.ms), n: day.sessions });
+  $: arrivedTip = (l, i) => $t('game.timeline.arrivedTip', { device: name(l), day: dayName(win.dayStarts[i]) });
+  $: snapTip = (list, i) =>
     list.length === 1
-      ? $t('game.timeline.snapshotTip', { title: snapshotKind(list[0].snap).title, when: when(list[0].ms) })
+      ? $t('game.timeline.snapshotTip', { title: titleOf(list[0].snap, $t), when: when(list[0].ms) })
       : $t('game.timeline.snapsTip', { n: list.length, day: dayName(win.dayStarts[i]) });
 
   // The label shown while hovering: { row, col, text }.
@@ -82,7 +82,7 @@
   const show = (row, col, text) => (hover = { row, col, text });
   const hide = () => (hover = null);
   // Near either end the label sits inward, so it is never cut off.
-  const side = (col) => (col < 2 ? 'start' : col > last - 2 ? 'end' : 'mid');
+  $: side = (col) => (col < 2 ? 'start' : col > last - 2 ? 'end' : 'mid');
 </script>
 
 <section class="timeline" aria-labelledby="tl-title">

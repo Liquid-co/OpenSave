@@ -121,7 +121,7 @@
   const isFolder = (d) => (d.localSize ?? -1) < 0 && (d.remoteSize ?? -1) < 0;
   // Each takes what it reads as arguments, so the template redraws when the
   // facts arrive: a function that only reads them from around it does not.
-  function cell(d, side, f, sharedPaths) {
+  $: cell = (d, side, f, sharedPaths) => {
     const sides = fileSides(d, sharedPaths, !!f?.lineageKnown);
     const what = sides[side];
     const ms = side === 'local' ? d.localMtimeMs : d.remoteMtimeMs;
@@ -132,18 +132,18 @@
     const when = ms ? whenLabel(ms) : '';
     if (what === 'new') return { text: when ? $t('conflictDialog.cellNew', { time: when }) : $t('conflictDialog.cellNoTime') };
     const parts = [when, size >= 0 ? fmtSize(size) : ''].filter(Boolean);
-    return { text: parts.join(' · ') || $t('conflictDialog.cellNoTime') };
-  }
+    return { text: parts.join(', ') || $t('conflictDialog.cellNoTime') };
+  };
 
   // ── Facts per side ──
   function playFacts(f, side) {
     if (!f) return null;
     return side === 'local' ? f.here ?? {} : f.peer ?? {};
   }
-  function sizeOf(stats) {
+  $: sizeOf = (stats) => {
     if (stats?.files === 0) return $t('conflictDialog.empty');
     return typeof stats?.totalBytes === 'number' ? fmtSize(stats.totalBytes) : '—';
-  }
+  };
 
   // ── What a choice does ──
   $: outcome = choiceOutcome(choice, c);
@@ -321,12 +321,12 @@
               </div>
               <div class="stats">
                 {#if !p}
-                  <div class="stat wide"><span class="k">{$t('conflictDialog.statPlayed')}</span><span class="v wait">{$t('conflictDialog.checking')}</span></div>
+                  <div class="stat"><span class="k">{$t('conflictDialog.statPlayed')}</span><span class="v wait">{$t('conflictDialog.checking')}</span></div>
                 {:else if p.recorded}
                   <div class="stat" title={$t('conflictDialog.statPlayedTitle')}><span class="k">{$t('conflictDialog.statPlayed')}</span><span class="v">{playLength(p.playedMs)}</span></div>
                   <div class="stat"><span class="k">{$t('conflictDialog.lastPlayed')}</span><span class="v">{p.playingNow ? $t('conflictDialog.playingNow') : whenLabel(p.lastPlayedMs)}</span></div>
                 {:else}
-                  <div class="stat wide" title={$t('conflictDialog.notRecordedTitle')}><span class="k">{$t('conflictDialog.statPlayed')}</span><span class="v unknown">{$t('conflictDialog.notRecorded')}</span></div>
+                  <div class="stat" title={$t('conflictDialog.notRecordedTitle')}><span class="k">{$t('conflictDialog.statPlayed')}</span><span class="v unknown">{$t('conflictDialog.notRecorded')}</span></div>
                 {/if}
                 <div class="stat" title={typeof stats?.files === 'number' ? $t('conflictDialog.files', { n: stats.files }) : ''}><span class="k">{$t('conflictDialog.saveSize')}</span><span class="v">{sizeOf(stats)}</span></div>
               </div>
@@ -636,10 +636,12 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 45%, transparent);
   }
   /* Three facts side by side, each a label over its value. */
+  /* Each as wide as what it says: when it was last played is what the choice
+     is made by, and in equal thirds it was cut off. */
   .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 22px;
     padding-left: 27px;
   }
   .stat {
@@ -647,9 +649,6 @@
     flex-direction: column;
     gap: 1px;
     min-width: 0;
-  }
-  .stat.wide {
-    grid-column: span 2;
   }
   .k {
     font-size: var(--text-xs);

@@ -51,14 +51,14 @@
   $: shown = withNames(data, $games);
   $: recent = shown.recent.slice(0, 20);
 
-  const ago = (at) => {
+  $: ago = (at) => {
     const p = timeAgoParts(at, now);
     if (p.kind === 'invalid') return p.text;
     const { kind, ...params } = p;
     return $i18n('timeAgo.' + kind, params);
   };
-  const way = (tr) => $i18n(tr.direction === 'upload' ? 'transfers.to' : 'transfers.from', { peer: tr.peer || $i18n('transfers.anotherDevice') });
-  const amount = (tr) => amountLabel(tr, (done, total) => $i18n('transfers.ofTotal', { done, total }));
+  $: way = (tr) => $i18n(tr.direction === 'upload' ? 'transfers.to' : 'transfers.from', { peer: tr.peer || $i18n('transfers.anotherDevice') });
+  $: amount = (tr) => amountLabel(tr, (done, total) => $i18n('transfers.ofTotal', { done, total }));
 
   function open(tr) {
     if ($games[tr.gameId]) {
@@ -142,8 +142,8 @@
     right: 12px;
     bottom: calc(var(--statusbar-h) + 8px);
     z-index: 120;
-    width: min(390px, calc(100vw - 24px));
-    max-height: min(64vh, 560px);
+    width: min(390px, calc(100 * var(--vw) - 24px));
+    max-height: min(64 * var(--vh), 560px);
     display: flex;
     flex-direction: column;
     background: var(--bg-raised);
