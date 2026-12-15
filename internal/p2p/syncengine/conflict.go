@@ -74,20 +74,19 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		if _, err := e.Snapshots.CreateBeforeReplacing(gameID, fmt.Sprintf("This device's version (before keeping %s's)", peer.Name)); err != nil {
 			e.Log("warn", fmt.Sprintf("safety snapshot before keep-remote failed: %v", err))
 		}
+		// The record of the version given up goes before it does: closed
+		// part-way, or snapshotted before this is done, the next save made here
+		// would claim to carry on from it (saverecord.go).
+		if was, _, err := e.Store.GetCloudHead(gameID); err == nil && was.Snapshot != "" && e.ForgetSaveRecord != nil {
+			e.ForgetSaveRecord(gameID, was.Snapshot)
+		}
 		if err := e.overwriteLocalWithRemote(ctx, gameID, peer, remoteData, "Resolved conflict: Overwrite with remote"); err != nil {
 			return "", err
 		}
 		e.markResolvedConverged(gameID, peer)
-		// The save here is the peer's from now on. Its record is taken over if
-		// the peer sent one that fits; either way the record of the version
-		// given up goes, or the next save made here would claim to carry on
-		// from it.
-		was, _, _ := e.Store.GetCloudHead(gameID)
+		// The save here is the peer's from now on, and so is its record, if the
+		// peer sent one that fits.
 		e.noteSameSave(ctx, gameID, peer, remoteData, true)
-		if r := remoteData.SaveRecord; e.ForgetSaveRecord != nil && was.Snapshot != "" &&
-			(r == nil || !r.Exact || r.Snapshot != was.Snapshot) {
-			e.ForgetSaveRecord(gameID, was.Snapshot)
-		}
 		e.clearConflict(gameID)
 		return "", nil
 

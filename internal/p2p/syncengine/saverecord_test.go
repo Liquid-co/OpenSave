@@ -250,3 +250,31 @@ func TestSaveRecordFor_APartIsNotTheWhole(t *testing.T) {
 		t.Errorf("record = %+v, though none is kept", rec)
 	}
 }
+
+// Answering a conflict with the other device's version gives this one up, and
+// its record goes before its files do.
+func TestKeepRemote_TheRecordGoesBeforeTheFiles(t *testing.T) {
+	r := setupRecord(t)
+	write(t, r.remoteDir, "slot1.sav", "theirs")
+	r.transport.record = &SaveRecord{Snapshot: "snap_9000000000000", Chain: []string{"snap_9000000000000"}, Exact: true}
+	var order []string
+	r.engine.ForgetSaveRecord = func(_, was string) {
+		order = append(order, "forget "+was)
+		r.record(store.CloudHead{})
+	}
+	r.engine.TakeSaveRecord = func(_, was string, theirs SaveRecord, both bool) {
+		order = append(order, "take "+theirs.Snapshot+" from "+was)
+	}
+	r.transport.onFetchBlocks = func() { order = append(order, "files") }
+
+	if res, err := r.engine.SyncWithPeer(context.Background(), "game1", r.peer); err != nil || res.Status != "conflict" {
+		t.Fatalf("setup: sync = %+v, %v, want a conflict", res, err)
+	}
+	if _, err := r.engine.ResolveConflict(context.Background(), "game1", r.peer.ID, "keep-remote"); err != nil {
+		t.Fatal(err)
+	}
+	want := "forget " + r.snap.ID + ", files, take snap_9000000000000 from "
+	if got := strings.Join(order, ", "); got != want {
+		t.Errorf("in order: %q, want %q", got, want)
+	}
+}

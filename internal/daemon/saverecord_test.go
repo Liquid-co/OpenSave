@@ -150,6 +150,13 @@ func TestTakeSaveRecord_TheSameSaveUnderTwoNames(t *testing.T) {
 	if rec.Snapshot != mine || !reflect.DeepEqual(rec.Chain, []string{"snap_4", "snap_5", mine}) {
 		t.Errorf("record = %+v, want %s carrying on from snap_4 and snap_5", rec, mine)
 	}
+	// Gone back to over there: it carries on from what that one does, and not
+	// from what was played here before it arrived.
+	next := c.play("act 2").ID
+	c.d.takeSaveRecord(cloudGame, next, syncengine.SaveRecord{Snapshot: "snap_4", Chain: []string{"snap_4"}, PutBack: true}, true)
+	if rec = c.head(); !rec.PutBack || !reflect.DeepEqual(rec.Chain, []string{"snap_4", next}) {
+		t.Errorf("record = %+v, want %s carrying on from snap_4 alone, put back", rec, next)
+	}
 }
 
 // And the other device's copy of it, taken a moment later, is not news here.
