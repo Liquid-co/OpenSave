@@ -254,6 +254,9 @@ func New(opts Options) (*Daemon, error) {
 	// Which snapshot is each game's save, for reading the mirror back.
 	snaps.OnCreated = d.noteSnapshotForCloud
 	snaps.OnRestored = d.noteRestoreForCloud
+	// And when a direct sync changes it (saverecord.go).
+	d.P2P.Sync.TakeSaveRecord = d.takeSaveRecord
+	d.P2P.Sync.ForgetSaveRecord = d.forgetSaveRecord
 
 	d.Watcher = watcher.New(watcher.Callbacks{
 		IgnoreRules: func(gameID string) string {

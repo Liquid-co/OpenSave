@@ -652,6 +652,12 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 	if query.Held != "" && w.engine.Sync.HeldState(game.ID, query.Held) {
 		resp["heldYours"] = true
 	}
+	// The relay carries the main save folder only, so a game with others is
+	// described in part.
+	extra, rootsErr := w.engine.Store.GameRootPaths(game.ID)
+	if rec := w.engine.Sync.SaveRecordFor(game.ID, manifest, rootsErr == nil && len(extra) == 0); rec != nil {
+		resp["saveRecord"] = rec
+	}
 	if latest, err := w.engine.Snapshots.LatestSnapshot(gameID, ""); err == nil {
 		resp["latestSnapshot"] = syncengine.SnapshotInfo{ID: latest.ID, Timestamp: latest.Timestamp, Comment: latest.Comment}
 	} else {

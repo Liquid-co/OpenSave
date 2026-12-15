@@ -796,6 +796,7 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 	if query.Held != "" {
 		resp.HeldYours = e.Sync.HeldState(game.ID, query.Held)
 	}
+	resp.SaveRecord = e.Sync.SaveRecordFor(game.ID, manifest, rootsErr == nil && len(failures) == 0)
 	if latest, err := e.Snapshots.LatestSnapshot(gameID, ""); err == nil {
 		resp.LatestSnapshot = &syncengine.SnapshotInfo{ID: latest.ID, Timestamp: latest.Timestamp, Comment: latest.Comment}
 	}

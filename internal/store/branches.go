@@ -51,6 +51,11 @@ func (s *Store) DeleteBranchRow(gameID, name string) error {
 // saves. With the record gone, the next sync meets the other device as it
 // would the first time: it takes what it lacks, and asks where both differ,
 // and never deletes on the strength of history that is not this branch's.
+//
+// And which save this device is at (cloud_heads): a snapshot of the branch
+// being left, with the saves it carried on from. Kept, the first snapshot on
+// the branch arrived at claimed to carry on from all of them, and a device
+// still at one of them would take it without being asked.
 func (s *Store) SwitchActiveBranch(gameID, branchName string) error {
 	tx, err := s.db.Beginx()
 	if err != nil {
@@ -75,6 +80,7 @@ func (s *Store) SwitchActiveBranch(gameID, branchName string) error {
 		`UPDATE game_peer_sync_state SET last_synced_files = '[]', last_synced_dirs = '[]', agreed_hash = '', pushed_hash = '' WHERE game_id = ?`,
 		`UPDATE game_root_sync_state SET last_synced_files = '[]', last_synced_dirs = '[]', agreed_hash = '', pushed_hash = '' WHERE game_id = ?`,
 		`DELETE FROM deleted_files WHERE game_id = ?`,
+		`DELETE FROM cloud_heads WHERE game_id = ?`,
 	} {
 		if _, err := tx.Exec(q, gameID); err != nil {
 			return fmt.Errorf("forget %s's shared history on switching branch: %w", gameID, err)

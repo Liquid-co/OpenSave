@@ -64,6 +64,10 @@ type ManifestResponse struct {
 	// HeldYours answers ManifestQuery.Held: a snapshot here holds exactly the
 	// asker's files (heldstate.go). Absent from a peer that predates it.
 	HeldYours bool `json:"heldYours,omitempty"`
+
+	// SaveRecord is which save the responder is at and what it carries on from
+	// (saverecord.go). Absent from a peer that predates it, or has no record.
+	SaveRecord *SaveRecord `json:"saveRecord,omitempty"`
 }
 
 // FileRef identifies one file inside one of a game's save locations.
