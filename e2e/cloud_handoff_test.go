@@ -518,3 +518,18 @@ func TestCloudHandoff_ABranchStartsItsOwnRecord(t *testing.T) {
 		t.Errorf("the first save on the new branch claims to carry on from %s, on the branch left: %v", before.Snapshot, rec.Chain)
 	}
 }
+
+// Take snapshot, pressed on a save that has just come from the other device,
+// keeps another copy of that save. It is not progress made here.
+func TestCloudHandoff_ASnapshotTakenInBetweenIsNotProgress(t *testing.T) {
+	h := newHandoff(t, "HandoffSnap")
+	h.play(h.b, "v2", true)
+	h.reaches(h.a, "v2")
+	h.a.API(http.MethodPost, "/api/games/"+h.game+"/snapshot", map[string]any{"comment": "just in case"}, nil)
+	testutil.SettleSync(t, h.game, h.a, h.b)
+	h.off(h.a)
+	h.play(h.b, "v3", true)
+	h.off(h.b)
+	h.on(h.a)
+	h.takeFromCloud("v3")
+}

@@ -344,3 +344,57 @@ func (e *Engine) noteSameSave(ctx context.Context, gameID string, peer Peer, rem
 		e.saveIsMu.Unlock()
 	}
 }
+
+// mirrorOf is the peer's snapshot its save is, for the copy kept here to go by
+// the same name.
+//
+// Its newest used to be taken for it. Straight after somebody there went back
+// to an older save, the newest is the copy kept of the one they left — and the
+// save they went back to was kept here under that name, then sent up over the
+// real one where the two share a cloud: the only backup of the save they had
+// just left. The record says which it is. A peer without one is taken at its
+// newest, as before.
+func mirrorOf(remoteData ManifestResponse) (SnapshotInfo, bool) {
+	latest := remoteData.LatestSnapshot
+	r := remoteData.SaveRecord
+	if r.usable() && r.Exact && (latest == nil || latest.ID != r.Snapshot) {
+		ms, _ := snapshotMillis(r.Snapshot)
+		return SnapshotInfo{ID: r.Snapshot, Timestamp: time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z")}, true
+	}
+	if latest == nil {
+		return SnapshotInfo{}, false
+	}
+	return *latest, true
+}
+
+// isMirror reports whether the files just kept under a peer's snapshot's name
+// are that snapshot's: the peer said its save is exactly that one, and these
+// are the files it served. Not after a sync that took some files and kept
+// others, whose result is nobody's snapshot. A peer that sends no record is
+// believed, as it always was.
+func (e *Engine) isMirror(gameID, snapID string, captured []store.CapturedFile, remoteData ManifestResponse) bool {
+	r := remoteData.SaveRecord
+	if r == nil {
+		return true
+	}
+	if !r.usable() || !r.Exact || r.Snapshot != snapID {
+		return false
+	}
+	rules := e.rulesFor(gameID)
+	served := filterManifest(remoteData.Manifest, rules)
+	kept := 0
+	for _, f := range captured {
+		if excluded(rules, f.Path) {
+			continue
+		}
+		kept++
+		if now, ok := served.Root(f.Root).Files[f.Path]; !ok || now.Hash != f.Hash {
+			return false
+		}
+	}
+	total := len(served.Files)
+	for _, root := range served.Extra {
+		total += len(root.Files)
+	}
+	return kept == total
+}

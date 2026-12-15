@@ -155,6 +155,12 @@ func appendChain(chain []string, snapID string) []string {
 // noteSnapshotForCloud keeps the game's record current as snapshots are
 // taken. Only a snapshot of the save as it stands moves it; a copy kept
 // before replacing a save is history, not this device's save.
+//
+// Nor does another snapshot of the save it names already: Take snapshot
+// pressed with nothing changed, or the watcher taking the files a sync had
+// just written for the game's. The save is where it was. Moved to a name only
+// this device knows, it read as progress made here, and the next save from the
+// device it came from was asked about instead of taken.
 func (d *Daemon) noteSnapshotForCloud(snap store.Snapshot, current bool) {
 	if !current {
 		return
@@ -169,6 +175,11 @@ func (d *Daemon) noteSnapshotForCloud(snap store.Snapshot, current bool) {
 	if err != nil {
 		d.Log.Log("warn", fmt.Sprintf("cloud: could not record %s as %q's save: %v", snap.ID, game.Name, err))
 		return
+	}
+	if rec.Snapshot != "" && rec.Snapshot != snap.ID {
+		if same, err := d.Store.SameSnapshotFiles(rec.Snapshot, snap.ID); err == nil && same {
+			return
+		}
 	}
 	rec.Snapshot = snap.ID
 	rec.Since = snap.Timestamp

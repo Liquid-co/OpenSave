@@ -1979,9 +1979,12 @@ func (e *Engine) pullFiles(ctx context.Context, peer Peer, gameID string, game s
 	}
 
 	// Mirror the peer's latest snapshot locally so both sides share history.
-	if remoteData.LatestSnapshot != nil {
-		e.recordMirrorSnapshot(gameID, game, peer, *remoteData.LatestSnapshot,
-			fmt.Sprintf("Synced from peer: %s (%s)", peer.Name, remoteData.LatestSnapshot.Comment))
+	if remoteSnap, ok := mirrorOf(remoteData); ok {
+		comment := MirrorCommentPrefix + peer.Name
+		if remoteSnap.Comment != "" {
+			comment += " (" + remoteSnap.Comment + ")"
+		}
+		e.recordMirrorSnapshot(gameID, game, peer, remoteSnap, comment, remoteData)
 	}
 
 	// pulledFiles closes the same window on the pusher's side: until it
@@ -2170,7 +2173,12 @@ func fetchWithRetry(ctx context.Context, t Transport, peer Peer, ref FileRef,
 
 // recordMirrorSnapshot zips the (just-updated) local save under the peer's
 // snapshot id so both devices show the same history entry.
-func (e *Engine) recordMirrorSnapshot(gameID string, game store.Game, peer Peer, remoteSnap SnapshotInfo, comment string) {
+// MirrorCommentPrefix starts the comment of the snapshot a sync keeps of the
+// other device's (recordMirrorSnapshot): the save as it stands after the
+// sync. Read elsewhere to tell that snapshot from the rest.
+const MirrorCommentPrefix = "Synced from peer: "
+
+func (e *Engine) recordMirrorSnapshot(gameID string, game store.Game, peer Peer, remoteSnap SnapshotInfo, comment string, remoteData ManifestResponse) {
 	if _, err := e.Store.GetSnapshot(remoteSnap.ID); err == nil {
 		return // already mirrored
 	}
@@ -2227,6 +2235,12 @@ func (e *Engine) recordMirrorSnapshot(gameID string, game store.Game, peer Peer,
 		// What it holds, as for any snapshot: without it the next snapshot
 		// here could not reuse this one either.
 		_ = e.Store.RecordSnapshotFiles(remoteSnap.ID, captured)
+		// And up to the cloud, as any new snapshot here goes — if it is that
+		// snapshot. Both devices can keep their backups in the same place, and
+		// what goes up under a name replaces what is there under it.
+		if e.Snapshots != nil && e.isMirror(gameID, remoteSnap.ID, captured, remoteData) {
+			e.Snapshots.Mirrored(gameID, game.ActiveBranch, remoteSnap.ID, zipPath)
+		}
 	}
 }
 

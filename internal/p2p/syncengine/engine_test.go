@@ -53,6 +53,8 @@ type fakeTransport struct {
 	// heldByPeer answers a manifest request asking whether the peer has held
 	// this device's save (ManifestQuery.Held, heldstate.go).
 	heldByPeer func(filesHash string) bool
+	// record is the peer's record of its save (saverecord.go), when it sends one.
+	record *SaveRecord
 }
 
 func (f *fakeTransport) FetchManifest(ctx context.Context, peer Peer, gameID string, q ManifestQuery) (ManifestResponse, error) {
@@ -80,7 +82,7 @@ func (f *fakeTransport) FetchManifest(ctx context.Context, peer Peer, gameID str
 	if branch == "" {
 		branch = "main"
 	}
-	return ManifestResponse{Manifest: m, ActiveBranch: branch, LatestSnapshot: f.latestSnap, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
+	return ManifestResponse{Manifest: m, ActiveBranch: branch, LatestSnapshot: f.latestSnap, SaveRecord: f.record, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
 }
 
 func (f *fakeTransport) FetchBlocks(ctx context.Context, peer Peer, ref FileRef, blockIndices []int, blockSize int) ([]BlockData, error) {
