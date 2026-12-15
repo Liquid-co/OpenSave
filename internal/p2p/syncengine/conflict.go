@@ -405,10 +405,10 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 		if err := e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, remoteData, filesToPull); err != nil {
 			return err
 		}
-	} else if remoteData.LatestSnapshot != nil {
+	} else if remoteSnap, ok := mirrorOf(remoteData); ok {
 		// Nothing to transfer but still record the shared history entry.
-		e.recordMirrorSnapshot(gameID, game, peer, *remoteData.LatestSnapshot,
-			fmt.Sprintf(MirrorCommentPrefix+"%s (%s)", peer.Name, mirrorComment))
+		e.recordMirrorSnapshot(gameID, game, peer, remoteSnap,
+			fmt.Sprintf(MirrorCommentPrefix+"%s (%s)", peer.Name, mirrorComment), remoteData)
 	}
 	return nil
 }

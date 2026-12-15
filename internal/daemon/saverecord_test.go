@@ -407,3 +407,32 @@ func TestCloudOfferIsNotTakenUnderARunningGame(t *testing.T) {
 		t.Errorf("accepting after the game closed = %v, and the save is %q", err, deck.saveIs())
 	}
 }
+
+// Another snapshot of a save that has not changed is not a new save: taken by
+// hand, or by the watcher over the files a sync had just written. The device
+// the save came from carries on from it all the same.
+func TestASnapshotOfAnUnchangedSaveIsNotANewOne(t *testing.T) {
+	dir := t.TempDir()
+	desktop := newCloudDevice(t, "Desktop", dir)
+	deck := newCloudDevice(t, "Steam Deck", dir)
+	desktop.play("act 1")
+	deck.check()
+	at := deck.head()
+
+	time.Sleep(5 * time.Millisecond)
+	if _, err := deck.d.Snapshots.Create(cloudGame, "just in case", false); err != nil {
+		t.Fatal(err)
+	}
+	deck.d.uploads.Wait(0)
+	if rec := deck.head(); rec.Snapshot != at.Snapshot {
+		t.Errorf("the record moved from %s to %s, over a save that did not change", at.Snapshot, rec.Snapshot)
+	}
+	desktop.play("act 2")
+	if offers := deck.check(); len(offers) != 0 || deck.saveIs() != "act 2" {
+		t.Errorf("the Deck has %q and was offered %+v, want act 2 without being asked", deck.saveIs(), offers)
+	}
+	// And a save that did change is one.
+	if now := deck.play("act 3").ID; deck.head().Snapshot != now {
+		t.Errorf("the record stayed at %s over a new save, want %s", deck.head().Snapshot, now)
+	}
+}

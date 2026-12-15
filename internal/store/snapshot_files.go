@@ -133,3 +133,21 @@ func (s *Store) SnapshotRootFiles(snapshotID, root string) (map[string]string, e
 	}
 	return files, nil
 }
+
+// SameSnapshotFiles reports whether two snapshots captured exactly the same
+// files, in every save location. False when either recorded none: a snapshot
+// from before files were recorded proves nothing.
+func (s *Store) SameSnapshotFiles(a, b string) (bool, error) {
+	var same bool
+	err := s.db.Get(&same, `
+		SELECT EXISTS (SELECT 1 FROM snapshot_files WHERE snapshot_id = ?)
+		   AND NOT EXISTS (SELECT root, path, hash FROM snapshot_files WHERE snapshot_id = ?
+		                   EXCEPT SELECT root, path, hash FROM snapshot_files WHERE snapshot_id = ?)
+		   AND NOT EXISTS (SELECT root, path, hash FROM snapshot_files WHERE snapshot_id = ?
+		                   EXCEPT SELECT root, path, hash FROM snapshot_files WHERE snapshot_id = ?)`,
+		a, a, b, b, a)
+	if err != nil {
+		return false, fmt.Errorf("compare snapshots %s and %s: %w", a, b, err)
+	}
+	return same, nil
+}
