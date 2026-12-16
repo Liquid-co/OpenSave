@@ -36,7 +36,7 @@
 
 <Modal title={info?.name ?? 'OpenSave'} {onClose} width={460} height="auto">
   <img slot="mark" src={logoUrl} alt="" />
-  <svelte:fragment slot="sub">{info?.tagline ?? ''}</svelte:fragment>
+  <svelte:fragment slot="sub">{$t('about.tagline')}</svelte:fragment>
   <div class="body">
     <dl class="facts">
       <div>

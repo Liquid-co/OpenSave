@@ -346,6 +346,7 @@
   "common.rename": "Rename",
   "common.delete": "Delete",
   "common.add": "Add",
+  "about.tagline": "Peer-to-peer game save sync",
   "about.license": "License",
   "about.versionLabel": "Version",
   "about.builtLabel": "Built",

@@ -87,7 +87,7 @@
       </div>
       <div class="meta">
         <div class="top st-{l.st}">{l.top}</div>
-        {#if l.sub}<div class="sub">{l.sub}</div>{/if}
+        {#if l.sub}<div class="sub" title={l.sub}>{l.sub}</div>{/if}
       </div>
     </div>
   {/each}

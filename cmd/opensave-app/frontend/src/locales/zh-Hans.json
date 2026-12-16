@@ -307,6 +307,7 @@
   "common.rename": "重命名",
   "common.delete": "删除",
   "common.add": "添加",
+  "about.tagline": "点对点游戏存档同步",
   "about.license": "许可证",
   "about.versionLabel": "版本",
   "about.builtLabel": "构建日期",
