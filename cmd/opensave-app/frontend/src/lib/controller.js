@@ -109,6 +109,17 @@ export function startController({ isOn, actions, win = globalThis.window, doc = 
     for (const name of ['a', 'b', 'x', 'y', 'lb', 'rb', 'start', 'back']) {
       if (pressed(pad, PAD[name])) down.add(name);
     }
+    // Only while OpenSave is the window in use. The Gamepad API goes on
+    // reporting presses with another window in front, so a game played beside
+    // or over OpenSave drove it too: every A pressed whatever was selected
+    // here, opening links in the browser in the middle of a game. What is down
+    // is remembered as held, so a button still down on coming back is not
+    // taken for a new press.
+    if (!doc.hasFocus()) {
+      held.clear();
+      for (const name of down) held.set(name, { since: now, last: now });
+      return;
+    }
     if (down.size && !get(padUsed)) padUsed.set(true);
     if (down.size && isOn()) input('pad');
     for (const name of down) {
