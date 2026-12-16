@@ -28,8 +28,9 @@ describe('pageStep', () => {
 function rig() {
   const A = 0;
   const RB = 5;
-  const state = { focused: true, clicks: 0, pages: 0, now: 0 };
-  const pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+  const LT = 6;
+  const state = { focused: true, clicks: 0, pages: 0, steps: 0, scrolls: 0, now: 0 };
+  const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
   let next = null;
   const win = {
     navigator: { getGamepads: () => [pad] },
@@ -47,13 +48,17 @@ function rig() {
     removeEventListener() {},
     querySelector: () => null
   };
-  const stop = startController({ isOn: () => true, actions: { page: () => state.pages++ }, win, doc });
+  const stop = startController({ isOn: () => true, actions: { page: () => state.pages++, trigger: () => state.steps++, scroll: () => state.scrolls++ }, win, doc });
   const frame = () => next((state.now += 16));
   const set = (b, down) => {
     pad.buttons[b].pressed = down;
     frame();
   };
-  return { state, stop, set, frame, A, RB };
+  const stickRight = (y) => {
+    pad.axes[3] = y;
+    frame();
+  };
+  return { state, stop, set, stickRight, frame, A, RB, LT };
 }
 
 describe('startController', () => {
@@ -83,6 +88,24 @@ describe('startController', () => {
     expect(r.state.pages).toBe(0);
     // Nor does playing a game turn controller navigation on.
     expect(get(padUsed)).toBe(false);
+    r.stop();
+  });
+
+  // What the Steam Deck layout adds: the triggers step through a page's
+  // sections, and the right stick scrolls it.
+  it('leaves the triggers and the right stick to the game in front, too', () => {
+    const r = rig();
+    r.set(r.LT, true);
+    r.set(r.LT, false);
+    r.stickRight(1);
+    expect(r.state.steps).toBe(1);
+    expect(r.state.scrolls).toBe(1);
+    r.state.focused = false;
+    r.set(r.LT, true);
+    r.set(r.LT, false);
+    r.stickRight(1);
+    expect(r.state.steps).toBe(1);
+    expect(r.state.scrolls).toBe(1);
     r.stop();
   });
 
