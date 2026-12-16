@@ -48,7 +48,11 @@ func cmdDaemonStatus(args []string) int {
 			emitJSON(map[string]any{"running": false, "address": base})
 			return 1
 		}
-		fmt.Printf("Not running (nothing answering at %s).\n", base)
+		if base == "" {
+			fmt.Println("Not running.")
+		} else {
+			fmt.Printf("Not running (nothing answering at %s).\n", base)
+		}
 		fmt.Println("Start it with `opensave daemon start`.")
 		return 1
 	}
