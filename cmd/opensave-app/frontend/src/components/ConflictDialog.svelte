@@ -292,9 +292,11 @@
           <p id="conflict-why" class="why">
             {entry.kind === 'location'
               ? $t('conflictDialog.whyLocation', { root: entry.root })
-              : neverSynced
-                ? $t('conflictDialog.whyNever')
-                : $t('conflictDialog.why')}
+              : facts?.newFolder
+                ? $t('conflictDialog.whyNewFolder', { peer: peerName })
+                : neverSynced
+                  ? $t('conflictDialog.whyNever')
+                  : $t('conflictDialog.why')}
           </p>
         </div>
         <button class="shut" on:click={close} title={$t('conflictDialog.decideLater')} aria-label={$t('conflictDialog.decideLater')}><X size={18} /></button>

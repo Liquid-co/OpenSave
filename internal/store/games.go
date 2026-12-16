@@ -131,6 +131,9 @@ func (s *Store) createGameWithoutClaimLock(g Game) error {
 	if _, err := tx.Exec(`INSERT INTO branches (game_id, name) VALUES (?, ?)`, g.ID, g.ActiveBranch); err != nil {
 		return fmt.Errorf("insert default branch: %w", err)
 	}
+	if err := trackedAgainTx(tx, g.ID, g.SavePath); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -181,7 +184,21 @@ func (s *Store) UpdateGame(g Game) error {
 }
 
 // UpdateGameContext stops waiting for ownership admission when the caller cancels.
+//
+// Given another save folder, the game starts over with its peers on what that
+// folder holds (new_folder.go).
 func (s *Store) UpdateGameContext(ctx context.Context, g Game) error {
+	return s.updateGame(ctx, g, false)
+}
+
+// UpdateGameMoved is UpdateGameContext for a game whose new save folder holds
+// the save the old one held: moved to another drive, its saves with it. What
+// it agreed with its peers is still true of it, and is kept.
+func (s *Store) UpdateGameMoved(ctx context.Context, g Game) error {
+	return s.updateGame(ctx, g, true)
+}
+
+func (s *Store) updateGame(ctx context.Context, g Game, moved bool) error {
 	// Avoid filesystem work for ordinary metadata-only updates. A concurrent
 	// relocation detected inside the transaction must fail closed instead.
 	var observedPath string
@@ -248,8 +265,8 @@ func (s *Store) UpdateGameContext(ctx context.Context, g Game) error {
 	if err := checkRowAffected(res); err != nil {
 		return err
 	}
-	if oldPath != g.SavePath {
-		if err := restartCloudHeadTx(tx, g.ID); err != nil {
+	if oldPath != g.SavePath && !moved {
+		if err := newFolderTx(tx, g.ID, ""); err != nil {
 			return err
 		}
 	}
@@ -355,6 +372,12 @@ func (s *Store) ForgetGameSyncState(gameID string) error {
 		return err
 	}
 	defer tx.Rollback()
+	// All but when they last synced, which a game tracked again goes by
+	// (noteSyncedUntil).
+	until, err := syncedUntilTx(tx, gameID)
+	if err != nil {
+		return fmt.Errorf("when %s last synced: %w", gameID, err)
+	}
 	if _, err := tx.Exec(`DELETE FROM game_peer_sync_state WHERE game_id = ?`, gameID); err != nil {
 		return fmt.Errorf("forget sync state for %s: %w", gameID, err)
 	}
@@ -365,6 +388,12 @@ func (s *Store) ForgetGameSyncState(gameID string) error {
 	// about a save this device no longer tracks.
 	if _, err := tx.Exec(`DELETE FROM peer_notes WHERE game_id = ?`, gameID); err != nil {
 		return fmt.Errorf("forget peer notes for %s: %w", gameID, err)
+	}
+	for peerID, value := range until {
+		if _, err := tx.Exec(`INSERT INTO peer_notes (game_id, peer_id, kind, value) VALUES (?, ?, ?, ?)`,
+			gameID, peerID, noteSyncedUntil, value); err != nil {
+			return fmt.Errorf("keep when %s last synced: %w", gameID, err)
+		}
 	}
 	// And when, so that the game's snapshots from before now — kept, for
 	// restoring — no longer prove to a peer that this device held its save

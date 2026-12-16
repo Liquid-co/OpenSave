@@ -607,4 +607,3 @@ func TestCloudHandoff_TheGameGivenAnotherFolderDeletesNothing(t *testing.T) {
 		}
 	}
 }
-

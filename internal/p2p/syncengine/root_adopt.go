@@ -121,7 +121,7 @@ func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Ga
 	}
 
 	// Never hold the local write gate during this network round trip.
-	again, err := e.Transport.FetchManifest(ctx, peer, gameID, ManifestQuery{
+	again, err := e.fetchManifest(ctx, peer, gameID, ManifestQuery{
 		Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL,
 	})
 	if err != nil {

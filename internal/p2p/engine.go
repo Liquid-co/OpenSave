@@ -135,6 +135,10 @@ type Engine struct {
 	deleteRefreshMu sync.Mutex
 	deleteRefresh   map[string]bool
 
+	// newFolderAt is when settleNewFolder last started a sync of each game.
+	newFolderMu sync.Mutex
+	newFolderAt map[string]time.Time
+
 	// reports are what a peer's state-carrying reports leave to be done once
 	// they are answered (see handleSyncEvent).
 	reports reportsRecorded

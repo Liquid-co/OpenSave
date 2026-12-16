@@ -169,6 +169,9 @@ func (s *Store) CreateGameUnlessAliased(g Game) (canonicalID string, err error) 
 	if _, err := tx.Exec(`INSERT INTO branches (game_id, name) VALUES (?, ?)`, g.ID, g.ActiveBranch); err != nil {
 		return "", fmt.Errorf("insert default branch: %w", err)
 	}
+	if err := trackedAgainTx(tx, g.ID, g.SavePath); err != nil {
+		return "", err
+	}
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}

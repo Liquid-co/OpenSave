@@ -141,6 +141,11 @@ func (e *Engine) saveIs(gameID, snapID string, m delta.Manifest) bool {
 	return true
 }
 
+// SaveIs is saveIs for the daemon.
+func (e *Engine) SaveIs(gameID, snapID string, m delta.Manifest) bool {
+	return e.saveIs(gameID, snapID, m)
+}
+
 // wholeSave reads every location of a game's save here, as this device's rules
 // see it. ok is false when one of them could not be read. writing is for a
 // caller that holds the game's write gate, which reading would wait on.

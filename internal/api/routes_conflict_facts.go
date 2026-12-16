@@ -38,9 +38,12 @@ type conflictSide struct {
 
 type conflictFacts struct {
 	// LastSyncedMs is 0 when the two never finished a sync of this game.
-	LastSyncedMs int64        `json:"lastSyncedMs"`
-	Here         conflictSide `json:"here"`
-	Peer         conflictSide `json:"peer"`
+	LastSyncedMs int64 `json:"lastSyncedMs"`
+	// NewFolder is whether the save here is in a folder the game was given
+	// since: the two synced before, but not this save.
+	NewFolder bool         `json:"newFolder"`
+	Here      conflictSide `json:"here"`
+	Peer      conflictSide `json:"peer"`
 	// ClockSkewMs is the other device's clock minus this one's, when known.
 	ClockKnown  bool  `json:"clockKnown"`
 	ClockSkewMs int64 `json:"clockSkewMs"`
@@ -72,6 +75,9 @@ func (s *Server) handleConflictFacts(w http.ResponseWriter, r *http.Request) {
 	}
 
 	facts := conflictFacts{SharedBefore: []string{}}
+	// A game tracked again is to be settled with the device too, in the folder
+	// it always had as like as not.
+	facts.NewFolder = s.Daemon.Store.NewFolder(gameID, peerID, root) && s.Daemon.Store.FoldersSince(gameID)[root] > 0
 	if synced, err := s.Daemon.Store.GameLastSynced(gameID); err == nil {
 		if at, err := time.Parse(time.RFC3339Nano, synced[peerID]); err == nil {
 			facts.LastSyncedMs = at.UnixMilli()

@@ -231,6 +231,7 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 	m.inFlight.Add()
 	defer m.inFlight.Done()
 
+	folders := m.Store.FoldersSince(gameID) // before they are looked up: see below
 	game, err := m.Store.GetGame(gameID)
 	if err != nil {
 		return store.Snapshot{}, err
@@ -314,6 +315,16 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 		return store.Snapshot{}, err
 	}
 	snapshotID := snap.ID
+
+	// A snapshot is dated when it is finished. A location given another folder
+	// while it was being written would be in it since before this snapshot,
+	// which holds the files of the one before: the next snapshot then found
+	// them missing and recorded them as deleted here.
+	if ms, err := strconv.ParseInt(strings.TrimPrefix(snapshotID, "snap_"), 10, 64); err == nil {
+		if err := m.Store.DateFoldersAfter(gameID, folders, ms); err != nil && m.Log != nil {
+			m.Log("warn", err.Error())
+		}
+	}
 
 	// What this snapshot holds, file by file, recorded once and never
 	// revisited. It is what lets a later caller ask whether some exact content
@@ -1315,9 +1326,13 @@ func (m *Manager) recordDeletionsSince(gameID, branch, snapshotID string, captur
 	}
 	// Newest first, so the previous snapshot is the first that is not this one.
 	var previousID string
+	var previousMs int64
 	for _, s := range snaps {
 		if s.ID != snapshotID {
 			previousID = s.ID
+			if at, err := time.Parse(time.RFC3339Nano, s.Timestamp); err == nil {
+				previousMs = at.UnixMilli()
+			}
 			break
 		}
 	}
@@ -1335,8 +1350,16 @@ func (m *Manager) recordDeletionsSince(gameID, branch, snapshotID string, captur
 		now[key{f.Root, f.Path}] = struct{}{}
 	}
 
+	// Of a location given another folder since, the previous snapshot holds
+	// what the old one did. What the new one lacks was never in it, and
+	// recorded as deleted it would be deleted on the other devices.
+	since := m.Store.FoldersSince(gameID)
+
 	var gone []store.DeletedFile
 	for _, f := range before {
+		if previousMs > 0 && previousMs <= since[f.Root] {
+			continue
+		}
 		if _, still := now[key{f.Root, f.Path}]; still {
 			continue
 		}

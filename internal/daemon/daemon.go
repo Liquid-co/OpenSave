@@ -1265,11 +1265,16 @@ func snapIDToTimestamp(snapID string) string {
 	return time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
+// untrackSyncWait is how long untracking a game waits for a sync of it to
+// finish. One cut off by it writes nothing down, not even that it synced.
+const untrackSyncWait = 2 * time.Second
+
 // UntrackGame stops watching and removes a game. Snapshot zip files on
 // disk are intentionally kept (they're the user's backups); only metadata
 // is removed — same as the JS app.
 func (d *Daemon) UntrackGame(gameID string) error {
 	d.Watcher.Unwatch(gameID)
+	d.P2P.Sync.WaitSyncIdle(gameID, untrackSyncWait)
 	// Read before deleting: the tombstone remembers where this game was, so
 	// a later re-track puts it back there instead of guessing.
 	name, savePath := "", ""
@@ -1432,6 +1437,7 @@ func (d *Daemon) UnlinkGame(aliasID string) error {
 // WITHOUT re-notifying (no loop).
 func (d *Daemon) untrackFromPeer(gameID string) {
 	d.Watcher.Unwatch(gameID)
+	d.P2P.Sync.WaitSyncIdle(gameID, untrackSyncWait)
 	// Remember where THIS device kept the game before the record goes. A
 	// re-track on the peer used to bring the game back by auto-tracking from
 	// the peer's manifest request, which invents a local folder by

@@ -103,3 +103,51 @@ func TestConflictFacts_FromTheRecords(t *testing.T) {
 		t.Errorf("an unpaired device answered %d, want 404", r.StatusCode)
 	}
 }
+
+// The dialog says why it asks: the game was given another folder here, which
+// holds another save. Tracked again in the folder it had, it was not.
+func TestConflictFacts_SayTheFolderIsNew(t *testing.T) {
+	ts := startTestServer(t)
+	st := ts.daemon.Store
+	if err := st.UpsertPeer(store.Peer{ID: "deck-1", Name: "Steam Deck", Address: "127.0.0.1", Port: 1, Status: "offline"}); err != nil {
+		t.Fatal(err)
+	}
+	var gameID string
+	track := func() {
+		t.Helper()
+		_, raw := ts.do(t, http.MethodPost, "/api/games", map[string]string{"name": "Cuphead", "savePath": ts.saveDir})
+		_ = json.Unmarshal(raw["id"], &gameID)
+	}
+	facts := func() (f conflictFacts) {
+		t.Helper()
+		resp, err := http.Get(ts.base + "/api/games/" + gameID + "/conflict-facts?peer=deck-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if err := json.NewDecoder(resp.Body).Decode(&f); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	track()
+	if facts().NewFolder {
+		t.Error("a game tracked for the first time reads as given another folder")
+	}
+	if resp, _ := ts.do(t, http.MethodDelete, "/api/games/"+gameID, nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("untrack answered %d", resp.StatusCode)
+	}
+	track()
+	if facts().NewFolder {
+		t.Error("a game tracked again in its folder reads as given another")
+	}
+	if err := st.UpdateGamePeerLastSynced(gameID, "deck-1", "2026-01-01T00:00:00.000Z"); err != nil {
+		t.Fatal(err)
+	}
+	if resp, body := ts.do(t, http.MethodPatch, "/api/games/"+gameID, map[string]string{"savePath": t.TempDir()}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("changing the folder answered %d: %v", resp.StatusCode, body)
+	}
+	if f := facts(); !f.NewFolder || f.LastSyncedMs != 0 {
+		t.Errorf("given another folder: new %v, last synced %d, want new and never", f.NewFolder, f.LastSyncedMs)
+	}
+}

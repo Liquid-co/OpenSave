@@ -127,3 +127,26 @@ func TestCLIDaemonReload_WithoutARunningDaemonTheCommandStillSucceeds(t *testing
 		t.Error("the game was not tracked when no daemon was running")
 	}
 }
+
+// A save folder set from the CLI, with the app running and without. With it,
+// the change is the app's to make: a sync of the game may be under way there.
+func TestCLIDaemonReload_AChangedSaveFolderIsTheRunningDaemons(t *testing.T) {
+	for _, running := range []bool{true, false} {
+		c := newCLI(t)
+		if running {
+			c.startDaemon()
+		}
+		c.mustRun("add", "Mover", c.saveDir("old", map[string]string{"save.sav": "start"}))
+		fresh := c.saveDir("elsewhere", map[string]string{"save.sav": "another"})
+		c.mustRun("game", "mover", "set", "path", fresh)
+		if out := c.mustRun("status", "--json"); !strings.Contains(out, "elsewhere") {
+			t.Errorf("running %v: the save folder did not change:\n%s", running, out)
+		}
+		if running && !waitForLog(t, c, `elsewhere" (directory mode)`, 20*time.Second) {
+			t.Error("the running daemon does not watch the new folder")
+		}
+		if out, code := c.run("game", "mover", "set", "path", filepath.Join(c.home, "nowhere")); code == 0 {
+			t.Errorf("running %v: a folder that is not there was accepted:\n%s", running, out)
+		}
+	}
+}

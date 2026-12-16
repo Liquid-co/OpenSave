@@ -124,6 +124,7 @@ class SyncAnswers(unittest.TestCase):
     def test_a_sync_that_did_not_reach_a_device_is_not_called_in_sync(self):
         cases = {
             "peer_playing": "being played on PC",
+            "peer_new_folder": "PC keeps it in another save folder now",
             "peer_paused": "PC has syncing paused",
             "unwritable": "can't be written",
             "something_new": 'PC answered "something_new"',

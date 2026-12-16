@@ -262,7 +262,17 @@ func (s *Store) AddGameRootContext(ctx context.Context, gameID, name, path strin
 			gameID, n, now); err != nil {
 			return fmt.Errorf("add game root: %w", err)
 		}
-		if err := restartCloudHeadTx(tx, gameID); err != nil {
+		trackedBefore, err := trackedBeforeTx(tx, gameID)
+		if err != nil {
+			return err
+		}
+		if prior > 0 || trackedBefore {
+			// It had a folder before, whether or not it was taken away since —
+			// or may have had, the last time the game was tracked.
+			if err := newFolderTx(tx, gameID, n); err != nil {
+				return err
+			}
+		} else if err := restartCloudHeadTx(tx, gameID); err != nil {
 			return err
 		}
 	}

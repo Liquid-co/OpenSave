@@ -59,6 +59,9 @@ func (t *lanTransport) FetchManifest(ctx context.Context, peer syncengine.Peer, 
 	if q.Held != "" {
 		params.Set("held", q.Held)
 	}
+	for _, name := range q.NewFolders {
+		params.Add("newFolder", name) // empty for the main one
+	}
 
 	var resp syncengine.ManifestResponse
 	err := t.getJSON(ctx, peer, peerURL(peer, "/manifest/"+gameID)+"?"+params.Encode(), &resp)

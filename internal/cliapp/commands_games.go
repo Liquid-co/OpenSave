@@ -1,8 +1,10 @@
 package cliapp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -35,6 +37,7 @@ func cmdGame(d *daemon.Daemon, args []string) int {
 		return fail(asJSON, unknownGameError(d, gameID, err))
 	}
 
+	was := game
 	switch key {
 	case "name":
 		name, err := store.CleanGameName(value)
@@ -78,12 +81,23 @@ func cmdGame(d *daemon.Daemon, args []string) int {
 		return fail(asJSON, fmt.Errorf("unknown setting %q\n\n%s", key, gameUsage))
 	}
 
-	if err := d.Store.UpdateGame(game); err != nil {
+	byDaemon := key == "path" && daemonRunning()
+	if byDaemon {
+		// It alone can keep its syncs of the game off while the folder changes,
+		// and drop what it remembers of the old one.
+		if _, err := daemonRequest("PATCH", "/api/games/"+url.PathEscape(game.ID), map[string]string{"savePath": game.SavePath}); err != nil {
+			return fail(asJSON, err)
+		}
+	} else if key == "path" {
+		if err := d.ChangeSaveFolder(context.Background(), was, game); err != nil {
+			return fail(asJSON, err)
+		}
+	} else if err := d.Store.UpdateGame(game); err != nil {
 		return fail(asJSON, err)
 	}
 	// Re-watch so a path or auto-sync change takes effect immediately rather
 	// than at the next restart.
-	if d.Watcher != nil {
+	if d.Watcher != nil && !byDaemon {
 		d.Watcher.Unwatch(game.ID)
 		if game.AutoSync {
 			if err := d.Watcher.Watch(game.ID, game.SavePath); err != nil {

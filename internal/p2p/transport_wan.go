@@ -32,12 +32,14 @@ type manifestRequestBody struct {
 	AppID    string `json:"appId,omitempty"`
 	CoverURL string `json:"coverUrl,omitempty"`
 	Held     string `json:"held,omitempty"`
+	// NewFolders as in syncengine.ManifestQuery.
+	NewFolders []string `json:"newFolders,omitempty"`
 }
 
 func (t *wanTransport) FetchManifest(ctx context.Context, peer syncengine.Peer, gameID string, q syncengine.ManifestQuery) (syncengine.ManifestResponse, error) {
 	body := manifestRequestBody{
 		Name: q.Name, SavePath: q.SavePath, IsFile: q.IsFile,
-		AppID: q.AppID, CoverURL: q.CoverURL, Held: q.Held,
+		AppID: q.AppID, CoverURL: q.CoverURL, Held: q.Held, NewFolders: q.NewFolders,
 	}
 	// The peer holds its answer while a sync is writing the save, for up to
 	// ServeSettleWait, before it has the usual time to send it.
