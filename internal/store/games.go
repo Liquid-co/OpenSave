@@ -248,6 +248,11 @@ func (s *Store) UpdateGameContext(ctx context.Context, g Game) error {
 	if err := checkRowAffected(res); err != nil {
 		return err
 	}
+	if oldPath != g.SavePath {
+		if err := restartCloudHeadTx(tx, g.ID); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 

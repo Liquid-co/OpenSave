@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // CloudHead is where one game's save stands on this device, as the cloud
@@ -89,3 +92,28 @@ func (s *Store) SetCloudHead(h CloudHead) error {
 	}
 	return nil
 }
+
+// restartCloudHeadTx forgets which save a game is at, because one of the
+// folders the save is in is not the one it was.
+//
+// The record says the save here carries on from others, and a paired device
+// found at one of those is taken to be behind. A folder only now given to the
+// game holds nothing of them: the files it lacks are missing because they were
+// never there, and read against the record they were deleted here — which a
+// sync passed on, deleting them on the other device. With no record the two
+// are judged as they were before there were any, and asked where both differ.
+// The next snapshot starts it again.
+//
+// In the transaction that changes the folder, so a sync never sees the new one
+// with the old record.
+func restartCloudHeadTx(tx *sqlx.Tx, gameID string) error {
+	_, err := tx.Exec(`
+		UPDATE cloud_heads SET snapshot = '', file = '', chain = '[]', put_back = 0, since = ?
+		WHERE game_id = ? AND snapshot != ''`,
+		time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), gameID)
+	if err != nil {
+		return fmt.Errorf("forget which save %s is at: %w", gameID, err)
+	}
+	return nil
+}
+
