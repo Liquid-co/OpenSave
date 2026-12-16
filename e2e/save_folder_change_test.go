@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/opensave/opensave/internal/delta"
+	"github.com/opensave/opensave/internal/watcher"
 	"github.com/opensave/opensave/testutil"
 )
 
@@ -496,16 +497,14 @@ func TestSaveFolderChanged_TheOldFolderIsGone(t *testing.T) {
 	a.WriteSave("slot1.sav", "v2")
 	a.RemoveSave("slot2.sav")
 	if !testutil.WaitFor(60*time.Second, func() bool {
-		g, err := a.Daemon.Store.GetGame(game)
-		if err != nil || g.LastManifestHash == "" {
-			return false
-		}
-		snaps, _ := a.Daemon.Store.ListSnapshots(game, "main")
-		if len(snaps) == 0 {
-			return false
-		}
+		// Both records of it, which are made one after the other: the snapshot,
+		// and the hash of what it holds.
 		m, err := delta.BuildManifest(a.SaveDir)
-		return err == nil && a.Daemon.P2P.Sync.SaveIs(game, snaps[0].ID, m)
+		g, gameErr := a.Daemon.Store.GetGame(game)
+		snaps, _ := a.Daemon.Store.ListSnapshots(game, "main")
+		return err == nil && gameErr == nil && len(snaps) > 0 &&
+			g.LastManifestHash == watcher.ContentHash(m, a.Daemon.IgnoreText(g)) &&
+			a.Daemon.P2P.Sync.SaveIs(game, snaps[0].ID, m)
 	}) {
 		t.Fatal("setup: what was played was never kept")
 	}
