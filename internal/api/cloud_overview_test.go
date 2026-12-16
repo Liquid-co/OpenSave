@@ -50,6 +50,9 @@ func TestCloudOverview_SaysWhatIsUpAndWhatThisPCKnowsOfIt(t *testing.T) {
 	}) {
 		t.Fatal("setup: the initial snapshot never landed")
 	}
+	// Listed before it is finished with: the last step sends it up if the cloud
+	// is on, which the test turns on below.
+	ts.daemon.WaitForTracking()
 	initial, _ := ts.daemon.Store.ListSnapshots(gameID, "main")
 	current := initial[0].ID
 
