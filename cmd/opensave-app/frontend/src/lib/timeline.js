@@ -43,7 +43,7 @@ export function describe(item, now = new Date()) {
     case 'emptied':
       return { icon: 'alert', title: 'Every save file was deleted here', detail: item.files ? `${files} kept on your other devices until you chose` : '', tone: 'warn' };
     case 'conflict':
-      return { icon: 'alert', title: `Changed here and on ${item.device} at once`, detail: 'Needed a decision', tone: 'warn' };
+      return { icon: 'alert', title: `Different here and on ${item.device}`, detail: 'Needed a decision', tone: 'warn' };
     case 'played':
       return { icon: 'play', title: item.durationMs ? `Played for ${playLength(item.durationMs)}` : 'Played', detail: 'On this device', tone: 'ok' };
     case 'snapshot': {
