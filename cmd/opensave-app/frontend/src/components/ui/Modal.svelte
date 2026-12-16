@@ -13,6 +13,7 @@
   import { onDestroy, onMount } from 'svelte';
   import X from 'lucide-svelte/icons/x';
   import { backdropClose } from '../../lib/backdrop.js';
+  import { portal } from '../../lib/portal.js';
   import { t } from '../../lib/i18n.js';
   import { get } from 'svelte/store';
   import { deckOn } from '../../lib/decklayout.js';
@@ -57,6 +58,7 @@
 
 <div
   class="overlay"
+  use:portal
   out:dialogOut|global
   use:backdropClose={close}
   on:keydown={(e) => e.key === 'Escape' && close()}
@@ -87,7 +89,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 80;
+    z-index: 88; /* above Settings (85), below the save to choose (90) */
     padding: 32px;
   }
   .panel {

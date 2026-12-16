@@ -259,11 +259,10 @@
 </div>
 
 <style>
-  /* Its own stacking context, so the backdrop (z-index -1) sits behind the
-     page's content and nowhere else. */
+  /* What the backdrop is sized to. It sits at the back of the page area
+     (App.svelte, main). */
   .library {
     position: relative;
-    isolation: isolate;
   }
   .top {
     display: flex;

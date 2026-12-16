@@ -19,6 +19,7 @@
   import Check from 'lucide-svelte/icons/check';
   import { unfold } from '../../lib/motion.js';
   import { boxOf, pageSize } from '../../lib/pagesize.js';
+  import { portal } from '../../lib/portal.js';
 
   export let value;
   /** [{value, label, short?}]: `short`, when given, is what the closed box
@@ -121,11 +122,6 @@
     if (open && !list?.contains(e.target)) hide(false);
   }
 
-  // The list lives on the page itself, out of any panel that would clip it.
-  function portal(node) {
-    document.body.appendChild(node);
-    return { destroy: () => node.remove() };
-  }
   onDestroy(() => (open = false));
 </script>
 

@@ -144,10 +144,14 @@ func TestConflictFacts_SayTheFolderIsNew(t *testing.T) {
 	if err := st.UpdateGamePeerLastSynced(gameID, "deck-1", "2026-01-01T00:00:00.000Z"); err != nil {
 		t.Fatal(err)
 	}
+	played := time.Now().Add(-time.Hour)
+	_ = st.AddPlaySession(gameID, played.UnixMilli(), played.Add(30*time.Minute).UnixMilli())
 	if resp, body := ts.do(t, http.MethodPatch, "/api/games/"+gameID, map[string]string{"savePath": t.TempDir()}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("changing the folder answered %d: %v", resp.StatusCode, body)
 	}
 	if f := facts(); !f.NewFolder || f.LastSyncedMs != 0 {
 		t.Errorf("given another folder: new %v, last synced %d, want new and never", f.NewFolder, f.LastSyncedMs)
+	} else if f.Here.Recorded {
+		t.Errorf("%v played on the old folder's save counts for the new one's", time.Duration(f.Here.PlayedMs)*time.Millisecond)
 	}
 }

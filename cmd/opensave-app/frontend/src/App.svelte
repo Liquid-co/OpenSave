@@ -320,7 +320,8 @@
 </div>
 
 <style>
-  /* Above the page's cover art, which reaches up behind them. */
+  /* Above the page's cover art, which reaches up behind them, and under its
+     menus, which open over them. */
   .notices {
     position: relative;
     z-index: 1;
@@ -348,6 +349,10 @@
     display: flex;
   }
   main {
+    /* The stacking context a page's cover art (z-index -1) sits at the back
+       of. Not one per page: its menus could then never open over the notices
+       above it. */
+    isolation: isolate;
     flex: 1;
     overflow-y: auto;
     /* Kept on a page that does not scroll, so every page's right edge is in

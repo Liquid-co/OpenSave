@@ -77,7 +77,8 @@ func (s *Server) handleConflictFacts(w http.ResponseWriter, r *http.Request) {
 	facts := conflictFacts{SharedBefore: []string{}}
 	// A game tracked again is to be settled with the device too, in the folder
 	// it always had as like as not.
-	facts.NewFolder = s.Daemon.Store.NewFolder(gameID, peerID, root) && s.Daemon.Store.FoldersSince(gameID)[root] > 0
+	folderSince := s.Daemon.Store.FoldersSince(gameID)[root]
+	facts.NewFolder = s.Daemon.Store.NewFolder(gameID, peerID, root) && folderSince > 0
 	if synced, err := s.Daemon.Store.GameLastSynced(gameID); err == nil {
 		if at, err := time.Parse(time.RFC3339Nano, synced[peerID]); err == nil {
 			facts.LastSyncedMs = at.UnixMilli()
@@ -89,13 +90,20 @@ func (s *Server) handleConflictFacts(w http.ResponseWriter, r *http.Request) {
 	cancel()
 	facts.ClockKnown, facts.ClockSkewMs = known, skew.Milliseconds()
 
-	if here, err := s.Daemon.Store.SessionsOfGameSince(gameID, facts.LastSyncedMs, 0); err == nil {
-		facts.Here = sideOf(here, facts.LastSyncedMs)
+	// What was played here before the folder changed was played on the save in
+	// the old one. Counted for the one in this, a save nobody had touched was
+	// the one with the most play time.
+	hereSince := facts.LastSyncedMs
+	if facts.NewFolder {
+		hereSince = max(hereSince, folderSince)
+	}
+	if here, err := s.Daemon.Store.SessionsOfGameSince(gameID, hereSince, 0); err == nil {
+		facts.Here = sideOf(here, hereSince)
 	}
 	if since := s.Daemon.PlayingSince(gameID); !since.IsZero() {
 		facts.Here.PlayingNow = true
 		facts.Here.Recorded = true
-		start := max(since.UnixMilli(), facts.LastSyncedMs)
+		start := max(since.UnixMilli(), hereSince)
 		facts.Here.PlayedMs += time.Now().UnixMilli() - start
 		facts.Here.LastPlayedMs = time.Now().UnixMilli()
 	}

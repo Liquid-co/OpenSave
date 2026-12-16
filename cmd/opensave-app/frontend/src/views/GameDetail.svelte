@@ -210,7 +210,6 @@
      behind the header (LibraryBackdrop, sized to this box) cut off with it. */
   .game {
     position: relative;
-    isolation: isolate;
   }
   .timeline-wrap {
     margin-top: 18px;
