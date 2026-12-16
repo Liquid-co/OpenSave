@@ -48,6 +48,7 @@ func (s *Store) SetAgreedHashForRoot(gameID, peerID, root, hash string) error {
 	if err != nil {
 		return fmt.Errorf("set agreed hash %s/%s/%s: %w", gameID, peerID, root, err)
 	}
+	s.settleAgreed(gameID, peerID, root, hash)
 	return nil
 }
 
@@ -245,6 +246,9 @@ func (s *Store) CommitRefreshedRootLineage(gameID, peerID, root string, mappedMs
 	if err != nil {
 		return false, err
 	}
+	if n > 0 {
+		s.settleAgreed(gameID, peerID, root, agreedHash)
+	}
 	return n > 0, nil
 }
 
@@ -342,5 +346,6 @@ func (s *Store) SetResolvedRootSyncState(gameID, peerID, root, agreed string, fi
 	if n == 0 {
 		return fmt.Errorf("game %q is no longer tracked", gameID)
 	}
+	s.settleAgreed(gameID, peerID, root, agreed)
 	return nil
 }

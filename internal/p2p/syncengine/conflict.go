@@ -278,7 +278,7 @@ func (e *Engine) peerStateForResolution(ctx context.Context, gameID string, peer
 	if err != nil {
 		return ManifestResponse{}, err
 	}
-	remoteData, err := e.Transport.FetchManifest(ctx, peer, gameID, ManifestQuery{Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL})
+	remoteData, err := e.fetchManifest(ctx, peer, gameID, ManifestQuery{Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL})
 	if isSettling(err) {
 		return ManifestResponse{}, fmt.Errorf("%s is still finishing a sync of this game — try again in a moment", peer.Name)
 	}

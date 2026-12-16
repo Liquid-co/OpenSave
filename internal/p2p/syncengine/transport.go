@@ -65,6 +65,12 @@ type ManifestResponse struct {
 	// asker's files (heldstate.go). Absent from a peer that predates it.
 	HeldYours bool `json:"heldYours,omitempty"`
 
+	// NewFolders lists the locations the responder keeps in another folder than
+	// when the two last synced (newfolder.go), "" being the main one. Only an
+	// asker with no agreement of its own is told; any other is served nothing
+	// of them. When it last synced says nothing about what is in them now.
+	NewFolders []string `json:"newFolders,omitempty"`
+
 	// SaveRecord is which save the responder is at and what it carries on from
 	// (saverecord.go). Absent from a peer that predates it, or has no record.
 	SaveRecord *SaveRecord `json:"saveRecord,omitempty"`
@@ -96,6 +102,11 @@ type ManifestQuery struct {
 	// Held identifies this device's files (heldstate.go heldKey), sent only when it
 	// has no agreed state with the peer: has the peer held this save?
 	Held string
+	// NewFolders lists the locations this device has given another folder and
+	// not yet settled with the peer (newfolder.go), "" being the main one. A
+	// peer that has done the same with one of them answers for it all the same:
+	// this device has no agreement left to misread it against.
+	NewFolders []string
 }
 
 // BlockData is one fetched block.

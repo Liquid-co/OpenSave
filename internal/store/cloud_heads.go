@@ -116,4 +116,3 @@ func restartCloudHeadTx(tx *sqlx.Tx, gameID string) error {
 	}
 	return nil
 }
-

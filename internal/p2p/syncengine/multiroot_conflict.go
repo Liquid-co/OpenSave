@@ -203,7 +203,7 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 		if err != nil {
 			return err
 		}
-		remoteData, err := e.Transport.FetchManifest(ctx, peer, gameID, ManifestQuery{
+		remoteData, err := e.fetchManifest(ctx, peer, gameID, ManifestQuery{
 			Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL,
 		})
 		if isSettling(err) {
@@ -242,7 +242,7 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 	case "keep-remote":
 		// Validate the selected peer and named root before touching local data
 		// or its conflict/lineage records.
-		remoteData, fetchErr := e.Transport.FetchManifest(ctx, peer, gameID, ManifestQuery{
+		remoteData, fetchErr := e.fetchManifest(ctx, peer, gameID, ManifestQuery{
 			Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL,
 		})
 		if isSettling(fetchErr) {
