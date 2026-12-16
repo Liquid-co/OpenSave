@@ -212,6 +212,9 @@ func (s *Server) Start(port int) (string, error) {
 		})
 	})
 
+	// Before anything answers: the peer routes serve loopback unchecked too.
+	r.Use(refuseForeignHost)
+
 	// CORS + preflight handling must be a TOP-LEVEL middleware: chi answers
 	// an unmatched method (the browser's OPTIONS preflight) with 405 before
 	// group middleware runs, so handling it inside the group would never
@@ -437,6 +440,52 @@ func corsLocalhost(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// refuseForeignHost refuses a request made on this machine for a host name
+// that is not this machine's.
+//
+// corsLocalhost cannot see DNS rebinding. A page on evil.example has its name
+// re-pointed at 127.0.0.1 after it has loaded; its requests to
+// http://evil.example:8383 then reach this server, and to the browser they
+// are same-origin. A same-origin GET carries no Origin header, so it passed,
+// and the page could read whatever a GET here answers: the settings, which
+// hold a cloud backup's WebDAV password and the internet sync room code, the
+// games and their save paths, which hold the account name, and the peer
+// protocol's manifests, which requirePairedPeer serves to anything on
+// loopback. The one thing such a request cannot change is its Host header,
+// which names the page's own domain.
+//
+// Everything that calls this server dials an address: the app's window, the
+// CLI and the Steam Deck plugin use 127.0.0.1, and another device's daemon
+// an IP. An IP cannot be re-pointed, so any IP is accepted, and "localhost".
+// Only loopback connections are checked: a device on the network may know
+// this one by a name of its own, and is served nothing without the pairing's
+// signature anyway.
+func refuseForeignHost(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if remote, _, err := net.SplitHostPort(r.RemoteAddr); err == nil &&
+			isLoopback(remote) && !unrebindableHost(r.Host) {
+			writeError(w, http.StatusForbidden, "this address is not this computer's")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// unrebindableHost reports whether a Host header names something DNS cannot
+// re-point: an IP address, or localhost. An empty one is an HTTP/1.0 client;
+// a browser always sends one.
+func unrebindableHost(hostport string) bool {
+	if hostport == "" {
+		return true
+	}
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	return strings.EqualFold(host, "localhost") || net.ParseIP(host) != nil
 }
 
 // localhostOnly rejects any request that didn't originate from the local

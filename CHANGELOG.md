@@ -7,6 +7,14 @@ All notable changes to OpenSave are documented here. This project adheres to
 
 ### Security
 
+- **A web page can no longer read from OpenSave.** While OpenSave was running, a
+  web page open in a browser on the same computer could make its own address
+  point at that computer, and read OpenSave's settings that way: the password
+  of a WebDAV cloud backup, the code of your internet sync room, and the names,
+  folders and file lists of your games. It could also start a sync, but not read
+  what is in a save, or change a save or a setting itself. Requests that come
+  in under a website's name are now refused. After updating, consider changing
+  your WebDAV password and your room code.
 - **A cloud sign-in is finished only by its own answer.** While OpenSave waited
   for you to sign in to Google Drive, Dropbox or OneDrive, a web page could
   send your browser to the address it was waiting on, with a code of the page's
