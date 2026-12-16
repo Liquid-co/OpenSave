@@ -611,9 +611,11 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 			AppID    string `json:"appId"`
 			CoverURL string `json:"coverUrl"`
 			Held     string `json:"held"`
+
+			NewFolders []string `json:"newFolders"`
 		}
 		if json.Unmarshal(body, &b) == nil && (b.Name != "" || b.SavePath != "") {
-			query = manifestGameQuery{Name: b.Name, SavePath: b.SavePath, IsFile: b.IsFile, AppID: b.AppID, CoverURL: b.CoverURL, Held: b.Held}
+			query = manifestGameQuery{Name: b.Name, SavePath: b.SavePath, IsFile: b.IsFile, AppID: b.AppID, CoverURL: b.CoverURL, Held: b.Held, NewFolders: b.NewFolders}
 		}
 	}
 
@@ -627,6 +629,10 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 	}
 	if w.engine.holdingBack(game) {
 		return 404, map[string]string{"error": syncengine.HeldMessage}
+	}
+	if w.engine.Sync.WithholdFrom(game.ID, peerID, query.NewFolders) {
+		w.engine.settleNewFolder(game.ID)
+		return 404, map[string]string{"error": syncengine.NewFolderMessage}
 	}
 	if w.engine.Sync.PlayingHere(game.ID) {
 		return 503, map[string]string{"error": syncengine.PlayingMessage}
@@ -649,8 +655,17 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 		"gameId": gameID, "activeBranch": game.ActiveBranch, "manifest": manifest,
 		"deletionConfirmed": w.engine.Sync.DeletionConfirmed(game.ID),
 	}
+	if given := w.engine.Sync.GivenNewFolders(game.ID, peerID); len(given) > 0 {
+		resp["newFolders"] = given
+	}
 	if query.Held != "" && w.engine.Sync.HeldState(game.ID, query.Held) {
 		resp["heldYours"] = true
+	}
+	// The relay carries the main save folder only, so a game with others is
+	// described in part.
+	extra, rootsErr := w.engine.Store.GameRootPaths(game.ID)
+	if rec := w.engine.Sync.SaveRecordFor(game.ID, manifest, rootsErr == nil && len(extra) == 0); rec != nil {
+		resp["saveRecord"] = rec
 	}
 	if latest, err := w.engine.Snapshots.LatestSnapshot(gameID, ""); err == nil {
 		resp["latestSnapshot"] = syncengine.SnapshotInfo{ID: latest.ID, Timestamp: latest.Timestamp, Comment: latest.Comment}

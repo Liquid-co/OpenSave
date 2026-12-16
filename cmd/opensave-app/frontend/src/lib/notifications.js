@@ -29,7 +29,7 @@ export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [
   const out = [];
   const name = (id) => games[id]?.name ?? 'A game';
   for (const id of Object.keys(conflicts)) {
-    out.push({ id: `conflict:${id}`, tone: 'warn', gameId: id, title: `${name(id)} needs a decision`, detail: 'It changed here and on another device at once', go: { view: 'game', params: { gameId: id } } });
+    out.push({ id: `conflict:${id}`, tone: 'warn', gameId: id, title: `${name(id)} needs a decision`, detail: 'Its save is different here and on another device', go: { view: 'game', params: { gameId: id } } });
   }
   for (const c of locationConflicts) {
     out.push({ id: `location:${c.gameId}:${c.root}`, tone: 'warn', gameId: c.gameId, title: `${name(c.gameId)} needs a decision`, detail: `Its “${c.root}” location changed on two devices`, go: { view: 'game', params: { gameId: c.gameId } } });

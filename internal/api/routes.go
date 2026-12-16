@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -503,7 +504,13 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 		}
 		defer done()
 	}
-	if err := s.Daemon.Store.UpdateGameContext(r.Context(), game); err != nil {
+	save := s.Daemon.Store.UpdateGameContext
+	if game.SavePath != oldSavePath {
+		was := game
+		was.SavePath = oldSavePath
+		save = func(ctx context.Context, g store.Game) error { return s.Daemon.ChangeSaveFolder(ctx, was, g) }
+	}
+	if err := save(r.Context(), game); err != nil {
 		status := notFoundToStatus(err)
 		if errors.Is(err, store.ErrPathClaimBusy) || errors.Is(err, store.ErrOwnershipClaimsChanged) || errors.Is(err, store.ErrGamePathOwned) {
 			status = http.StatusConflict
@@ -1108,6 +1115,12 @@ func (s *Server) handleAcceptRelocation(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "path is required")
 		return
 	}
+	// Not in the middle of a sync, as a folder set by hand is not either.
+	done, ok := s.acquireRootTopology(w, r, gameID)
+	if !ok {
+		return
+	}
+	defer done()
 	if err := s.Daemon.AcceptRelocation(gameID, body.Path); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return

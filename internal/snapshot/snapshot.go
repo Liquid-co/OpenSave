@@ -231,6 +231,7 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 	m.inFlight.Add()
 	defer m.inFlight.Done()
 
+	folders := m.Store.FoldersSince(gameID) // before they are looked up: see below
 	game, err := m.Store.GetGame(gameID)
 	if err != nil {
 		return store.Snapshot{}, err
@@ -315,6 +316,16 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 	}
 	snapshotID := snap.ID
 
+	// A snapshot is dated when it is finished. A location given another folder
+	// while it was being written would be in it since before this snapshot,
+	// which holds the files of the one before: the next snapshot then found
+	// them missing and recorded them as deleted here.
+	if ms, err := strconv.ParseInt(strings.TrimPrefix(snapshotID, "snap_"), 10, 64); err == nil {
+		if err := m.Store.DateFoldersAfter(gameID, folders, ms); err != nil && m.Log != nil {
+			m.Log("warn", err.Error())
+		}
+	}
+
 	// What this snapshot holds, file by file, recorded once and never
 	// revisited. It is what lets a later caller ask whether some exact content
 	// is recoverable, rather than infer it from a whole-save value that
@@ -378,6 +389,25 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 	}
 
 	return snap, nil
+}
+
+// Mirrored sends a snapshot this manager did not write to the cloud, as it
+// sends every snapshot it writes: the copy a sync records of the paired
+// device's snapshot, which is the save as it stands after the sync. Without
+// it "Back up each new snapshot" skipped exactly that one, and a device that
+// takes its saves from another by syncing never backed them up.
+//
+// Only the upload. OnCreated is not called: what moving the cloud record to
+// another device's snapshot would mean for the cloud's own offers is not
+// settled here. An empty archive is not sent, as in create.
+func (m *Manager) Mirrored(gameID, branch, snapshotID, zipPath string) {
+	if m.OnUpload == nil {
+		return
+	}
+	if n, err := zipFileCount(zipPath); err != nil || n == 0 {
+		return
+	}
+	m.OnUpload(zipPath, fmt.Sprintf("%s__%s__%s.zip", gameID, branch, snapshotID))
 }
 
 // zipFileCount returns the number of regular-file entries in a zip.
@@ -1293,9 +1323,13 @@ func (m *Manager) recordDeletionsSince(gameID, branch, snapshotID string, captur
 	}
 	// Newest first, so the previous snapshot is the first that is not this one.
 	var previousID string
+	var previousMs int64
 	for _, s := range snaps {
 		if s.ID != snapshotID {
 			previousID = s.ID
+			if at, err := time.Parse(time.RFC3339Nano, s.Timestamp); err == nil {
+				previousMs = at.UnixMilli()
+			}
 			break
 		}
 	}
@@ -1313,8 +1347,16 @@ func (m *Manager) recordDeletionsSince(gameID, branch, snapshotID string, captur
 		now[key{f.Root, f.Path}] = struct{}{}
 	}
 
+	// Of a location given another folder since, the previous snapshot holds
+	// what the old one did. What the new one lacks was never in it, and
+	// recorded as deleted it would be deleted on the other devices.
+	since := m.Store.FoldersSince(gameID)
+
 	var gone []store.DeletedFile
 	for _, f := range before {
+		if previousMs > 0 && previousMs <= since[f.Root] {
+			continue
+		}
 		if _, still := now[key{f.Root, f.Path}]; still {
 			continue
 		}

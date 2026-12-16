@@ -465,9 +465,11 @@ type manifestGameQuery struct {
 	IsFile   bool
 	// Held asks whether this device has held the asker's save (syncengine/heldstate.go).
 	Held string
+	// NewFolders is syncengine.ManifestQuery.NewFolders.
+	NewFolders []string
 }
 
-func manifestQueryFromURL(q interface{ Get(string) string }) manifestGameQuery {
+func manifestQueryFromURL(q url.Values) manifestGameQuery {
 	return manifestGameQuery{
 		Name:     q.Get("name"),
 		SavePath: q.Get("savePath"),
@@ -475,6 +477,8 @@ func manifestQueryFromURL(q interface{ Get(string) string }) manifestGameQuery {
 		CoverURL: q.Get("coverUrl"),
 		IsFile:   q.Get("isFile") == "true",
 		Held:     q.Get("held"),
+
+		NewFolders: q["newFolder"],
 	}
 }
 
@@ -739,6 +743,12 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusNotFound, syncengine.HeldMessage)
 		return
 	}
+	// In another folder than the one the asker knows (syncengine/newfolder.go).
+	if e.Sync.WithholdFrom(game.ID, askingPeer, query.NewFolders) {
+		e.settleNewFolder(game.ID)
+		jsonError(w, http.StatusNotFound, syncengine.NewFolderMessage)
+		return
+	}
 	// Being played here: synced when the session ends (syncengine/playing.go).
 	if e.Sync.PlayingHere(game.ID) {
 		jsonError(w, http.StatusServiceUnavailable, syncengine.PlayingMessage)
@@ -773,6 +783,10 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 	for name, failure := range failures {
 		e.Log("warn", fmt.Sprintf("could not read the %q location of %q: %v — it is left out of this sync", name, game.Name, failure))
 	}
+	manifest, settled := e.Sync.WithoutNewFolders(game.ID, askingPeer, query.NewFolders, manifest)
+	if !settled {
+		e.settleNewFolder(game.ID)
+	}
 	// Remembered, so the asker found holding exactly this later is known to
 	// hold a state this device had (syncengine/served.go).
 	e.Sync.NoteServed(game.ID, lanPeerID(r), manifest)
@@ -788,6 +802,7 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := syncengine.ManifestResponse{
 		RootMappedMs:      rootGenerations,
+		NewFolders:        e.Sync.GivenNewFolders(game.ID, askingPeer),
 		Manifest:          manifest,
 		ActiveBranch:      game.ActiveBranch,
 		Proto:             ServedProto(),
@@ -796,6 +811,7 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 	if query.Held != "" {
 		resp.HeldYours = e.Sync.HeldState(game.ID, query.Held)
 	}
+	resp.SaveRecord = e.Sync.SaveRecordFor(game.ID, manifest, settled && rootsErr == nil && len(failures) == 0)
 	if latest, err := e.Snapshots.LatestSnapshot(gameID, ""); err == nil {
 		resp.LatestSnapshot = &syncengine.SnapshotInfo{ID: latest.ID, Timestamp: latest.Timestamp, Comment: latest.Comment}
 	}
@@ -1066,6 +1082,44 @@ func (e *Engine) handleSyncTrigger(w http.ResponseWriter, r *http.Request) {
 	})
 	jsonOK(w, map[string]any{"status": "triggered"})
 }
+
+// settleNewFolder has this device sync a game whose save it has just withheld
+// from a peer, in another folder as it is now (syncengine/newfolder.go): that
+// sync is what settles it, and the peer has nothing until it has run.
+//
+// Once in a while, not at every request. A sync here ends by telling the peer
+// that the main save is the same, which has the peer read the game again: with
+// another location waiting for an answer, and so withheld each time, the two
+// went round without a pause.
+func (e *Engine) settleNewFolder(gameID string) {
+	e.newFolderMu.Lock()
+	if e.newFolderAt == nil {
+		e.newFolderAt = map[string]time.Time{}
+	}
+	if time.Since(e.newFolderAt[gameID]) < settleNewFolderEvery {
+		e.newFolderMu.Unlock()
+		return
+	}
+	e.newFolderAt[gameID] = time.Now()
+	e.newFolderMu.Unlock()
+	e.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
+		_, err := e.SyncGame(ctx, gameID)
+		for _, waiting := range []error{syncengine.ErrHeld, syncengine.ErrPaused, syncengine.ErrSyncQueued, syncengine.ErrPlayingHere} {
+			if errors.Is(err, waiting) {
+				return
+			}
+		}
+		if err != nil {
+			e.Log("warn", fmt.Sprintf("settling the new save folder of %s: %v", gameID, err))
+		}
+	})
+}
+
+// settleNewFolderEvery is how long settleNewFolder leaves a game alone between
+// two syncs. The reconcile comes round by itself every minute.
+const settleNewFolderEvery = 20 * time.Second
 
 func progressEventFromMap(data map[string]any) syncengine.ProgressEvent {
 	raw, _ := json.Marshal(data)

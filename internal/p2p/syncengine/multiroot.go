@@ -195,7 +195,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 		_ = e.Store.SetAgreedHashForRoot(gameID, peer.ID, sr.root.Name, local.RootHash(delta.PrimaryRoot))
 		return nil
 	}
-	if DetectConflict(judged, remote, e.lastSyncTimeMs(peer.ID), base) &&
+	if DetectConflict(judged, remote, e.lastSyncMsOf(gameID, peer.ID, sr.root.Name), base) &&
 		!OnlyBehind(judged, remote, lineageFiles) {
 		// Neither side is touched. There is no per-location resolution screen
 		// yet, so this location simply stops syncing until the two are made to
@@ -260,6 +260,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	}
 	applied()
 	if decision.HasPush() {
+		e.Store.SettleNewFolder(gameID, peer.ID, sr.root.Name) // as for the main folder
 		e.Transport.TriggerPeerPull(peer, gameID)
 	}
 

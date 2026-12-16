@@ -74,10 +74,19 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		if _, err := e.Snapshots.CreateBeforeReplacing(gameID, fmt.Sprintf("This device's version (before keeping %s's)", peer.Name)); err != nil {
 			e.Log("warn", fmt.Sprintf("safety snapshot before keep-remote failed: %v", err))
 		}
+		// The record of the version given up goes before it does: closed
+		// part-way, or snapshotted before this is done, the next save made here
+		// would claim to carry on from it (saverecord.go).
+		if was, _, err := e.Store.GetCloudHead(gameID); err == nil && was.Snapshot != "" && e.ForgetSaveRecord != nil {
+			e.ForgetSaveRecord(gameID, was.Snapshot)
+		}
 		if err := e.overwriteLocalWithRemote(ctx, gameID, peer, remoteData, "Resolved conflict: Overwrite with remote"); err != nil {
 			return "", err
 		}
 		e.markResolvedConverged(gameID, peer)
+		// The save here is the peer's from now on, and so is its record, if the
+		// peer sent one that fits.
+		e.noteSameSave(ctx, gameID, peer, remoteData, true)
 		e.clearConflict(gameID)
 		return "", nil
 
@@ -269,7 +278,7 @@ func (e *Engine) peerStateForResolution(ctx context.Context, gameID string, peer
 	if err != nil {
 		return ManifestResponse{}, err
 	}
-	remoteData, err := e.Transport.FetchManifest(ctx, peer, gameID, ManifestQuery{Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL})
+	remoteData, err := e.fetchManifest(ctx, peer, gameID, ManifestQuery{Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL})
 	if isSettling(err) {
 		return ManifestResponse{}, fmt.Errorf("%s is still finishing a sync of this game — try again in a moment", peer.Name)
 	}
@@ -395,10 +404,10 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 		if err := e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, remoteData, filesToPull); err != nil {
 			return err
 		}
-	} else if remoteData.LatestSnapshot != nil {
+	} else if remoteSnap, ok := mirrorOf(remoteData); ok {
 		// Nothing to transfer but still record the shared history entry.
-		e.recordMirrorSnapshot(gameID, game, peer, *remoteData.LatestSnapshot,
-			fmt.Sprintf("Synced from peer: %s (%s)", peer.Name, mirrorComment))
+		e.recordMirrorSnapshot(gameID, game, peer, remoteSnap,
+			fmt.Sprintf(MirrorCommentPrefix+"%s (%s)", peer.Name, mirrorComment), remoteData)
 	}
 	return nil
 }

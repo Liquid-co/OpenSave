@@ -33,7 +33,7 @@ func (e *Engine) peerRegainedDeletions(ctx context.Context, gameID string, peer 
 	if len(decision.FilesToDeleteLocally) == 0 {
 		return false
 	}
-	again, err := e.Transport.FetchManifest(ctx, peer, gameID, q)
+	again, err := e.fetchManifest(ctx, peer, gameID, q)
 	if err != nil {
 		return true
 	}

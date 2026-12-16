@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -208,9 +209,9 @@ func (d *Daemon) AcceptRelocation(gameID, path string) error {
 	if err != nil {
 		return fmt.Errorf("the folder at %s cannot be used: %w", offered, err)
 	}
-	old := game.SavePath
+	old, was := game.SavePath, game
 	game.SavePath = newPath
-	if err := d.Store.UpdateGame(game); err != nil {
+	if err := d.ChangeSaveFolder(context.Background(), was, game); err != nil {
 		return fmt.Errorf("could not switch %q to %s: %w", game.Name, newPath, err)
 	}
 	d.missingMu.Lock()

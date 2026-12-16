@@ -174,10 +174,7 @@ func (e *Engine) lastSavedFiles(game store.Game) map[string]map[string]struct{} 
 	if err != nil {
 		return nil
 	}
-	mappedSince, err := e.Store.GameRootsMappedSince(game.ID)
-	if err != nil {
-		mappedSince = nil // every snapshot counts, as it did before this was recorded
-	}
+	mappedSince := e.Store.FoldersSince(game.ID) // nil: every snapshot counts, as it did before this was recorded
 	for _, s := range snaps {
 		taken, known := snapshotTakenMs(s)
 		out := map[string]map[string]struct{}{}
@@ -185,7 +182,7 @@ func (e *Engine) lastSavedFiles(game store.Game) map[string]map[string]struct{} 
 			if path == "" || strings.HasSuffix(path, "/") || dotted(path) {
 				return
 			}
-			if root != delta.PrimaryRoot && known && taken < mappedSince[root] {
+			if known && taken < mappedSince[root] {
 				return
 			}
 			if out[root] == nil {

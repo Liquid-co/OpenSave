@@ -330,6 +330,7 @@ func (s *Store) SetAgreedHash(gameID, peerID, hash string) error {
 	if err != nil {
 		return fmt.Errorf("set agreed hash %s/%s: %w", gameID, peerID, err)
 	}
+	s.settleAgreed(gameID, peerID, "", hash)
 	return nil
 }
 
