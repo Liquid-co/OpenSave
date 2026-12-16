@@ -262,6 +262,9 @@ func (s *Store) AddGameRootContext(ctx context.Context, gameID, name, path strin
 			gameID, n, now); err != nil {
 			return fmt.Errorf("add game root: %w", err)
 		}
+		if err := restartCloudHeadTx(tx, gameID); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -306,6 +309,9 @@ func (s *Store) RemoveGameRoot(gameID, name string) error {
 	}
 	if _, err := tx.Exec(`DELETE FROM game_root_sync_state WHERE game_id = ? AND root = ?`, gameID, n); err != nil {
 		return fmt.Errorf("remove game root lineage: %w", err)
+	}
+	if err := restartCloudHeadTx(tx, gameID); err != nil {
+		return err
 	}
 	// Preserve the generation tombstone, even if a new mapping is added
 	// within the same millisecond, to reject late reports for the old one.

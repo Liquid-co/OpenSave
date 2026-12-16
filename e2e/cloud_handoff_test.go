@@ -538,3 +538,73 @@ func TestCloudHandoff_ASnapshotTakenInBetweenIsNotProgress(t *testing.T) {
 	h.on(h.a)
 	h.takeFromCloud("v3")
 }
+
+// A location given a new folder after the save came from the cloud holds none
+// of the files the other device has, and nobody deleted them. They used to be
+// taken for deleted here, and the deletions sent to the other device.
+func TestCloudHandoff_ALocationGivenANewFolderDeletesNothing(t *testing.T) {
+	a, b, game, aConfig, bConfig := twoLocationPair(t, "HandoffRemap", map[string]string{"settings.ini": "v1", "keys.cfg": "k1"})
+	shareCloud(t, a, b)
+	h := &handoff{t: t, a: a, b: b, game: game}
+	writeIn(t, aConfig, "settings.ini", "v2")
+	h.play(a, "v2", true)
+	h.reaches(b, "v2")
+	if !testutil.WaitFor(60*time.Second, func() bool { return readIn(bConfig, "settings.ini") == "v2" }) {
+		t.Fatal("setup: the second location never reached B")
+	}
+	testutil.SettleSync(t, game, a, b)
+	h.off(a)
+	writeIn(t, bConfig, "settings.ini", "v3")
+	h.play(b, "v3", true)
+	h.off(b)
+	h.on(a)
+	h.takeFromCloud("v3")
+
+	h.off(a)
+	fresh := extraDir(t, a, "config-elsewhere")
+	writeIn(t, fresh, "new.ini", "only in the new folder")
+	a.API(http.MethodDelete, "/api/games/"+game+"/roots/config", nil, nil)
+	addRoot(t, a, game, "config", fresh)
+	h.play(a, "v4", false)
+
+	h.on(a)
+	h.on(b)
+	for range 2 {
+		syncTo(a, game, b.NodeID())
+		syncTo(b, game, a.NodeID())
+		testutil.SettleSync(t, game, a, b)
+	}
+	for rel, want := range map[string]string{"settings.ini": "v3", "keys.cfg": "k1"} {
+		if got := readIn(bConfig, rel); got != want {
+			t.Errorf("B's %s is %q, want %q: a folder A had only just been given was read as A deleting its files", rel, got, want)
+		}
+	}
+}
+
+// The same for the game's main folder, pointed somewhere else.
+func TestCloudHandoff_TheGameGivenAnotherFolderDeletesNothing(t *testing.T) {
+	a, b, game := pairAndTrack(t, "HandoffMoved", map[string]string{"slot1.sav": "v1", "slot2.sav": "second"})
+	shareCloud(t, a, b)
+	h := &handoff{t: t, a: a, b: b, game: game}
+	h.missOne(a, b)
+	h.on(a)
+	h.takeFromCloud("v3")
+
+	h.off(a)
+	elsewhere := extraDir(t, a, "saves-elsewhere")
+	writeIn(t, elsewhere, "slot1.sav", "another save")
+	a.API(http.MethodPatch, "/api/games/"+game, map[string]any{"savePath": elsewhere}, nil)
+	h.on(a)
+	h.on(b)
+	for range 2 {
+		syncTo(a, game, b.NodeID())
+		syncTo(b, game, a.NodeID())
+		testutil.SettleSync(t, game, a, b)
+	}
+	for rel, want := range map[string]string{"slot1.sav": "v3", "slot2.sav": "second"} {
+		if got := b.ReadSave(rel); got != want {
+			t.Errorf("B's %s is %q, want %q: a folder A had only just been given was read as A's changes", rel, got, want)
+		}
+	}
+}
+

@@ -2,6 +2,7 @@ package syncengine
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -262,8 +263,9 @@ func snapshotMillis(snapID string) (int64, bool) {
 // alone: it says which side moved as it is.
 //
 // The record of shared files is not touched while the game is held as emptied,
-// for the reason the push proof gives (SyncWithPeer).
-func (e *Engine) bankCarriedOn(gameID string, peer Peer, local, remote, base delta.Manifest, shared []sharedRoot) (agreed string) {
+// for the reason the push proof gives (SyncWithPeer). generations is which
+// folder each location was in when the records were read.
+func (e *Engine) bankCarriedOn(gameID string, peer Peer, local, remote, base delta.Manifest, shared []sharedRoot, generations map[string]int64) (agreed string) {
 	_, held, err := e.Store.GetDeletionHold(gameID)
 	held = held || err != nil
 
@@ -286,10 +288,16 @@ func (e *Engine) bankCarriedOn(gameID string, peer Peer, local, remote, base del
 			continue
 		}
 		side := delta.Manifest{Files: root.Files, Dirs: root.Dirs}
-		if !held {
-			e.persistRootLineage(gameID, peer.ID, sr.root.Name, side, side)
+		files, dirs := e.rootLineagePaths(gameID, peer.ID, sr.root.Name, side, side)
+		if held {
+			var err error
+			if files, dirs, err = e.Store.GetSyncStateForRoot(gameID, peer.ID, sr.root.Name); err != nil {
+				continue
+			}
 		}
-		_ = e.Store.SetAgreedHashForRoot(gameID, peer.ID, sr.root.Name, hash)
+		if _, err := e.Store.CommitRefreshedRootLineage(gameID, peer.ID, sr.root.Name, generations[sr.root.Name], files, dirs, hash); err != nil {
+			e.Log("warn", fmt.Sprintf("recording what the %q location shares with %s failed: %v", sr.root.Name, peer.Name, err))
+		}
 	}
 	return agreed
 }

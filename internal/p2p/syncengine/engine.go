@@ -787,11 +787,17 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	//
 	// Not after switching branch above: the save here is a folder emptied for a
 	// branch not yet filled, and no record is about it.
-	if shared := e.sharedRoots(gameID, remoteData); !aligned &&
+	//
+	// Which folders the other locations are in is noted before the record is
+	// read: one changed after that does not get what was found for the folder
+	// it replaced (CommitRefreshedRootLineage). One changed before took the
+	// record with it.
+	rootGenerations, generationsErr := e.Store.GameRootsMappedSince(gameID)
+	if shared := e.sharedRoots(gameID, remoteData); !aligned && generationsErr == nil &&
 		(len(shared) > 0 || DetectConflict(localManifest, remoteData.Manifest, lastSyncMs, agreedHash)) {
 		if base, whose, ok := e.carriedOn(ctx, game, localManifest, remoteData.Manifest, peer, remoteData.SaveRecord); ok {
 			was := agreedHash
-			agreedHash = e.bankCarriedOn(gameID, peer, localManifest, remoteData.Manifest, base, shared)
+			agreedHash = e.bankCarriedOn(gameID, peer, localManifest, remoteData.Manifest, base, shared, rootGenerations)
 			if agreedHash != was {
 				e.Log("info", fmt.Sprintf("%q: %s", game.Name, map[string]string{
 					"theirs": "this device's save carries on from the one " + peer.Name + " has",
