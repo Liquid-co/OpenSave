@@ -1,0 +1,697 @@
+/* OpenSave theme — near-black surfaces, soft greys, rounded cards.
+
+   Colours are tokens. Components use the tokens, never a literal, so the
+   light theme and the accent colour (Settings → Appearance) reach everything:
+   a colour written into one component is the one place a theme stops
+   applying. The accent is also given as an RGB triple, for translucent
+   tints, since rgba() cannot take a hex variable apart. */
+
+:root {
+  --accent: #8a63f4;
+  --accent-hover: #9b7af7;
+  --accent-rgb: 138, 99, 244;
+  --accent-soft: rgba(var(--accent-rgb), 0.14);
+  /* Text and marks drawn on the accent, and the accent drawn as text on the
+     page — each set from the chosen accent to stay readable on it, a yellow
+     included (lib/appearance.js). These are the violet's. */
+  --on-accent: #fff;
+  --accent-text: var(--accent);
+
+  --radius: 10px;
+  --radius-lg: 14px;
+  --sidebar-w: 252px;
+  --titlebar-h: 36px;
+  --statusbar-h: 28px;
+  font-size: 14px;
+}
+
+/* Dark is the default and the design's home. */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0c0c0d;
+  --bg-sidebar: #111113;
+  --bg-raised: #17171a;
+  --bg-hover: #1f1f23;
+  --bg-active: #27272c;
+  --border: #25252b;
+  --border-strong: #33333b;
+  --text: #ececef;
+  --text-dim: #a4a4ad;
+  /* 4.6:1 against a card. It was #5e5e66, 2.8:1, which is where every hint
+     and date in the app lived — present, and hard to read. */
+  --text-faint: #85858f;
+  --success: #4ade80;
+  --success-rgb: 74, 222, 128;
+  --warn: #fbbf24;
+  --warn-rgb: 251, 191, 36;
+  --danger: #e05d5d;
+  --danger-rgb: 224, 93, 93;
+  --danger-text: #f3a5a5;
+  --btn-bg: rgba(255, 255, 255, 0.06);
+  --btn-bg-hover: rgba(255, 255, 255, 0.1);
+  --btn-border: rgba(255, 255, 255, 0.07);
+  --shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --shadow-lift: 0 18px 34px -14px rgba(0, 0, 0, 0.9);
+  --overlay: rgba(0, 0, 0, 0.62);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f4f7;
+  --bg-sidebar: #ececf1;
+  --bg-raised: #ffffff;
+  --bg-hover: #f0f0f4;
+  --bg-active: #e6e6ed;
+  --border: #e2e2e9;
+  --border-strong: #cfcfda;
+  --text: #17171c;
+  --text-dim: #4f4f5a;
+  --text-faint: #6c6c78;
+  --success: #15803d;
+  --success-rgb: 21, 128, 61;
+  --warn: #b45309;
+  --warn-rgb: 180, 83, 9;
+  --danger: #dc2626;
+  --danger-rgb: 220, 38, 38;
+  --danger-text: #b91c1c;
+  --btn-bg: rgba(20, 20, 40, 0.05);
+  --btn-bg-hover: rgba(20, 20, 40, 0.09);
+  --btn-border: rgba(20, 20, 40, 0.08);
+  --shadow: 0 16px 40px rgba(20, 20, 40, 0.16);
+  --shadow-lift: 0 16px 30px -14px rgba(20, 20, 40, 0.35);
+  --overlay: rgba(20, 20, 30, 0.38);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Cantarell', 'Ubuntu', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+/* One focus ring for everything that takes the keyboard. Components that
+   draw their own focus (a border colour on an input) opt out with
+   outline: none. */
+:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.6);
+  outline-offset: 2px;
+}
+
+/* ── Checkboxes, radios and switches ────────────────────────────────
+   Drawn rather than left native: the OS control is a square in the system's
+   own colour, a foreign object among rounded surfaces. A checkbox is a
+   rounded square with a tick, a radio a circle with a dot — two different
+   controls should look like two different controls, which the earlier
+   circle-for-both did not. An on/off setting (a checkbox in a .check row)
+   is a switch. Defined globally: a control styled per view is a control
+   that looks different in the one view somebody forgets. */
+input[type='checkbox'],
+input[type='radio'] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg);
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  transition:
+    background 0.13s ease,
+    border-color 0.13s ease,
+    box-shadow 0.13s ease;
+}
+input[type='checkbox'] {
+  border-radius: 5px;
+}
+input[type='radio'] {
+  border-radius: 50%;
+}
+input[type='checkbox']:checked {
+  background: var(--accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
+  border-color: var(--accent);
+}
+/* The same tick in near-black, for an accent light enough that white would
+   not show on it. An image cannot take a CSS variable, so the page says which
+   (data-on-accent, set in lib/appearance.js).
+   Not on a switch (a checkbox in a .check row), which draws a knob and no
+   tick: this rule is more specific than the switch's own, so without the
+   :not it stamped a tick over the knob of every switch that was on. */
+:root[data-on-accent='dark'] input[type='checkbox']:checked:not(.check input) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23141416' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+input[type='radio']::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--on-accent);
+  transform: scale(0);
+  transition: transform 0.13s ease;
+}
+input[type='radio']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+input[type='radio']:checked::after {
+  transform: scale(1);
+}
+input[type='checkbox']:hover:not(:disabled),
+input[type='radio']:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.3);
+}
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* A checkbox and its label read as one control, so the whole row is the hit
+   target and the two line up on a shared centre. In a .check row the
+   checkbox is an on/off setting, and is drawn as a switch. */
+.check {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 0.92rem;
+  color: var(--text);
+  cursor: pointer;
+  padding: 4px 0;
+}
+.check input[type='checkbox'] {
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  border: none;
+  background: var(--bg-active);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  place-content: center start;
+  padding: 3px;
+}
+.check input[type='checkbox']::after {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition:
+    transform 0.16s ease,
+    background 0.16s ease;
+}
+.check input[type='checkbox']:checked {
+  background: var(--accent);
+  box-shadow: none;
+}
+.check input[type='checkbox']:checked::after {
+  transform: translateX(14px);
+  background: var(--on-accent);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--bg-active);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────
+   Filled, not outlined: a quiet fill for the ordinary button, the accent for
+   the one that is the point of the screen. Two heights, 34 and 28. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--btn-border);
+  border-radius: 9px;
+  background: var(--btn-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s,
+    transform 0.16s cubic-bezier(0.2, 0.7, 0.2, 1.4);
+  white-space: nowrap;
+}
+.btn:hover {
+  background: var(--btn-bg-hover);
+}
+/* Pressed: it gives under the pointer, quickly, and springs back on release
+   (the slight overshoot in the transition above). */
+.btn:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: 0.06s;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn svg {
+  flex-shrink: 0;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.btn.primary:hover {
+  background: var(--accent-hover);
+}
+.btn.danger {
+  background: rgba(var(--danger-rgb), 0.14);
+  border-color: rgba(var(--danger-rgb), 0.3);
+  color: var(--danger-text);
+}
+.btn.danger:hover {
+  background: rgba(var(--danger-rgb), 0.24);
+}
+/* For actions that are available rather than suggested. */
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-dim);
+}
+.btn.ghost:hover {
+  background: var(--btn-bg);
+  color: var(--text);
+}
+.btn.small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 0.84rem;
+  border-radius: 7px;
+  gap: 6px;
+}
+.btn.icon {
+  width: 34px;
+  padding: 0;
+}
+.btn.small.icon {
+  width: 28px;
+}
+
+/* ── Tabs ───────────────────────────────────────────────────────────
+   Underlined, not a white pill: the selected tab says where you are without
+   being the brightest thing on the screen. */
+.pill-tabs {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+.pill-tabs button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px 11px;
+  border: none;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 0.12s,
+    background 0.12s;
+}
+.pill-tabs button:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.pill-tabs button.active {
+  color: var(--text);
+}
+.pill-tabs button.active::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* ── Sliding selection ──────────────────────────────────────────────
+   One marker a tab bar, segmented control or the sidebar moves to whatever is
+   selected, instead of each item drawing its own and the mark jumping
+   (slidingIndicator in lib/motion.js). Placed instantly at first and on a
+   resize; only a change of selection moves it. */
+.slide-mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.slide-mark.moving {
+  transition:
+    transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1),
+    width 0.24s cubic-bezier(0.2, 0.7, 0.2, 1),
+    height 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.slide-underline {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.slide-fill {
+  background: var(--accent-soft);
+}
+.slide-bar {
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+/* The moving mark stands in for each item's own. */
+.pill-tabs.slides > button.active::after {
+  display: none;
+}
+/* A segmented control's buttons are drawn opaque, one of them filled; with a
+   fill sliding underneath they go clear, and the control keeps their colour.
+   !important because each control's own styles are scoped, and more specific
+   than any shared rule can be. */
+.segmented.slides {
+  background: var(--bg);
+}
+.segmented.slides > button {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+}
+
+.card {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+:root[data-theme='light'] .card {
+  box-shadow: 0 1px 2px rgba(20, 20, 40, 0.05);
+}
+
+/* ── Fields ─────────────────────────────────────────────────────────── */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.field label {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+.field input,
+.field select,
+.field textarea {
+  padding: 8px 12px;
+  background-color: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.93rem;
+  outline: none;
+  transition: border-color 0.12s;
+}
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  border-color: var(--accent);
+}
+/* Explanatory text under a control. Global, not only inside .field: a hint
+   under a switch sits outside any .field, and there it was drawn as body
+   text — full size and full brightness, louder than the setting it explains. */
+.hint {
+  font-size: 0.8rem;
+  color: var(--text-faint);
+  line-height: 1.5;
+}
+/* Under a switch, lined up with the switch's label rather than the switch. */
+.check + .hint {
+  margin-left: 45px;
+  margin-top: 0 !important;
+}
+
+/* Every select gets the same chevron and room for it. Its list is drawn by
+   the system, in the theme's colours — see color-scheme above. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%239a9aa3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 14px;
+  padding-right: 30px !important;
+  cursor: pointer;
+}
+
+/* A text field with its Browse button beside it. Four views defined this
+   identically, and one that forgot had its button wrap under the field. */
+.path-row {
+  display: flex;
+  gap: 8px;
+}
+.path-row input {
+  flex: 1;
+}
+
+.empty {
+  text-align: center;
+  color: var(--text-faint);
+  padding: 60px 20px;
+}
+.empty h3 {
+  color: var(--text-dim);
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.badge.online {
+  background: rgba(var(--success-rgb), 0.13);
+  color: var(--success);
+}
+.badge.offline {
+  background: var(--btn-bg);
+  color: var(--text-dim);
+}
+.badge.warn {
+  background: rgba(var(--warn-rgb), 0.14);
+  color: var(--warn);
+}
+
+h2.page-title {
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* A heading with an icon in front: settings sections, dialog titles. */
+.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.with-icon > svg {
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+/* An icon inside a line of text, sitting on the text's baseline. */
+.inline-icon {
+  display: inline-block;
+  vertical-align: -3px;
+  margin-right: 3px;
+  color: var(--accent-text);
+}
+
+.inline-icon.warn-icon {
+  color: var(--warn);
+}
+
+/* Placeholder shapes while something loads, in place of the word Loading. */
+.skeleton {
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--bg-hover) 25%, var(--bg-active) 50%, var(--bg-hover) 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.3s ease-in-out infinite;
+}
+@keyframes skeleton {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+/* Animations off — Settings → General → Appearance, or the system asking
+   apps to reduce motion (lib/appearance.js sets data-motion): nothing slides,
+   fades or grows. Spinners keep turning; they say something is being done,
+   and a still one reads as stuck. */
+:root[data-motion='off'] *:not(.spin, .spin *),
+:root[data-motion='off'] *::before,
+:root[data-motion='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* A page arriving: a short rise, so the change of place is felt. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Dialogs arriving: the dimming fades in and the dialog rises into place.
+   Two names are in use for the dimmed layer; .backdrop alone is also the
+   blurred art behind a letterboxed cover, which has no role. A dialog with an
+   entrance of its own (the Ctrl+K palette) keeps it: component styles come
+   later in the cascade. */
+.overlay,
+.backdrop[role='presentation'] {
+  animation: fade-in 0.14s ease-out backwards;
+}
+.overlay > :first-child,
+.backdrop[role='presentation'] > :first-child {
+  animation: dialog-in 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+
+/* There for a screen reader, not the eye: a chart's table, say. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Controller navigation on (lib/controller.js): where focus is, plainly —
+   there is no pointer to show it otherwise. Only while the pad or the arrow
+   keys are what is moving it (data-input): after a click, a ring on the
+   button just clicked is noise, and read as something gone wrong. */
+:root[data-controller='on'][data-input='pad'] :focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:root[data-controller='on'][data-input='pad'] .tile:focus {
+  outline-offset: 3px;
+}
+
+/* What is selected from the keyboard or a controller: one ring drawn over
+   everything, on the control's box (lib/focusring.js), so no list or card can
+   clip it, and it slides from one control to the next. It replaces the
+   outlines above wherever it is on; a text field a click put focus in keeps
+   its own focused border. */
+.focus-ring {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 2147483000;
+  border: 2px solid var(--accent);
+  opacity: 0;
+  transition:
+    transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 0.14s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.14s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 0.14s,
+    opacity 0.12s;
+}
+.focus-ring.on {
+  opacity: 1;
+}
+.focus-ring.jump {
+  transition: none;
+}
+:root[data-focus-ring='on'] :focus-visible:not(input, textarea, [contenteditable='true']),
+:root[data-focus-ring='on'][data-controller='on'][data-input='pad'] :focus {
+  outline: none;
+}
+/* Room for the ring when a selected control is scrolled into view. */
+:root[data-focus-ring='on'] :focus {
+  scroll-margin: 12px;
+}

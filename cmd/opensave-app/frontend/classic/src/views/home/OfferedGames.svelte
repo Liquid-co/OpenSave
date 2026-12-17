@@ -1,0 +1,111 @@
+<script>
+  // ── Games a peer syncs that this device has no folder for ─────────
+  //
+  // A peer's game lands here when this device cannot vouch for the folder as
+  // that game's save folder (CVE-2026-103398), and every unknown game does
+  // with "Ask me where to keep it" in Settings. Shown at the top of the page
+  // on purpose: an offer nobody notices is worse than a folder guessed
+  // slightly wrong, because a wrong guess is at least visible and can be
+  // moved afterwards.
+  import { gameList, toast } from '../../lib/stores.js';
+  import { withUndo, hiddenKeys } from '../../lib/undo.js';
+  import { api, native } from '../../lib/api.js';
+  import { t, segments } from '../../lib/i18n.js';
+
+  let offeredGames = [];
+  async function load() {
+    try {
+      offeredGames = (await api.get('/api/offered-games')) ?? [];
+    } catch {
+      offeredGames = [];
+    }
+  }
+  // Refresh with the game list: placing or declining broadcasts a games
+  // update, and so does a peer offering something new. The first run of this
+  // statement is the initial load.
+  $: if ($gameList) load();
+
+  async function place(offer) {
+    const dir = await native.selectDirectory($t('home.offered.folderPrompt', { name: offer.name }));
+    if (!dir) return;
+    try {
+      await api.post(`/api/offered-games/${offer.gameId}/place`, { path: dir });
+      toast($t('home.offered.trackedToast', { name: offer.name }), 'success');
+      await load();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
+
+  function decline(offer) {
+    withUndo({
+      message: $t('home.offered.declineToast', { name: offer.name }),
+      keys: [`offer:${offer.gameId}`],
+      stillThere: () => offeredGames.some((o) => o.gameId === offer.gameId),
+      run: async () => {
+        await api.post(`/api/offered-games/${offer.gameId}/decline`);
+        await load();
+      }
+    });
+  }
+  $: shownOffers = offeredGames.filter((o) => !$hiddenKeys.has(`offer:${o.gameId}`));
+</script>
+
+{#if shownOffers.length > 0}
+  <div class="card offers">
+    <h3>{$t('home.offered.title')}</h3>
+    <p class="intro">{$t('home.offered.intro', { n: shownOffers.length })}</p>
+    {#each shownOffers as offer (offer.gameId + offer.peerId)}
+      <div class="row">
+        <div class="info">
+          <strong>{offer.name}</strong>
+          <span class="hint"
+            >{#each segments($t('home.offered.pathHint'), { path: offer.peerPath }, ['path']) as part}{#if part.bold}<code
+                >{part.text}</code
+              >{:else}{part.text}{/if}{/each}</span
+          >
+        </div>
+        <div class="actions">
+          <button class="btn primary" on:click={() => place(offer)}>{$t('home.offered.chooseFolder')}</button>
+          <button class="btn" on:click={() => decline(offer)}>{$t('home.offered.decline')}</button>
+        </div>
+      </div>
+    {/each}
+  </div>
+{/if}
+
+<style>
+  /* Outlined in the accent because being noticed IS the feature: an offer
+     nobody sees leaves a save silently not syncing, which is worse than a
+     folder guessed wrong. */
+  .offers {
+    border-color: var(--accent);
+  }
+  .intro {
+    color: var(--text-dim);
+    font-size: 0.88rem;
+    margin: 0 0 12px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+  }
+  .info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .info code {
+    word-break: break-all;
+  }
+  .actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+</style>
