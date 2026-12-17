@@ -17,6 +17,9 @@ suite('timeline', () => {
     });
     expect(describe({ kind: 'sent', device: 'Laptop', files: 1 }, now).title).toBe('Laptop took 1 file from here');
     expect(describe({ kind: 'played', durationMs: 72 * 60_000 }, now).title).toBe('Played for 1 h 12 min');
+    expect(describe({ kind: 'played', durationMs: 72 * 60_000 }, now).detail).toBe('On this device');
+    // A session another device told this one of.
+    expect(describe({ kind: 'played', durationMs: 60_000, device: 'Steam Deck' }, now).detail).toBe('On Steam Deck');
     expect(describe({ kind: 'snapshot', comment: 'Synced from peer: Deck (Save changed)', device: 'Deck', auto: true }, now).title).toBe(
       "Kept a copy of Deck's save"
     );

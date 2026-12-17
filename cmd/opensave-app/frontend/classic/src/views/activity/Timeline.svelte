@@ -77,7 +77,8 @@
       case 'played':
         return {
           title: item.durationMs ? { key: 'activity.event.playedFor', params: { length: playLength(item.durationMs) } } : { key: 'activity.event.played', params: {} },
-          detail: { key: 'activity.event.onThisDevice', params: {} }
+          // A session on another device, as that device told this one.
+          detail: device ? { key: 'activity.event.onDevice', params: { device } } : { key: 'activity.event.onThisDevice', params: {} }
         };
       case 'snapshot': {
         if (item.device) return { title: { key: 'activity.event.keptCopy', params: { device } }, detail: null };

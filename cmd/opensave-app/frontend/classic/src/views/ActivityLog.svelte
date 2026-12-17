@@ -14,13 +14,17 @@
 
   // Timeline: what happened to the saves, game by game. Log: every line the
   // app wrote, for when something needs looking into.
+  // The new interface keeps its own views under the same name ('games',
+  // 'events'). This page shows the timeline for those, and keeps them until a
+  // view is chosen here.
   const VIEW_KEY = 'opensave.activityView';
+  const viewOf = (saved) => (saved === 'log' ? 'log' : 'timeline');
   let view = 'timeline';
   try {
-    view = localStorage.getItem(VIEW_KEY) === 'log' ? 'log' : 'timeline';
+    view = viewOf(localStorage.getItem(VIEW_KEY));
   } catch {}
   $: try {
-    localStorage.setItem(VIEW_KEY, view);
+    if (viewOf(localStorage.getItem(VIEW_KEY)) !== view) localStorage.setItem(VIEW_KEY, view);
   } catch {}
 
   // Remembered on this device only; nothing depends on them.

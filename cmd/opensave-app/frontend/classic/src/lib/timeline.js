@@ -45,7 +45,7 @@ export function describe(item, now = new Date()) {
     case 'conflict':
       return { icon: 'alert', title: `Different here and on ${item.device}`, detail: 'Needed a decision', tone: 'warn' };
     case 'played':
-      return { icon: 'play', title: item.durationMs ? `Played for ${playLength(item.durationMs)}` : 'Played', detail: 'On this device', tone: 'ok' };
+      return { icon: 'play', title: item.durationMs ? `Played for ${playLength(item.durationMs)}` : 'Played', detail: item.device ? `On ${item.device}` : 'On this device', tone: 'ok' };
     case 'snapshot': {
       if (item.device) return { icon: 'camera', title: `Kept a copy of ${item.device}'s save`, detail: '', tone: 'muted' };
       const why = snapshotKind({ comment: item.comment, isSystemAuto: item.auto }, now);

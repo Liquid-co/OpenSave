@@ -96,6 +96,54 @@ describe('loadAppearance and saveAppearance', () => {
   });
 });
 
+// The new interface keeps its appearance under the same name, with more in
+// it (cmd/opensave-app/interface.go). Opening this one, or changing something
+// here, must not lose any of it.
+describe('beside the new interface', () => {
+  const fromNew = {
+    family: 'custom:abc123',
+    theme: 'light',
+    accent: 'theme',
+    customAccents: ['#ff0000'],
+    scale: 1.1,
+    motion: true,
+    controller: 'auto',
+    backdrop: 'off',
+    backdropCycle: false,
+    coverColours: false,
+    customThemes: [{ id: 'abc123', name: 'Mine', colours: { background: '#101010', panels: '#202020', text: '#eeeeee', quiet: '#999999', accent: '#33cc99' } }],
+    sameLook: true,
+    deckLayout: 'on'
+  };
+
+  it('keeps everything it cannot show, and what it shows unchanged', () => {
+    const s = memoryStorage({ 'opensave.appearance': JSON.stringify(fromNew) });
+    // What opening this interface does: load, then save what was loaded.
+    saveAppearance(loadAppearance(s), s);
+    expect(JSON.parse(s.data['opensave.appearance'])).toEqual(fromNew);
+  });
+
+  it('writes what is chosen here, and only that', () => {
+    const s = memoryStorage({ 'opensave.appearance': JSON.stringify(fromNew) });
+    saveAppearance({ ...loadAppearance(s), scale: 1.25, theme: 'dark' }, s);
+    expect(JSON.parse(s.data['opensave.appearance'])).toEqual({ ...fromNew, scale: 1.25, theme: 'dark' });
+    // An accent chosen here replaces the theme's own.
+    saveAppearance({ ...loadAppearance(s), accent: 'rose' }, s);
+    expect(JSON.parse(s.data['opensave.appearance'])).toMatchObject({ accent: 'rose', family: 'custom:abc123' });
+  });
+
+  it('comes back to the new interface with nothing lost', async () => {
+    const next = await import('../../../src/lib/appearance.js');
+    const s = memoryStorage();
+    const chosen = next.sanitizeAppearance(fromNew);
+    next.saveAppearance(chosen, s);
+    // A while in this one, with a change made here.
+    saveAppearance(loadAppearance(s), s);
+    saveAppearance({ ...loadAppearance(s), motion: false }, s);
+    expect(next.loadAppearance(s)).toEqual({ ...chosen, motion: false });
+  });
+});
+
 describe('picked accent colours', () => {
   it('takes any colour as an accent, and always shows the one in use', () => {
     const a = sanitizeAppearance({ accent: '#ABC' });

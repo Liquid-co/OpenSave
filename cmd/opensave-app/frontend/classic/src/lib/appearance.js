@@ -167,9 +167,28 @@ export function loadAppearance(storage = globalThis.localStorage) {
   }
 }
 
+// The new interface (cmd/opensave-app/interface.go) keeps its appearance
+// under the same name, with more in it: its themes, the Library's background,
+// an accent that is the theme's own. This one shows what it can of that and
+// keeps the rest as it found it, writing only what is chosen here, so trying
+// the new interface and coming back loses nothing on either side.
 export function saveAppearance(v, storage = globalThis.localStorage) {
   try {
-    storage?.setItem(KEY, JSON.stringify(sanitizeAppearance(v)));
+    const next = sanitizeAppearance(v);
+    let stored = null;
+    try {
+      stored = JSON.parse(storage?.getItem(KEY) ?? 'null');
+    } catch {}
+    const kept = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+    const asRead = sanitizeAppearance(kept);
+    const out = { ...kept };
+    for (const [field, value] of Object.entries(next)) {
+      // Unchanged from what was made of the stored value: the stored one
+      // stays, even where this interface could not show it.
+      if (field in kept && JSON.stringify(asRead[field]) === JSON.stringify(value)) continue;
+      out[field] = value;
+    }
+    storage?.setItem(KEY, JSON.stringify(out));
   } catch {
     // Storage refused (private mode, full): the choice lasts until restart.
   }
