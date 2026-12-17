@@ -29,6 +29,7 @@
   import { systemReducesMotion } from '../../../lib/motion.js';
   import { sidebar, chooseSidebar, SIDEBAR_MODES } from '../../../lib/shell.js';
   import { t } from '../../../lib/i18n.js';
+  import { native } from '../../../lib/api.js';
 
   const set = (patch) => appearance.update((v) => ({ ...v, ...patch }));
   const themeIcons = { dark: Moon, light: Sun, system: MonitorCog };
@@ -74,6 +75,23 @@
   function outside(e) {
     if (wheelOpen && pickerEl && !pickerEl.contains(e.target)) wheelOpen = false;
   }
+
+  // The way back to the classic interface (cmd/opensave-app/interface.go),
+  // while this one is being tried. Offered only in the app, and only in a
+  // build that has it. The window reloads into it, so the call comes back
+  // only if the switch was refused.
+  let interfaces = null;
+  native
+    .interfaces()
+    .then((v) => (interfaces = v))
+    .catch(() => {});
+  async function useClassic() {
+    try {
+      await native.useInterface('classic');
+    } catch (e) {
+      toast($t('settings.interface.failed', { error: e?.message ?? String(e) }), 'error');
+    }
+  }
 </script>
 
 <svelte:window on:pointerdown={outside} on:keydown={(e) => wheelOpen && e.key === 'Escape' && (e.stopPropagation(), (wheelOpen = false))} />
@@ -82,6 +100,13 @@
 {#if editing}
   <ThemeEditor theme={editing.theme} isNew={editing.isNew} on:done={() => (editing = null)} />
 {:else}
+{#if interfaces?.available?.includes('classic')}
+  <SettingGroup title={$t('settings.interface.title')}>
+    <SettingRow id="interface" label={$t('settings.interface.classic')} hint={$t('settings.interface.classicHint')}>
+      <button class="btn small" on:click={useClassic}>{$t('settings.interface.useClassic')}</button>
+    </SettingRow>
+  </SettingGroup>
+{/if}
 <SettingGroup title={$t('settings.appearance.theme')}>
   <SettingRow id="theme" label={$t('settings.appearance.themes')} hint={$t('settings.appearance.themesHint')} under>
     <div class="theme-tools">

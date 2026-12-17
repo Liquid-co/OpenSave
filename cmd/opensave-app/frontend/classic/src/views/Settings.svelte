@@ -285,6 +285,22 @@
     }
   }
 
+  // The new interface, to try (cmd/opensave-app/interface.go). Offered only in
+  // the app, and only in a build that has it. The window reloads into it, so
+  // the call comes back only if the switch was refused.
+  let interfaces = null;
+  native
+    .interfaces()
+    .then((v) => (interfaces = v))
+    .catch(() => {});
+  async function tryNewInterface() {
+    try {
+      await native.useInterface('new');
+    } catch (e) {
+      toast($t('settings.interface.failed', { error: e?.message ?? String(e) }), 'error');
+    }
+  }
+
   // Turning hosting off should also hide addresses left on screen.
   $: if (draft && !draft.hostRelay && relayInfoShown) relayInfoShown = false;
 </script>
@@ -370,6 +386,15 @@
     <div class="card" style="margin-top: 14px;">
       <h3 class="section-title with-icon"><Palette size={17} />{$t('settings.general.appearance')}</h3>
       <AppearanceOptions />
+      {#if interfaces?.available?.includes('new')}
+        <div class="guide-row">
+          <div>
+            <strong>{$t('settings.interface.new')}</strong>
+            <p class="hint">{$t('settings.interface.newHint')}</p>
+          </div>
+          <button class="btn small" on:click={tryNewInterface}>{$t('settings.interface.tryNew')}</button>
+        </div>
+      {/if}
     </div>
 
     <!-- Using OpenSave from a gamepad: a Steam Deck, a handheld, a pad on a

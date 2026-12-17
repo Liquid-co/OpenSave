@@ -216,5 +216,11 @@ export const native = {
   systemAccent: () => app()?.SystemAccent?.() ?? Promise.resolve(''),
   // The native window's colour behind the page (Wails runtime; absent in a browser).
   setWindowBackground: (r, g, b) => globalThis.runtime?.WindowSetBackgroundColour?.(r, g, b, 255),
+  // Which interface the window shows and which the app has, as
+  // {current, available} (cmd/opensave-app/interface.go); null in a browser.
+  interfaces: () => app()?.Interface?.() ?? Promise.resolve(null),
+  // Switches to the classic or the new interface. The window reloads into it,
+  // so this settles only if the switch was refused.
+  useInterface: (name) => app()?.UseInterface?.(name) ?? Promise.reject(new Error('not available in browser preview')),
   isWails: () => !!app()
 };
