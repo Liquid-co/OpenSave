@@ -62,11 +62,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26"
-      # cmd/opensave-app embeds frontend/dist (built by wails); stub it so
-      # vet/test can compile the package without a frontend toolchain.
+      # cmd/opensave-app embeds frontend/dist and dist-classic (built by wails);
+      # stub them so vet/test can compile the package without a frontend
+      # toolchain.
       - name: Stub embedded frontend assets
         shell: bash
-        run: mkdir -p cmd/opensave-app/frontend/dist && echo stub > cmd/opensave-app/frontend/dist/.stub
+        run: mkdir -p cmd/opensave-app/frontend/dist cmd/opensave-app/frontend/dist-classic && echo stub > cmd/opensave-app/frontend/dist/.stub && echo stub > cmd/opensave-app/frontend/dist-classic/.stub
       - name: Vet
         run: go vet ./...
       # Nothing else here compiles for macOS, which only the release build
@@ -127,7 +128,7 @@ jobs:
           go-version: "1.26"
       - name: Stub embedded frontend assets
         shell: bash
-        run: mkdir -p cmd/opensave-app/frontend/dist && echo stub > cmd/opensave-app/frontend/dist/.stub
+        run: mkdir -p cmd/opensave-app/frontend/dist cmd/opensave-app/frontend/dist-classic && echo stub > cmd/opensave-app/frontend/dist/.stub && echo stub > cmd/opensave-app/frontend/dist-classic/.stub
       - name: E2E shard ${{ matrix.shard }} of 3 (race detector)
         shell: bash
         env:

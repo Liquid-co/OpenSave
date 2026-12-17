@@ -3,7 +3,7 @@
 package main
 
 import (
-	"embed"
+	_ "embed"
 	"fmt"
 	"os"
 	"runtime"
@@ -15,9 +15,6 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
-
-//go:embed all:frontend/dist
-var assets embed.FS
 
 //go:embed build/appicon.png
 var appIcon []byte
@@ -49,6 +46,8 @@ func main() {
 	tuneGC()
 
 	app := NewApp()
+	// The classic interface or the new one: see interface.go.
+	app.ui = loadInterfaces()
 
 	err := wails.Run(&options.App{
 		Title:     "OpenSave",
@@ -57,7 +56,7 @@ func main() {
 		MinWidth:  960,
 		MinHeight: 600,
 		AssetServer: &assetserver.Options{
-			Assets: assets,
+			Assets: app.ui,
 		},
 		BackgroundColour: &options.RGBA{R: 12, G: 12, B: 13, A: 1},
 		Frameless:        true,

@@ -43,6 +43,9 @@ type App struct {
 	// the address, the boot error, the version updated from — is read only
 	// after this, never while it is being written (see started).
 	ready chan struct{}
+
+	// ui is the classic interface or the new one (interface.go).
+	ui *interfaces
 }
 
 // NewApp creates the App shell (daemon boots in startup).
@@ -482,6 +485,23 @@ func (a *App) UserBusy() bool { return userIsBusy() }
 // "#rrggbb", or "" where there is none to read (Appearance offers it only
 // when there is one).
 func (a *App) SystemAccent() string { return systemAccent() }
+
+// Interface says which interface the window shows, "classic" or "new", and
+// which this build has: Settings offers the other only when there is one.
+func (a *App) Interface() map[string]any {
+	return map[string]any{"current": a.ui.Current(), "available": a.ui.Available()}
+}
+
+// UseInterface switches the window to the classic or the new interface and
+// keeps the choice for the next launch. The window reloads into it; games,
+// saves and settings are the same in both (interface.go).
+func (a *App) UseInterface(name string) error {
+	if err := a.ui.Use(name); err != nil {
+		return err
+	}
+	runtime.WindowReloadApp(a.ctx)
+	return nil
+}
 
 func (a *App) WindowMinimise() { runtime.WindowMinimise(a.ctx) }
 func (a *App) WindowToggleMaximise() {
