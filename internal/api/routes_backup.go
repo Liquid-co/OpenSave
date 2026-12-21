@@ -159,8 +159,13 @@ func extractSingleFile(zipPath, entryName, destRel, savePath string) error {
 		// The same check the whole-archive path has always made; this one
 		// joined the name straight on. Matching an entry in the archive is not
 		// protection when the archive is what an attacker controls.
-		clean := filepath.Clean(filepath.FromSlash(want))
-		if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || filepath.IsAbs(clean) {
+		//
+		// Written at destRel, not at the entry's own name: for a file of an
+		// extra save location the name carries the location prefix, and joined
+		// on whole it put the file in "<location>/.opensave-locations/<name>/",
+		// where nothing reads it, while reporting the restore a success.
+		clean := filepath.Clean(filepath.FromSlash(strings.ReplaceAll(destRel, "\\", "/")))
+		if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || filepath.IsAbs(clean) {
 			return fmt.Errorf("file %q in this snapshot points outside the save folder", entryName)
 		}
 		destPath := filepath.Join(savePath, clean)
