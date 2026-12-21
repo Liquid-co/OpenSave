@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/opensave/opensave/internal/delta"
-	"github.com/opensave/opensave/internal/snapshot"
 	"github.com/opensave/opensave/internal/store"
 )
 
@@ -184,7 +183,7 @@ func setupEngine(t *testing.T) *engineEnv {
 	}
 
 	transport := &fakeTransport{remoteDir: remoteDir}
-	eng := New(s, snapshot.New(s), transport)
+	eng := New(s, keepingNothing(s), transport)
 	return &engineEnv{engine: eng, store: s, transport: transport, localDir: localDir, remoteDir: remoteDir, peer: peer}
 }
 

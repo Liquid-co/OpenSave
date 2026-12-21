@@ -74,6 +74,12 @@
           {/each}
         </ul>
       {/if}
+      {#if preview?.kept}
+        <p class="quiet">{$t('restore.kept', { n: preview.kept })}</p>
+      {/if}
+      {#if preview?.notWritten}
+        <p class="quiet">{$t('restore.notWritten', { n: preview.notWritten })}</p>
+      {/if}
       {#if preview?.unplaced?.length}
         <p class="quiet">
           {$t('restore.unplaced', { names: preview.unplaced.map((n) => `“${n}”`).join(', ') })}

@@ -9,7 +9,15 @@
   // would reach, so the rule and its effect are on screen together.
   import { onDestroy } from 'svelte';
   import { api } from '../../lib/api.js';
-  import { addExclusion, addNegation, removeDirectExclusion } from '../../lib/ignorerules.js';
+  import {
+    addExclusion,
+    addNegation,
+    removeDirectExclusion,
+    isOnlyChosen,
+    setOnlyChosen,
+    hasRules
+  } from '../../lib/ignorerules.js';
+  import { askConfirm } from '../../lib/stores.js';
   import { t } from '../../lib/i18n.js';
   import Spinner from '../../components/ui/Spinner.svelte';
   import Chevron from '../../components/ui/Chevron.svelte';
@@ -19,6 +27,8 @@
   export let value = '';
   /** Whether the game has folders besides its save folder. */
   export let severalFolders = false;
+  /** Whether one of those is the game's registry location. */
+  export let hasRegistry = false;
 
   let showFiles = false;
   let saveFiles = null;
@@ -47,11 +57,30 @@
     if (showFiles && saveFiles === null) await refresh(value ?? '');
   }
 
+  // "Sync and restore only the files I choose". With it on, the count of what
+  // is excluded is the thing to watch — a list that excludes every file syncs
+  // nothing and makes every restore a no-op — so the files are read whenever
+  // it is on, picker open or not.
+  $: onlyChosen = isOnlyChosen(value);
+  $: watching = showFiles || onlyChosen;
+  $: noneSync = onlyChosen && !!saveFiles?.length && !truncated && excludedCount === saveFiles.length;
+
+  async function toggleOnlyChosen() {
+    if (!onlyChosen && hasRules(value)) {
+      const ok = await askConfirm($t('game.ignore.onlyChosenConfirm'), {
+        title: $t('game.ignore.onlyChosenConfirmTitle'),
+        confirmText: $t('game.ignore.onlyChosenConfirmAction')
+      });
+      if (!ok) return;
+    }
+    value = setOnlyChosen(value, !onlyChosen, hasRegistry);
+  }
+
   // Typing in the box re-judges the list, but not on every keystroke.
   let previewTimer = null;
   let lastPreviewed = null;
   onDestroy(() => clearTimeout(previewTimer));
-  $: if (showFiles && value !== lastPreviewed) {
+  $: if (watching && value !== lastPreviewed) {
     lastPreviewed = value;
     clearTimeout(previewTimer);
     const text = value ?? '';
@@ -98,14 +127,27 @@
     {$t('game.ignore.patterns1')}<code>.gitignore</code>{$t('game.ignore.patterns2')}<code>Config.gs</code>{$t('game.ignore.patterns3')}<code>/Config.gs</code>{$t('game.ignore.patterns4')}<code>*.log</code>{$t('game.ignore.patterns5')}<code>logs/</code>{$t('game.ignore.patterns6')}<code>!keep.log</code>{$t('game.ignore.patterns7')}
   </span>
   <span class="hint">
-    <strong>{$t('game.ignore.stillBackedUp1')}</strong>{$t('game.ignore.stillBackedUp2')}
+    <strong>{$t('game.ignore.leftAlone1')}</strong>{$t('game.ignore.leftAlone2')}
   </span>
+
+  <label class="check only-chosen">
+    <input type="checkbox" checked={onlyChosen} on:click|preventDefault={toggleOnlyChosen} />
+    {$t('game.ignore.onlyChosen')}
+  </label>
+  {#if onlyChosen}
+    <span class="hint">
+      {$t('game.ignore.onlyChosenHint1')}<code>!*.sav</code>{$t('game.ignore.onlyChosenHint2')}
+    </span>
+    {#if noneSync}
+      <p class="hint warn">{$t('game.ignore.onlyChosenNone')}</p>
+    {/if}
+  {/if}
 
   <div class="picker-head">
     <button class="btn small" on:click={togglePicker}>
       <Chevron open={showFiles} /> {$t('game.ignore.pick')}
     </button>
-    {#if showFiles && saveFiles}
+    {#if watching && saveFiles}
       <span class="hint picker-count">
         {$t('game.ignore.excludedCount', { n: excludedCount, total: saveFiles.length })}
         {#if truncated}{$t('game.ignore.truncated', { n: saveFiles.length })}{/if}
@@ -232,5 +274,11 @@
   }
   .err {
     color: var(--danger, var(--danger));
+  }
+  .only-chosen {
+    margin-top: 12px;
+  }
+  .warn {
+    color: var(--warn, var(--accent));
   }
 </style>

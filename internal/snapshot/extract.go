@@ -74,6 +74,11 @@ func extractAll(jobs []extractJob, onDrive string, progress Progress) error {
 		report = func(done, total int) { progress(PhaseWriting, done, total) }
 	}
 	st, err := iopar.RunKind(context.Background(), driveKindOf(onDrive), len(files), func(i int) error {
+		if extractFault != nil {
+			if err := extractFault(files[i].dest); err != nil {
+				return err
+			}
+		}
 		return writeEntry(files[i].f, files[i].dest)
 	}, report)
 	lastExtract.Store(&st)
@@ -83,6 +88,11 @@ func extractAll(jobs []extractJob, onDrive string, progress Progress) error {
 // driveKindOf is iopar.DriveKind; a variable, so a test can compare one at a
 // time with many on the same drive.
 var driveKindOf = iopar.DriveKind
+
+// extractFault, when set, is asked before each file is written and fails the
+// extraction with what it returns: how a test makes a disk refuse part-way.
+// Always nil outside tests.
+var extractFault func(dest string) error
 
 // lastExtract is how the last extraction went, for a test to report.
 var lastExtract atomic.Pointer[iopar.Stats]

@@ -212,12 +212,20 @@ func rootOfEntry(entry string) (string, bool) {
 // failure this whole layout exists to avoid, and it would do so during a
 // restore — the operation someone reaches for when things have already gone
 // wrong.
-func UnzipRoots(zipPath, primary string, extra map[string]string) (unplaced []string, err error) {
-	return UnzipRootsProgress(zipPath, primary, extra, nil)
+//
+// The files keep names are left as they are in every location: not removed,
+// not written over, not written when missing. A main save that is one file is
+// the save, and is never kept.
+func UnzipRoots(zipPath, primary string, extra map[string]string, keep Keep) (unplaced []string, err error) {
+	return UnzipRootsProgress(zipPath, primary, extra, keep, nil)
 }
 
 // UnzipRootsProgress is UnzipRoots telling progress how far it is.
-func UnzipRootsProgress(zipPath, primary string, extra map[string]string, progress Progress) (unplaced []string, err error) {
+func UnzipRootsProgress(zipPath, primary string, extra map[string]string, keep Keep, progress Progress) (unplaced []string, err error) {
+	keep, err = guardKeep(keep)
+	if err != nil {
+		return nil, err
+	}
 	// Every location this can write into, dropped from the hash cache. See
 	// UnzipTo for why this is defence in depth rather than the guard that is
 	// currently doing the work.
@@ -235,13 +243,17 @@ func UnzipRootsProgress(zipPath, primary string, extra map[string]string, progre
 	if err := CheckExtractable(zipPath); err != nil {
 		return nil, err
 	}
+	// And one that would have to write where a file it leaves alone stands.
+	if err := checkKeptClashes(zipPath, restoreTargets(primary, extra), isFilePath(primary), keep); err != nil {
+		return nil, err
+	}
 
 	roots, err := ArchivedRoots(zipPath)
 	if err != nil {
 		return nil, err
 	}
 	if len(roots) == 0 {
-		return nil, UnzipToProgress(zipPath, primary, progress)
+		return nil, unzipTo(zipPath, primary, keep, progress)
 	}
 
 	r, err := zip.OpenReader(zipPath)
@@ -272,7 +284,7 @@ func UnzipRootsProgress(zipPath, primary string, extra map[string]string, progre
 		if err := mkdirMarked(primary); err != nil {
 			return nil, err
 		}
-		if err := clearSavePathGuarded(primary); err != nil {
+		if err := clearSavePathGuarded(primary, keepIn(keep, "")); err != nil {
 			return nil, fmt.Errorf("clear %s: %w", primary, err)
 		}
 	}
@@ -301,7 +313,7 @@ func UnzipRootsProgress(zipPath, primary string, extra map[string]string, progre
 				if err := mkdirMarked(target); err != nil {
 					return nil, err
 				}
-				if err := clearSavePathGuarded(target); err != nil {
+				if err := clearSavePathGuarded(target, keepIn(keep, name)); err != nil {
 					return nil, fmt.Errorf("clear %s: %w", target, err)
 				}
 				cleared[name] = true
@@ -313,6 +325,15 @@ func UnzipRootsProgress(zipPath, primary string, extra map[string]string, progre
 					return nil, err
 				}
 				continue
+			}
+		}
+		if !f.FileInfo().IsDir() && (isRoot || !primaryIsFile) {
+			location := ""
+			if isRoot {
+				location = name
+			}
+			if keep(location, entry) {
+				continue // left as it is on disk, or missing (see Keep)
 			}
 		}
 		jobs = append(jobs, extractJob{f: f, destDir: target, rel: entry})

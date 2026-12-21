@@ -139,7 +139,9 @@ func newRaceFixture(t *testing.T, withExtra bool) *raceFixture {
 			t.Fatal(err)
 		}
 	}
-	e.Sync = syncengine.New(s, snapshot.New(s), f.a)
+	snaps := snapshot.New(s)
+	snaps.KeepFor = func(store.Game) snapshot.Keep { return snapshot.KeepNothing }
+	e.Sync = syncengine.New(s, snaps, f.a)
 	res, err := e.Sync.SyncWithPeer(context.Background(), f.gameID, f.peer)
 	if err != nil || res.Status != "in_sync" {
 		t.Fatalf("setup: the two devices are not in sync: %+v, %v", res, err)

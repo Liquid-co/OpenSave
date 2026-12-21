@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/opensave/opensave/internal/snapshot"
 	"github.com/opensave/opensave/internal/store"
 )
 
@@ -58,7 +57,7 @@ func TestKeepMine_SurvivesASyncBeforeThePeerDecides(t *testing.T) {
 // Kept across a restart: a PC switched off overnight keeps its choice.
 func TestKeepMine_SurvivesARestart(t *testing.T) {
 	env := keptMine(t)
-	restarted := New(env.store, snapshot.New(env.store), env.transport)
+	restarted := New(env.store, keepingNothing(env.store), env.transport)
 	if _, err := restarted.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
 		t.Fatal(err)
 	}

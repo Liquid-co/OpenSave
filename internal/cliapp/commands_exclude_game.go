@@ -109,7 +109,7 @@ func cmdIgnore(d *daemon.Daemon, args []string) int {
 		fmt.Println("  " + p)
 	}
 	fmt.Println()
-	note("These files stay on the device that has them. They are still captured in snapshots.")
+	note("These files stay on the device that has them. They are still captured in snapshots, and restores leave them as they are.")
 	fmt.Println()
 	return 0
 }
@@ -119,7 +119,9 @@ func saveIgnore(d *daemon.Daemon, asJSON bool, gameID, gameName string, lines []
 	if err != nil {
 		return fail(asJSON, err)
 	}
-	oldIgnore := game.SyncIgnore
+	// The rules the last-snapshot hash was recorded under, as the watcher
+	// applies them: with the game database's settings files.
+	oldIgnore := d.IgnoreText(game)
 	game.SyncIgnore = strings.Join(lines, "\n")
 
 	// Same reset the API performs: the recorded agreement was measured over a
@@ -186,5 +188,6 @@ Patterns are written like a .gitignore:
 Matching ignores case. Set the same patterns on your other devices — each
 applies its own, and a device without them is unaffected.
 
-Excluded files are still captured in snapshots and restored by rollbacks;
-these rules decide what SYNCS, nothing else.`
+Excluded files are still captured in snapshots, and restores leave them as
+they are: a rollback never deletes or overwrites one. Restore one on its own
+with "opensave files <gameId> <snapId> <path>".`

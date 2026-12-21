@@ -378,10 +378,11 @@ a .gitignore: a bare name matches at any depth, a leading / anchors to the top
 of the save folder, a trailing / means a folder and its contents, and a leading
 ! re-includes something an earlier line excluded. Matching ignores case.
 .IP
-These rules decide what SYNCS and nothing else \(em excluded files are still
-captured in snapshots and restored by rollbacks, so an exclusion can never be
-the thing that loses one. Each device applies its own list; set the same
-patterns on both.
+Excluded files are still captured in snapshots, so an exclusion can never be
+the thing that loses one, and restores leave them as they are: a rollback
+never deletes or overwrites an excluded file. Restore one on its own with
+\fBfiles\fR \fIgameId snapId path\fR.
+Each device applies its own list; set the same patterns on both.
 .TP
 .BI "ignore " "gameId clear"
 Remove every pattern.

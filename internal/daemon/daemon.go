@@ -19,6 +19,7 @@ import (
 	"github.com/opensave/opensave/internal/config"
 	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/drain"
+	"github.com/opensave/opensave/internal/ignore"
 	"github.com/opensave/opensave/internal/logging"
 	"github.com/opensave/opensave/internal/p2p"
 	"github.com/opensave/opensave/internal/p2p/syncengine"
@@ -198,6 +199,11 @@ func New(opts Options) (*Daemon, error) {
 	// A restore or a branch switch rewrites a save folder; nothing syncing it
 	// may read it half-way (syncengine/settle.go).
 	snaps.WriteGate = d.P2P.Sync.Writing
+	// What every restore and branch switch leaves alone: the files this
+	// device's rules exclude from syncing (snapshot.Keep).
+	snaps.KeepFor = func(g store.Game) snapshot.Keep {
+		return snapshot.KeepMatching(ignore.Parse(d.IgnoreText(g)))
+	}
 	// How far a restore has come, for the window (restoreprogress.go).
 	snaps.OnRestoreProgress = d.noteRestoreProgress
 

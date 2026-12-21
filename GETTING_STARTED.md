@@ -320,8 +320,9 @@ Upper and lower case do not matter. Set the same list on your other devices —
 each machine applies its own.
 
 **Excluding a file never stops it being backed up.** Snapshots still capture
-it, and a restore brings it back. Excluding only stops it travelling between
-machines.
+it, and restoring a snapshot leaves it as it is — restore it on its own from
+the snapshot to bring it back. Excluding stops it travelling between machines and
+being changed by a restore.
 
 One thing to know: a pattern applies to *every* folder of that game, so if the
 same filename exists in two of its save locations it is excluded in both.

@@ -929,6 +929,8 @@ func printRestorePreview(d *daemon.Daemon, gameID, snapshotID string, asJSON boo
 	if preview.Identical() {
 		success("Your save already matches %s", accent(snapshotID))
 		note("restoring it would change nothing")
+	} else if len(preview.Changes) == 0 {
+		success("Your save already matches %s, apart from the files a restore leaves alone", accent(snapshotID))
 	} else {
 		fmt.Printf("Restoring %s would:\n\n", accent(snapshotID))
 		verbs := map[string]string{
@@ -957,6 +959,12 @@ func printRestorePreview(d *daemon.Daemon, gameID, snapshotID string, asJSON boo
 	}
 	for _, name := range preview.Unplaced {
 		note(fmt.Sprintf("the %q location has no folder on this device; a restore leaves its files out", name))
+	}
+	if preview.Kept > 0 {
+		note(fmt.Sprintf("%s excluded from syncing here would stay as they are", plural(preview.Kept, "file", "files")))
+	}
+	if preview.NotWritten > 0 {
+		note(fmt.Sprintf("%s excluded from syncing here would not be restored, being missing; restore one on its own with `opensave files`", plural(preview.NotWritten, "file", "files")))
 	}
 	return 0
 }

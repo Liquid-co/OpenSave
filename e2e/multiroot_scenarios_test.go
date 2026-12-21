@@ -878,10 +878,11 @@ func TestIgnore_AddingARuleLaterShouldNotHoldUpTheSave(t *testing.T) {
 	}
 }
 
-// Exclusions govern syncing only. Snapshots keep everything, because
-// restoring empties the folder first — a file left out of snapshots would be
-// destroyed by the first rollback.
-func TestIgnore_ExcludedFilesAreStillSnapshottedAndRestored(t *testing.T) {
+// Exclusions govern syncing and what a restore changes. Snapshots keep
+// everything — a file left out of snapshots could never be brought back — and
+// a rollback leaves excluded files as they are, so restoring one on its own is
+// how it comes back.
+func TestIgnore_ExcludedFilesAreSnapshottedAndLeftAloneByRestores(t *testing.T) {
 	a := testutil.NewTestDaemon(t, "IgnoreSnap")
 	a.WriteSave("Progress.gs", "v1")
 	a.WriteSave("Config.gs", "my machine")
@@ -905,8 +906,13 @@ func TestIgnore_ExcludedFilesAreStillSnapshottedAndRestored(t *testing.T) {
 	if got := a.ReadSave("Progress.gs"); got != "v1" {
 		t.Errorf("save = %q, want v1", got)
 	}
+	if got := a.ReadSave("Config.gs"); got != "ruined" {
+		t.Errorf("the rollback changed the excluded file to %q — it must leave it as it is", got)
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/snapshot/"+snap.ID+"/restore-file",
+		map[string]string{"relPath": "Config.gs"}, nil)
 	if got := a.ReadSave("Config.gs"); got != "my machine" {
-		t.Errorf("the excluded file was not in the snapshot (%q) — restoring would have destroyed it", got)
+		t.Errorf("the excluded file was not in the snapshot (%q) — restoring it on its own must bring it back", got)
 	}
 }
 
@@ -983,10 +989,9 @@ func TestIgnore_AppliesToExtraLocationsToo(t *testing.T) {
 }
 
 // The promise the whole exclusion feature rests on: a rule stops a file
-// travelling, and never stops it being backed up. Rollback empties a folder
-// before putting the snapshot back, so a file left out of snapshots would be
-// destroyed by the first restore — and the folders that just started applying
-// exclusions are exactly the ones where that has never been checked.
+// travelling, and never stops it being backed up — in the extra locations
+// too, which are the folders where that was checked last. A rollback leaves
+// the excluded file as it is, and the snapshot still holds it.
 func TestIgnore_ExcludedFilesInExtraLocationsAreStillSnapshotted(t *testing.T) {
 	td := testutil.NewTestDaemon(t, "IgnoreSnap")
 	td.WriteSave("save.dat", "v1")
@@ -1022,9 +1027,13 @@ func TestIgnore_ExcludedFilesInExtraLocationsAreStillSnapshotted(t *testing.T) {
 	if got := readIn(cfg, "settings.ini"); got != "shared v1" {
 		t.Errorf("the location's synced file was not restored: %q", got)
 	}
+	if got := readIn(cfg, "Config.gs"); got != "ruined" {
+		t.Errorf("the rollback changed the EXCLUDED file in the extra location to %q — it must leave it as it is", got)
+	}
+	td.API(http.MethodPost, "/api/games/"+gameID+"/snapshot/"+snap.ID+"/restore-file",
+		map[string]string{"relPath": ".opensave-locations/config/Config.gs"}, nil)
 	if got := readIn(cfg, "Config.gs"); got != "this machine only" {
-		t.Errorf("the EXCLUDED file in the extra location was not restored: %q — "+
-			"rollback empties the folder first, so anything missing from the snapshot is destroyed", got)
+		t.Errorf("the EXCLUDED file in the extra location was not in the snapshot: restoring it on its own gave %q", got)
 	}
 }
 

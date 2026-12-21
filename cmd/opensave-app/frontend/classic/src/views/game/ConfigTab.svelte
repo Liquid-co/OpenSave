@@ -173,7 +173,12 @@
       </label>
       <span class="hint device-hint">{$t('game.config.deviceSettingsHint')}</span>
     {/if}
-    <SyncIgnoreEditor {game} bind:value={cfg.syncIgnore} severalFolders={locations.length > 0} />
+    <SyncIgnoreEditor
+      {game}
+      bind:value={cfg.syncIgnore}
+      severalFolders={locations.length > 0}
+      hasRegistry={locations.some((l) => l.name === 'registry')}
+    />
     <SaveLocations {game} {runner} bind:locations />
     <div class="save">
       <button class="btn primary" disabled={$busy} on:click={save}>{$t('game.config.saveBtn')}</button>

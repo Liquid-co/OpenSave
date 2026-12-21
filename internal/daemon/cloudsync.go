@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/opensave/opensave/internal/ignore"
 	"os"
 	"path/filepath"
 	"sort"
@@ -796,8 +795,8 @@ func (d *Daemon) pullFromCloud(game store.Game, fileName, deviceName string, cha
 		d.recordImportedFiles(snapID, destPath)
 	}
 	// Another device's save: the files this device keeps for itself stay
-	// its own. See Manager.RestoreKeeping.
-	if _, err := d.Snapshots.RestoreKeeping(game.ID, snapID, ignore.Parse(d.IgnoreText(game))); err != nil {
+	// its own, as in every restore (snapshot.Keep).
+	if _, err := d.Snapshots.Restore(game.ID, snapID); err != nil {
 		// Not kept as one of this device's own: a save it already holds is not
 		// offered again, and this one never got here.
 		if imported {

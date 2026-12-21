@@ -51,7 +51,8 @@ func (d *Daemon) SnapshotWithBaseline(gameID, comment string, isSystemAuto bool)
 // LastSnapshotHashUnder restates a game's last-snapshot hash under the
 // exclusion rules it has just been given (game.SyncIgnore), or returns "" when
 // that cannot be done safely. oldIgnore is the rules the hash was recorded
-// under.
+// under: IgnoreText of the game as it was, which is what the watcher hashes
+// with — the written rules and the game database's settings files both.
 //
 // The recorded value was taken over the old rules, so it can never match
 // again. Cleared, the next file event of any kind — a log written into a
@@ -85,10 +86,14 @@ func (d *Daemon) LastSnapshotHashUnder(game store.Game, oldIgnore string) string
 	if watcher.ContentHash(m, oldIgnore) != game.LastManifestHash {
 		return "" // changed since the last snapshot: the next one takes it
 	}
-	if bringsBack(m, ignore.Parse(oldIgnore), ignore.Parse(game.SyncIgnore)) {
+	// The new rules as the watcher will apply them. game.SyncIgnore alone
+	// leaves out the settings files, so for a recognised game whose settings
+	// file exists the hash never matched and every edit cleared it.
+	newIgnore := d.IgnoreText(game)
+	if bringsBack(m, ignore.Parse(oldIgnore), ignore.Parse(newIgnore)) {
 		return ""
 	}
-	return watcher.ContentHash(m, game.SyncIgnore)
+	return watcher.ContentHash(m, newIgnore)
 }
 
 // LocationsChanged restates a game's last-snapshot hash after one of its save
@@ -120,8 +125,11 @@ func (d *Daemon) LocationsChanged(gameID string, oldRoots map[string]string) {
 		m, failures, err := delta.BuildMultiManifest(game.SavePath, roots)
 		return m, err == nil && len(failures) == 0
 	}
+	// Hashed as the watcher hashes: with the settings files the game database
+	// names, not the written rules alone.
+	rules := d.IgnoreText(game)
 	before, ok := build(oldRoots)
-	if !ok || watcher.ContentHash(before, game.SyncIgnore) != game.LastManifestHash {
+	if !ok || watcher.ContentHash(before, rules) != game.LastManifestHash {
 		return // changed since the last snapshot: the next one takes it
 	}
 	after, ok := build(newRoots)
@@ -133,7 +141,7 @@ func (d *Daemon) LocationsChanged(gameID string, oldRoots map[string]string) {
 			return // a location that brings files: snapshotted, as it should be
 		}
 	}
-	_ = d.Store.SetLastManifestHash(gameID, watcher.ContentHash(after, game.SyncIgnore))
+	_ = d.Store.SetLastManifestHash(gameID, watcher.ContentHash(after, rules))
 }
 
 // bringsBack reports whether any path in m was excluded by the old rules and

@@ -38,7 +38,7 @@ func TestClearSavePathRefusesAProfileRoot(t *testing.T) {
 			t.Fatalf("%q exists on this machine — pick a name that does not, or this test "+
 				"could delete something real when the guard is broken", p)
 		}
-		err := clearSavePathGuarded(p)
+		err := clearSavePathGuarded(p, keepIn(KeepNothing, ""))
 		if err == nil {
 			t.Errorf("clearSavePathGuarded(%q) returned nil — a restore would empty a profile root", p)
 			continue
@@ -55,7 +55,7 @@ func TestClearSavePathRefusesAProfileRoot(t *testing.T) {
 // half-configured game has, and the unguarded version would Stat("") and
 // return nil, so a restore would carry on believing it had cleared something.
 func TestClearSavePathRefusesAnEmptyPath(t *testing.T) {
-	if err := clearSavePathGuarded(""); err == nil {
+	if err := clearSavePathGuarded("", keepIn(KeepNothing, "")); err == nil {
 		t.Error("an empty save path was accepted for clearing")
 	}
 }
@@ -75,7 +75,7 @@ func TestClearSavePathStillEmptiesARealSaveFolder(t *testing.T) {
 		}
 	}
 
-	if err := clearSavePathGuarded(save); err != nil {
+	if err := clearSavePathGuarded(save, keepIn(KeepNothing, "")); err != nil {
 		t.Fatalf("a genuine save folder was refused: %v", err)
 	}
 	entries, err := os.ReadDir(save)
@@ -100,7 +100,7 @@ func TestClearSavePathHandlesASingleFileSave(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := clearSavePathGuarded(target); err != nil {
+	if err := clearSavePathGuarded(target, keepIn(KeepNothing, "")); err != nil {
 		t.Fatalf("a single-file save was refused: %v", err)
 	}
 	if _, err := os.Stat(target); !os.IsNotExist(err) {

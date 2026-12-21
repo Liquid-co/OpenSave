@@ -104,9 +104,18 @@ so you can see a rule working before you rely on it.
 A pattern applies to every one of a game's folders, so if the same filename
 appears in two save locations it is excluded in both.
 
-**Snapshots still capture these files**, so a restore brings them back.
+**Snapshots still capture these files**, and restoring a snapshot leaves
+them as they are: a rollback never deletes or overwrites a file this device
+excludes. To bring one back, open the snapshot and restore that file on its own.
 Excluding something stops it travelling between devices; it never stops it
-being backed up. From the command line:
+being backed up.
+
+To sync and restore only some files — just the saves, say — turn on **Sync and
+restore only the files I choose**. It puts `*` at the top of the list, so
+everything is excluded, and you add the files to keep in play: a line such as
+`!*.sav` takes in every file of that kind, including ones the game creates
+later, and unticking a file in the list takes in that one file. From the
+command line:
 
 ```
 opensave ignore <gameId>

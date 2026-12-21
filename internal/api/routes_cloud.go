@@ -3,7 +3,6 @@ package api
 import (
 	"errors"
 	"fmt"
-	"github.com/opensave/opensave/internal/ignore"
 	"net/http"
 	"net/url"
 	"os"
@@ -320,8 +319,7 @@ func (s *Server) handleCloudRestore(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "fileName does not belong to this game")
 		return
 	}
-	game, err := s.Daemon.Store.GetGame(gameID)
-	if err != nil {
+	if _, err := s.Daemon.Store.GetGame(gameID); err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
@@ -353,8 +351,8 @@ func (s *Server) handleCloudRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// A cloud copy may be another device's: this device's excluded files
-	// stay its own (Manager.RestoreKeeping).
-	if _, err := s.Daemon.Snapshots.RestoreKeeping(gameID, snapID, ignore.Parse(s.Daemon.IgnoreText(game))); err != nil {
+	// stay its own, as in every restore (snapshot.Keep).
+	if _, err := s.Daemon.Snapshots.Restore(gameID, snapID); err != nil {
 		writeError(w, http.StatusInternalServerError, fmt.Sprintf("downloaded but restore failed: %v", err))
 		return
 	}

@@ -45,10 +45,12 @@ func syncNow(td *testutil.TestDaemon, gameID string) {
 //
 // A game keeps its save and its machine-specific config in one folder.
 // Two devices, an exclusion on each, ordinary play on both, then a snapshot
-// and a rollback. The config must stay different on each machine forever, the
-// save must stay identical, and the rollback must bring the config back —
-// because rollback empties the folder first, and this is the one interaction
-// where an exclusion could destroy the file it exists to protect.
+// and a rollback. The config must stay different on each machine forever and
+// the save must stay identical. The rollback leaves the config as it is — a
+// restore never deletes or overwrites a file this device excludes — and the
+// snapshot still holds it, so restoring that one file brings it back. This is
+// the one interaction where an exclusion could destroy the file it exists to
+// protect.
 func TestJourney_DeviceSpecificConfigNeverTravels(t *testing.T) {
 	a, b, gameID := pairAndTrack(t, "Neva", map[string]string{
 		"Progress.gs": "chapter 1",
@@ -99,8 +101,13 @@ func TestJourney_DeviceSpecificConfigNeverTravels(t *testing.T) {
 	if got := a.ReadSave("Progress.gs"); got != "chapter 3" {
 		t.Errorf("step 5: save after rollback = %q, want chapter 3", got)
 	}
+	if got := a.ReadSave("Config.gs"); got != "corrupted" {
+		t.Errorf("step 5: the rollback changed the excluded config to %q — it must leave it as it is", got)
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/snapshot/"+snap.ID+"/restore-file",
+		map[string]string{"relPath": "Config.gs"}, nil)
 	if got := a.ReadSave("Config.gs"); got != "1440p ultrawide" {
-		t.Errorf("step 5: the excluded config was not restored (%q) — rollback empties the folder, so it must be in the snapshot", got)
+		t.Errorf("step 5: restoring the config on its own gave %q — the snapshot must still hold it", got)
 	}
 
 	// And the rollback must not have pushed A's config to B.

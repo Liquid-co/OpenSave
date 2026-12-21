@@ -84,7 +84,7 @@ func TestTwoLocationsRoundTrip(t *testing.T) {
 	// Restore into fresh directories.
 	newSave := t.TempDir()
 	newConfig := t.TempDir()
-	unplaced, err := UnzipRoots(out, newSave, map[string]string{"config": newConfig})
+	unplaced, err := UnzipRoots(out, newSave, map[string]string{"config": newConfig}, KeepNothing)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestRestoreClearsEveryLocation(t *testing.T) {
 	write(t, save, "stray-save.sav", "should not survive")
 	write(t, config, "stray.ini", "should not survive")
 
-	if _, err := UnzipRoots(out, save, map[string]string{"config": config}); err != nil {
+	if _, err := UnzipRoots(out, save, map[string]string{"config": config}, KeepNothing); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(save, "stray-save.sav"); got != "" {
@@ -162,7 +162,7 @@ func TestUnplaceableLocationIsReportedNotDumpedInTheSaveFolder(t *testing.T) {
 	}
 
 	newSave := t.TempDir()
-	unplaced, err := UnzipRoots(out, newSave, nil) // this device has no config location
+	unplaced, err := UnzipRoots(out, newSave, nil, KeepNothing) // this device has no config location
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestEmptyLocationSurvivesTheRoundTrip(t *testing.T) {
 	}
 
 	newSave, newConfig := t.TempDir(), filepath.Join(t.TempDir(), "cfg")
-	if _, err := UnzipRoots(out, newSave, map[string]string{"config": newConfig}); err != nil {
+	if _, err := UnzipRoots(out, newSave, map[string]string{"config": newConfig}, KeepNothing); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(newConfig); err != nil || !info.IsDir() {
@@ -218,7 +218,7 @@ func TestSingleFilePrimaryWithAnExtraLocation(t *testing.T) {
 	}
 
 	newConfig := t.TempDir()
-	if _, err := UnzipRoots(out, saveFile, map[string]string{"config": newConfig}); err != nil {
+	if _, err := UnzipRoots(out, saveFile, map[string]string{"config": newConfig}, KeepNothing); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(saveFile)
@@ -252,7 +252,7 @@ func TestEntriesCannotEscapeTheirLocation(t *testing.T) {
 
 	dest := t.TempDir()
 	configDir := filepath.Join(dest, "config")
-	if _, err := UnzipRoots(out, filepath.Join(dest, "save"), map[string]string{"config": configDir}); err == nil {
+	if _, err := UnzipRoots(out, filepath.Join(dest, "save"), map[string]string{"config": configDir}, KeepNothing); err == nil {
 		t.Error("a traversing entry was accepted")
 	}
 	if _, err := os.Stat(filepath.Join(dest, "escaped.txt")); err == nil {

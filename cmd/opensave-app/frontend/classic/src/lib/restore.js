@@ -38,7 +38,11 @@ export function summarize(preview) {
     restored: count('restored'),
     removed: count('removed'),
     unchanged: preview?.unchanged ?? 0,
-    identical: changes.length === 0,
+    // The files this device excludes from syncing: a restore leaves the ones
+    // here as they are, and does not bring back the ones missing.
+    kept: preview?.kept ?? 0,
+    notWritten: preview?.notWritten ?? 0,
+    identical: changes.length === 0 && !(preview?.notWritten ?? 0),
     unplaced: preview?.unplaced ?? []
   };
 }

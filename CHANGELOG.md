@@ -3,6 +3,34 @@
 All notable changes to OpenSave are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **Restoring a snapshot leaves the files you excluded from syncing as they
+  are.** Restoring a snapshot, putting back an emptied save and switching
+  branches used to write every file in the snapshot, overwriting a device's
+  own settings and logs with old copies and deleting ones the snapshot did
+  not have. They now leave excluded files alone, as a cloud or backup-file
+  restore already did — including the settings files the game database names
+  for recognised games. Snapshots still capture these files: restore one on
+  its own from its snapshot to bring it back. Switching to a branch started
+  empty now also leaves them in place. Restores are also gentler on the files they
+  leave: nothing is copied aside and back, so their dates and read-only flags
+  stay as they were. The restore preview and `rollback --dry-run` say how many
+  files stay as they are, and how many are missing and will not be restored.
+- **Sync and restore only the files you choose.** A switch in a game's
+  exclusions puts `*` at the top of the list, so everything is excluded except
+  the files you take back in — with a line such as `!*.sav`, or by unticking a
+  file in the list.
+
+### Fixed
+
+- **Editing a recognised game's exclusions no longer takes a snapshot of an
+  unchanged save.** For a game whose settings file the game database names,
+  every edit to its list — in the app or with `opensave ignore` — forgot the
+  record of the last snapshot, so the next change of any kind took a new one.
+
 ## [2.5.0] — 2026-11-30
 
 Everything from 2.5.0-beta.1 below, now stable, and the fixes since.

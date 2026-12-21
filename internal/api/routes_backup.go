@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/opensave/opensave/internal/ignore"
 	"io"
 	"net/http"
 	"os"
@@ -745,8 +744,9 @@ func (s *Server) importBackupV2(zr *zip.Reader, manifest *backupManifest, mode s
 			}
 			if err == nil && mode == "overwrite" {
 				// A backup file may come from another device: this one's
-				// excluded files stay its own (Manager.RestoreKeeping).
-				_, err = s.Daemon.Snapshots.RestoreKeeping(gameID, snap.ID, ignore.Parse(s.Daemon.IgnoreText(local)))
+				// excluded files stay its own, as in every restore
+				// (snapshot.Keep).
+				_, err = s.Daemon.Snapshots.Restore(gameID, snap.ID)
 				res.Path = local.SavePath
 				res.Action = "restored"
 			} else if err == nil {
@@ -892,7 +892,9 @@ func (s *Server) importBackupV2(zr *zip.Reader, manifest *backupManifest, mode s
 		// is: nothing syncing the game reads it half-restored
 		// (syncengine/settle.go).
 		importDone := s.Daemon.P2P.Sync.Writing(g.ID)
-		unplaced, unzipErr := snapshot.UnzipRoots(tmpPath, target, importRoots)
+		// A game not tracked here has no rules on this device, so nothing is
+		// left alone.
+		unplaced, unzipErr := snapshot.UnzipRoots(tmpPath, target, importRoots, snapshot.KeepNothing)
 		for _, name := range unplaced {
 			s.Daemon.Log.Log("warn", fmt.Sprintf("%q in this backup includes a %q save location, which this device has no folder for — those files were not restored", g.Name, name))
 		}
@@ -1012,14 +1014,16 @@ func (s *Server) logImportResult(res importResult) importResult {
 
 // restoreImportSafety puts a verified pre-import archive back after a
 // failed extract or registration. The live tree must not stay half-written.
+// The game is one not tracked here, so it has no rules on this device and
+// nothing is left alone.
 func restoreImportSafety(safetyPath, target string, roots map[string]string) error {
 	if err := snapshot.CheckExtractable(safetyPath); err != nil {
 		return err
 	}
 	if len(roots) == 0 {
-		return snapshot.UnzipTo(safetyPath, target)
+		return snapshot.UnzipTo(safetyPath, target, snapshot.KeepNothing)
 	}
-	unplaced, err := snapshot.UnzipRoots(safetyPath, target, roots)
+	unplaced, err := snapshot.UnzipRoots(safetyPath, target, roots, snapshot.KeepNothing)
 	if err != nil {
 		return err
 	}

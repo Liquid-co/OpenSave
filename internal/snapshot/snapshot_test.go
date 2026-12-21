@@ -44,6 +44,7 @@ func setup(t *testing.T) *testEnv {
 	}
 
 	mgr := New(s)
+	mgr.KeepFor = func(store.Game) Keep { return KeepNothing }
 	// Monotonic fake clock so snapshot IDs (snap_<ms>) never collide even
 	// when tests create several within the same millisecond.
 	base := time.Now()

@@ -82,6 +82,11 @@ type Manager struct {
 	// each caller, so a restore added later cannot forget it. Optional; nil
 	// holds nothing.
 	WriteGate func(gameID string) (done func())
+	// KeepFor is what a restore or branch switch of a game leaves alone: the
+	// files this device's rules exclude from syncing (see Keep). The daemon
+	// sets it. Required: Restore, SwitchBranch and PreviewRestore refuse,
+	// before touching anything, when it is nil.
+	KeepFor func(game store.Game) Keep
 	// now is swappable for tests; defaults to time.Now.
 	now func() time.Time
 	// idMu serialises snapshot id selection against insertion; see
@@ -831,6 +836,10 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 	if err != nil || snap.GameID != gameID {
 		return store.Snapshot{}, fmt.Errorf("snapshot %q not found for game %q", snapshotID, gameID)
 	}
+	keep, err := m.keepFor(game)
+	if err != nil {
+		return store.Snapshot{}, err
+	}
 
 	// The archive whole — rebuilt, if the snapshot shares its files with
 	// others (shared.go) — and read back before anything is touched. The
@@ -857,6 +866,16 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 		_ = m.Store.SetSnapshotCheck(snap.ID, m.now().UnixMilli(), err.Error())
 		return store.Snapshot{}, fmt.Errorf("%w — nothing was changed", err)
 	}
+	restoreRoots, rootsErr := m.Store.GameRootPaths(gameID)
+	if rootsErr != nil {
+		restoreRoots = nil
+	}
+	// The files this restore leaves alone, checked against the archive before
+	// the safety copy and before anything is cleared. Not the snapshot's
+	// fault, so not recorded against it.
+	if err := checkKeptClashes(archive, restoreTargets(game.SavePath, restoreRoots), isFilePath(game.SavePath), keep); err != nil {
+		return store.Snapshot{}, fmt.Errorf("%w — nothing was changed", err)
+	}
 
 	// The safety snapshot below triggers retention pruning, which — when the
 	// game is at its snapshot limit and this is the oldest snapshot — would
@@ -880,11 +899,7 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 		}
 	}
 
-	restoreRoots, rootsErr := m.Store.GameRootPaths(gameID)
-	if rootsErr != nil {
-		restoreRoots = nil
-	}
-	unplaced, err := UnzipRootsProgress(restoreZip, game.SavePath, restoreRoots, progress)
+	unplaced, err := UnzipRootsProgress(restoreZip, game.SavePath, restoreRoots, keep, progress)
 	for _, name := range unplaced {
 		// Named but not placed: the snapshot holds files for a location this
 		// device has no folder for. Saying so is the only honest option —
@@ -898,7 +913,7 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 		// not left half-extracted with only an error to explain it: the save
 		// that was there goes back.
 		return store.Snapshot{}, fmt.Errorf("restore snapshot %s: %w%s", snapshotID, err,
-			m.putBack(safety, game.SavePath, restoreRoots))
+			m.putBack(safety, game.SavePath, restoreRoots, keep))
 	}
 
 	// The registry half, after the files. The capture arrived as a file in the
@@ -925,14 +940,14 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 // putBack restores the safety snapshot taken just before a restore or branch
 // switch that then failed part-way, and says how that went, as a clause to
 // end the caller's error with.
-func (m *Manager) putBack(safety store.Snapshot, savePath string, roots map[string]string) string {
+func (m *Manager) putBack(safety store.Snapshot, savePath string, roots map[string]string, keep Keep) string {
 	if safety.ID == "" {
 		return " (there was no save here to put back)"
 	}
 	archive, done, err := OpenArchive(safety.ZipPath)
 	if err == nil {
 		defer done()
-		_, err = UnzipRoots(archive, savePath, roots)
+		_, err = UnzipRoots(archive, savePath, roots, keep)
 	}
 	if err != nil {
 		return fmt.Sprintf("; putting the save that was there back failed too (%v) — it is kept in snapshot %s", err, safety.ID)
@@ -1079,6 +1094,10 @@ func (m *Manager) SwitchBranch(gameID, targetBranch string) error {
 	if game.ActiveBranch == targetBranch {
 		return nil
 	}
+	keep, err := m.keepFor(game)
+	if err != nil {
+		return err
+	}
 
 	branches, err := m.Store.ListBranches(gameID)
 	if err != nil {
@@ -1119,6 +1138,15 @@ func (m *Manager) SwitchBranch(gameID, targetBranch string) error {
 			_ = m.Store.SetSnapshotCheck(latest.ID, m.now().UnixMilli(), openErr.Error())
 			return fmt.Errorf("cannot switch to branch %q, its latest snapshot is unusable: %w — nothing was changed", targetBranch, openErr)
 		}
+		// The files the switch leaves alone, against the incoming archive,
+		// before the backup, the clearing and the branch move below.
+		roots, rootsErr := m.Store.GameRootPaths(gameID)
+		if rootsErr != nil {
+			return fmt.Errorf("read the game's save locations: %w", rootsErr)
+		}
+		if err := checkKeptClashes(archive, restoreTargets(game.SavePath, roots), isFilePath(game.SavePath), keep); err != nil {
+			return fmt.Errorf("cannot switch to branch %q: %w — nothing was changed", targetBranch, err)
+		}
 		incoming = archive
 	}
 
@@ -1158,16 +1186,17 @@ func (m *Manager) SwitchBranch(gameID, targetBranch string) error {
 	// and mods folders as the previous branch left them makes a "fresh run"
 	// that quietly is not one, and nothing on screen would say so. Switching
 	// to a branch that HAS a snapshot re-clears each location on the way in
-	// anyway, so this only ever adds correctness.
+	// anyway, so this only ever adds correctness. The files this device's
+	// rules exclude from syncing stay, as in every restore (Keep).
 	switchPaths, pathsErr := m.Store.GameRootPaths(gameID)
 	if pathsErr != nil {
 		return fmt.Errorf("read the game's save locations: %w", pathsErr)
 	}
-	if err := clearSavePathGuarded(game.SavePath); err != nil {
+	if err := clearSavePathGuarded(game.SavePath, keepIn(keep, "")); err != nil {
 		return fmt.Errorf("clear save path: %w", err)
 	}
 	for name, path := range switchPaths {
-		if err := clearSavePathGuarded(path); err != nil {
+		if err := clearSavePathGuarded(path, keepIn(keep, name)); err != nil {
 			return fmt.Errorf("clear the %q save location: %w", name, err)
 		}
 	}
@@ -1181,11 +1210,11 @@ func (m *Manager) SwitchBranch(gameID, targetBranch string) error {
 		if rootsErr != nil {
 			switchRoots = nil
 		}
-		if _, err := UnzipRoots(incoming, game.SavePath, switchRoots); err != nil {
+		if _, err := UnzipRoots(incoming, game.SavePath, switchRoots, keep); err != nil {
 			// Checked above, so this is the disk refusing part-way. The switch
 			// does not stand over a half-extracted folder, as it used to: the
 			// save that was there goes back, and so does the branch.
-			back := m.putBack(backup, game.SavePath, switchRoots)
+			back := m.putBack(backup, game.SavePath, switchRoots, keep)
 			if swErr := m.Store.SwitchActiveBranch(gameID, game.ActiveBranch); swErr != nil {
 				back += fmt.Sprintf("; the active branch could not be set back to %q: %v", game.ActiveBranch, swErr)
 			}
@@ -1271,19 +1300,23 @@ func savePathHasContent(savePath string) bool {
 // Refusing rather than skipping. A restore that quietly declined to clear
 // would unzip a snapshot on top of whatever was already there and call it
 // restored, which is a different kind of wrong.
-func clearSavePathGuarded(savePath string) error {
+func clearSavePathGuarded(savePath string, keep func(rel string) bool) error {
 	if reason := delta.DangerousSyncRoot(savePath); reason != "" {
 		return fmt.Errorf(
 			"refusing to empty %q before restoring: %s. This game's save path is not a save "+
 				"folder — correct it in the game's configuration, and nothing here is touched",
 			savePath, reason)
 	}
-	return clearSavePath(savePath)
+	return clearSavePath(savePath, keep)
 }
 
-// clearSavePath removes a single save file, or empties a save directory
-// while keeping the directory itself.
-func clearSavePath(savePath string) error {
+// clearSavePath removes a single save file, or empties a save directory of
+// everything keep does not name, while keeping the directory itself. A save
+// that is one file is the save, and is never kept.
+func clearSavePath(savePath string, keep func(rel string) bool) error {
+	if keep == nil {
+		return errNoKeep
+	}
 	// Whatever this removes, no cached hash under it is true afterwards.
 	defer delta.InvalidateRoot(savePath)
 
@@ -1298,18 +1331,25 @@ func clearSavePath(savePath string) error {
 		markRemovedTree(savePath)
 		return os.Remove(savePath)
 	}
-	entries, err := os.ReadDir(savePath)
-	if err != nil {
-		return err
+	_, err = clearDir(savePath, "", keep)
+	return err
+}
+
+// restoreTargets is every folder a restore of a game can write into, by
+// location: "" for the main save, then each extra location.
+func restoreTargets(savePath string, roots map[string]string) map[string]string {
+	targets := map[string]string{"": savePath}
+	for name, path := range roots {
+		targets[name] = path
 	}
-	for _, e := range entries {
-		full := filepath.Join(savePath, e.Name())
-		markRemovedTree(full)
-		if err := os.RemoveAll(full); err != nil {
-			return err
-		}
-	}
-	return nil
+	return targets
+}
+
+// isFilePath reports whether a save path is an existing file rather than a
+// folder.
+func isFilePath(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }
 
 // recordDeletionsSince compares what this snapshot captured against the

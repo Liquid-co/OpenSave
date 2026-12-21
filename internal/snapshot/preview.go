@@ -26,8 +26,9 @@ import (
 //
 // It mirrors UnzipRoots rather than approximating it: the same locations are
 // emptied, a location the snapshot names but this device has no folder for is
-// left alone (and listed as such), and a single-file save is compared as that
-// file.
+// left alone (and listed as such), a single-file save is compared as that
+// file, and the files a restore leaves alone (Keep) are counted rather than
+// listed, since the restore does not touch them.
 
 // Change kinds, as the preview names them.
 const (
@@ -57,10 +58,17 @@ type RestorePreview struct {
 	// Unplaced names locations the snapshot has files for and this device has
 	// no folder for; a restore leaves them out, and so does this.
 	Unplaced []string `json:"unplaced,omitempty"`
+	// Kept counts the files here a restore leaves as they are, because this
+	// device's rules exclude them from syncing (Keep).
+	Kept int `json:"kept"`
+	// NotWritten counts the files the snapshot holds that a restore leaves
+	// alone and that are missing here: the restore does not bring them back.
+	NotWritten int `json:"notWritten"`
 }
 
-// Identical reports whether restoring would change nothing at all.
-func (p RestorePreview) Identical() bool { return len(p.Changes) == 0 }
+// Identical reports whether restoring would change nothing at all, and leave
+// nothing out that the snapshot holds.
+func (p RestorePreview) Identical() bool { return len(p.Changes) == 0 && p.NotWritten == 0 }
 
 type archived struct {
 	size uint64
@@ -84,6 +92,10 @@ func (m *Manager) PreviewRestore(gameID, snapshotID string) (RestorePreview, err
 	if err != nil {
 		roots = nil
 	}
+	keep, err := m.keepFor(game)
+	if err != nil {
+		return RestorePreview{}, err
+	}
 
 	entries, err := ArchiveEntries(snap.ZipPath)
 	if err != nil {
@@ -93,6 +105,19 @@ func (m *Manager) PreviewRestore(gameID, snapshotID string) (RestorePreview, err
 	primaryIsFile := false
 	if info, statErr := os.Stat(game.SavePath); statErr == nil {
 		primaryIsFile = !info.IsDir()
+	}
+	// A restore the files it leaves alone would stand in the way of is
+	// refused; so is its preview, with the same words.
+	if err := keptClashes(entries, restoreTargets(game.SavePath, roots), primaryIsFile, keep); err != nil {
+		return RestorePreview{}, err
+	}
+	// kept is keep, except for a main save that is one file: that file is the
+	// save, and a restore always writes it.
+	kept := func(location, rel string) bool {
+		if location == "" && primaryIsFile {
+			return false
+		}
+		return keep(location, rel)
 	}
 
 	// What the snapshot holds, per location, and which locations a restore
@@ -133,6 +158,14 @@ func (m *Manager) PreviewRestore(gameID, snapshotID string) (RestorePreview, err
 		}
 		for rel, a := range files {
 			size, present := onDisk[rel]
+			if kept(location, rel) {
+				if present {
+					preview.Kept++
+				} else {
+					preview.NotWritten++
+				}
+				continue
+			}
 			switch {
 			case !present:
 				preview.Changes = append(preview.Changes, FileChange{Location: location, Path: rel, Change: ChangeRestored, SnapshotSize: int64(a.size)})
@@ -143,9 +176,14 @@ func (m *Manager) PreviewRestore(gameID, snapshotID string) (RestorePreview, err
 			}
 		}
 		for rel, size := range onDisk {
-			if _, kept := files[rel]; !kept {
-				preview.Changes = append(preview.Changes, FileChange{Location: location, Path: rel, Change: ChangeRemoved, CurrentSize: size})
+			if _, inSnap := files[rel]; inSnap {
+				continue
 			}
+			if kept(location, rel) {
+				preview.Kept++
+				continue
+			}
+			preview.Changes = append(preview.Changes, FileChange{Location: location, Path: rel, Change: ChangeRemoved, CurrentSize: size})
 		}
 	}
 	for name := range unplaced {

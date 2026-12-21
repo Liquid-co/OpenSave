@@ -322,3 +322,37 @@ func TestEmptiedFolder_PutBackSurvivesALostReport(t *testing.T) {
 	stillHasIt(t, b, "the other device")
 	stillHasIt(t, a, "the emptied device, from the other")
 }
+
+// "Put them back" leaves alone a file this device excludes from syncing, as
+// every restore does, so one missing from the emptied folder does not come
+// back — and the answer says how many, so "the files are back" does not
+// stand for it too.
+func TestEmptiedFolder_PutBackSaysWhatItLeftOut(t *testing.T) {
+	a, b, gameID := pairAndTrack(t, "Emptied Left Out Game", emptiedSave)
+	testutil.SettleSync(t, gameID, a, b)
+	setIgnore(t, a, gameID, "profile/")
+	time.Sleep(syncSettleWindow)
+	emptyFolder(t, a.SaveDir)
+	syncBothWays(t, gameID, a, b)
+	if e := emptiedState(t, a, gameID); e == nil {
+		t.Fatal("the emptied save was not held back")
+	}
+
+	var res struct {
+		Restored   string `json:"restored"`
+		NotWritten int    `json:"notWritten"`
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, &res)
+	if res.Restored == "" {
+		t.Fatal("no snapshot was restored")
+	}
+	if res.NotWritten != 1 {
+		t.Errorf("notWritten = %d, want 1 (profile/user.cfg)", res.NotWritten)
+	}
+	if got := a.ReadSave("slot1.sav"); got != "hours of play" {
+		t.Errorf("slot1.sav = %q after putting them back", got)
+	}
+	if got := a.ReadSave("profile/user.cfg"); got != "" {
+		t.Errorf("the excluded profile/user.cfg was written (%q); restores leave excluded files alone", got)
+	}
+}

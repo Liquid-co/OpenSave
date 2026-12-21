@@ -270,13 +270,28 @@ func newSnapshotWriter(out io.Writer) *zip.Writer {
 // file and the target doesn't exist) extracts into the target's parent
 // directory after removing the old file; directory mode clears the target
 // directory and extracts into it — both matching unzipDirectory() in the
-// JS app.
-func UnzipTo(zipPath, targetPath string) error {
-	return UnzipToProgress(zipPath, targetPath, nil)
+// JS app. In directory mode the files keep names are left as they are: not
+// removed, not written over, not written when missing (see Keep).
+func UnzipTo(zipPath, targetPath string, keep Keep) error {
+	return UnzipToProgress(zipPath, targetPath, keep, nil)
 }
 
 // UnzipToProgress is UnzipTo telling progress how far it is.
-func UnzipToProgress(zipPath, targetPath string, progress Progress) error {
+func UnzipToProgress(zipPath, targetPath string, keep Keep, progress Progress) error {
+	keep, err := guardKeep(keep)
+	if err != nil {
+		return err
+	}
+	if !isFilePath(targetPath) {
+		if err := checkKeptClashes(zipPath, map[string]string{"": targetPath}, false, keep); err != nil {
+			return err
+		}
+	}
+	return unzipTo(zipPath, targetPath, keep, progress)
+}
+
+// unzipTo is UnzipToProgress once keep has been checked against the archive.
+func unzipTo(zipPath, targetPath string, keep Keep, progress Progress) error {
 	// Defence in depth, not the load-bearing guard. Extraction does not
 	// restore the archived modification time — the written file gets the
 	// current one — so the hash cache would notice on its own today. It is
@@ -333,13 +348,16 @@ func UnzipToProgress(zipPath, targetPath string, progress Progress) error {
 		if err := mkdirMarked(destDir); err != nil {
 			return err
 		}
-		if err := clearSavePathGuarded(destDir); err != nil {
+		if err := clearSavePathGuarded(destDir, keepIn(keep, "")); err != nil {
 			return fmt.Errorf("clear target dir: %w", err)
 		}
 	}
 
 	jobs := make([]extractJob, 0, len(r.File))
 	for _, entry := range r.File {
+		if !isFile && !entry.FileInfo().IsDir() && keep("", entry.Name) {
+			continue // left as it is on disk, or missing (see Keep)
+		}
 		jobs = append(jobs, extractJob{f: entry, destDir: destDir, rel: entry.Name})
 	}
 	return extractAll(jobs, destDir, progress)
