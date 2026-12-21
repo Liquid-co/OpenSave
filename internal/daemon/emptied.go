@@ -128,8 +128,8 @@ type EmptiedAnswer struct {
 	// been in no snapshot here.
 	Fetching int `json:"fetching"`
 	// NotWritten is how many files the snapshot held that a restore leaves
-	// alone (this device's rules exclude them from syncing) and that were
-	// missing, so were not put back. Each can still be restored on its own.
+	// alone (this device's restore rules) and that were missing, so were not
+	// put back. Each can still be restored on its own.
 	NotWritten int `json:"notWritten"`
 }
 

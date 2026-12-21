@@ -163,7 +163,17 @@
   {/if}
 
   <label class="check only-chosen">
-    <input type="checkbox" checked={onlyChosen} on:click|preventDefault={toggleOnlyChosen} />
+    <!-- The box shows the list's state: set back at once, then the list is
+         changed (or not, if the question is turned down). Cancelling the
+         click instead let the browser undo the box after the list had set it. -->
+    <input
+      type="checkbox"
+      checked={onlyChosen}
+      on:change={(e) => {
+        e.currentTarget.checked = onlyChosen;
+        toggleOnlyChosen();
+      }}
+    />
     {tr('onlyChosen')}
   </label>
   {#if onlyChosen}

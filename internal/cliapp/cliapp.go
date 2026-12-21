@@ -961,10 +961,10 @@ func printRestorePreview(d *daemon.Daemon, gameID, snapshotID string, asJSON boo
 		note(fmt.Sprintf("the %q location has no folder on this device; a restore leaves its files out", name))
 	}
 	if preview.Kept > 0 {
-		note(fmt.Sprintf("%s excluded from syncing here would stay as they are", plural(preview.Kept, "file", "files")))
+		note(fmt.Sprintf("%s that restores leave alone would stay as they are", plural(preview.Kept, "file", "files")))
 	}
 	if preview.NotWritten > 0 {
-		note(fmt.Sprintf("%s excluded from syncing here would not be restored, being missing; restore one on its own with `opensave files`", plural(preview.NotWritten, "file", "files")))
+		note(fmt.Sprintf("%s that restores leave alone would not be restored, being missing; restore one on its own with `opensave files`", plural(preview.NotWritten, "file", "files")))
 	}
 	return 0
 }

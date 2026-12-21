@@ -59,7 +59,7 @@ type RestorePreview struct {
 	// no folder for; a restore leaves them out, and so does this.
 	Unplaced []string `json:"unplaced,omitempty"`
 	// Kept counts the files here a restore leaves as they are, because this
-	// device's rules exclude them from syncing (Keep).
+	// device's restore rules leave them alone (Keep).
 	Kept int `json:"kept"`
 	// NotWritten counts the files the snapshot holds that a restore leaves
 	// alone and that are missing here: the restore does not bring them back.

@@ -743,8 +743,8 @@
   "game.header.puttingBackDevices": "Putting {name}'s files back — {n} come from your other devices",
   "game.header.filesBack": "{name}'s files are back",
   "game.header.notWrittenAfterPutBack": {
-    "one": "1 file excluded from syncing was missing and wasn’t put back — open a snapshot and restore it on its own.",
-    "other": "{n} files excluded from syncing were missing and weren’t put back — open a snapshot and restore them one by one."
+    "one": "1 file that restores leave alone was missing and wasn’t put back — open a snapshot and restore it on its own.",
+    "other": "{n} files that restores leave alone were missing and weren’t put back — open a snapshot and restore them one by one."
   },
   "game.header.relocated": "{name} now uses {path}",
   "game.header.relocateDismissed": "Not using {path} for {name}",
@@ -1402,12 +1402,12 @@
   "restore.removed": "removed",
   "restore.unplaced": "It also has files for {names}, which has no folder on this device; they are left out.",
   "restore.kept": {
-    "one": "1 file this device excludes from syncing stays as it is.",
-    "other": "{n} files this device excludes from syncing stay as they are."
+    "one": "1 file that restores leave alone stays as it is.",
+    "other": "{n} files that restores leave alone stay as they are."
   },
   "restore.notWritten": {
-    "one": "1 file this device excludes from syncing is missing here and won’t be restored; open the snapshot and restore it on its own if you want it back.",
-    "other": "{n} files this device excludes from syncing are missing here and won’t be restored; open the snapshot and restore one on its own if you want it back."
+    "one": "1 file that restores leave alone is missing here and won’t be restored; open the snapshot and restore it on its own if you want it back.",
+    "other": "{n} files that restores leave alone are missing here and won’t be restored; open the snapshot and restore one on its own if you want it back."
   },
   "restore.safe": "Your current save is kept as a snapshot first, so this can be undone.",
   "restore.anyway": "Restore anyway",
