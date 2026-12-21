@@ -67,6 +67,9 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **The Decky plugin names its repository.** Its `package.json` now says where
   the plugin comes from, which plugin stores such as DeckyHub read to know
   whose release it is (GitHub #183); a release checks that it is there.
+- **The CLI's banner shows on a light terminal.** Its "Open" was drawn in a
+  fixed near-white and vanished on a light background; it now uses the
+  terminal's own text colour.
 
 ## [2.5.0] — 2026-11-30
 

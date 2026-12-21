@@ -43,7 +43,8 @@ func showBanner() bool {
 const bannerSplit = 44
 
 // printBanner draws the wordmark the way the logo does it: "Open" in the text
-// colour, "Save" in the accent purple.
+// colour, "Save" in the accent purple. The text colour is the terminal's own —
+// forcing a light one made "Open" vanish on a light background.
 func printBanner() {
 	for _, line := range banner {
 		if strings.TrimSpace(line) == "" {
@@ -52,10 +53,10 @@ func printBanner() {
 		// The descender rows of the "p" are shorter than the split and belong
 		// entirely to "Open".
 		if len([]rune(line)) <= bannerSplit {
-			fmt.Println(white(line))
+			fmt.Println(line)
 			continue
 		}
 		runes := []rune(line)
-		fmt.Println(white(string(runes[:bannerSplit])) + accent(string(runes[bannerSplit:])))
+		fmt.Println(string(runes[:bannerSplit]) + accent(string(runes[bannerSplit:])))
 	}
 }
