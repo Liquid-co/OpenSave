@@ -41,14 +41,16 @@
   export let baseRules = '';
 
   $: restoreList = field === 'restore';
-  const tr = (key, params) => $t((restoreList ? 'game.restore.' : 'game.ignore.') + key, params);
+  // Declared reactively, so markup that calls them follows a change of
+  // language and of field (lib/followed.test.js).
+  $: tr = (key, params) => $t((restoreList ? 'game.restore.' : 'game.ignore.') + key, params);
   // A restore always writes the registry location back (snapshot.Keep), so its
   // rows are never "left alone", whatever the lines say.
-  const alwaysRestored = (f) => restoreList && f.location === 'registry';
-  const isExcluded = (f) => f.excluded && !alwaysRestored(f);
+  $: alwaysRestored = (f) => restoreList && f.location === 'registry';
+  $: isExcluded = (f) => f.excluded && !alwaysRestored(f);
   // The rules a verdict is asked for: the restore list is read after the sync
   // list, so the two are sent together.
-  const rulesFor = (text) => (restoreList ? restoreRules(baseRules, text) : (text ?? ''));
+  $: rulesFor = (text) => (restoreList ? restoreRules(baseRules, text) : (text ?? ''));
   $: hasNegation = restoreList && /^\s*!/m.test(value ?? '');
 
   let showFiles = false;
