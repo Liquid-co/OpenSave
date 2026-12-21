@@ -909,6 +909,22 @@
   "game.ignore.onlyChosenHint1": "Take files back in with a line such as ",
   "game.ignore.onlyChosenHint2": " — every file of that kind, including ones the game creates later. Unticking a file in the list takes in that one file.",
   "game.ignore.onlyChosenNone": "No file syncs now, and restoring a snapshot would change nothing. Add a line such as !*.sav, or untick the files to keep in play.",
+  "game.restore.toggle": "Change what restores leave alone",
+  "game.restore.title": "What restores leave alone",
+  "game.restore.desc": "A restore leaves alone the files that don’t sync. Lines here change that for restores on this device: a pattern is left alone by restores even if it syncs, and a line starting with ! makes restores write that file back.",
+  "game.restore.hint": "These lines apply to restores on this device only. A restore on another device, or a device that takes this save from the cloud, writes the snapshot’s copy of a file you protect here, and a sync can bring that copy back.",
+  "game.restore.negationWarning": "A line starting with ! makes every restore write that file back — including a save taken from the cloud, which writes the other device’s copy, or deletes this one when that copy has none.",
+  "game.restore.onlyChosen": "Restore only the files I choose",
+  "game.restore.onlyChosenConfirmTitle": "Restore only the files you choose?",
+  "game.restore.onlyChosenConfirm": "This puts * at the top of this list, so restores leave every file alone, apart from the ones you take back in. Your lines stay as they are.",
+  "game.restore.onlyChosenNone": "Restores would change no file now. Add a line such as !*.sav, or untick the files restores should bring back.",
+  "game.restore.count": {
+    "one": "{n} of {total} file left alone by restores",
+    "other": "{n} of {total} files left alone by restores"
+  },
+  "game.restore.leftAlone": "left alone",
+  "game.restore.writtenBack": "restored",
+  "game.restore.alwaysRestored": "always restored",
   "game.ignore.pick": "Pick from your save folder",
   "game.ignore.excludedCount": {
     "one": "{n} of {total} file excluded",

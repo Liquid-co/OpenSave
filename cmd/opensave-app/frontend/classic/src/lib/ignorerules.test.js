@@ -7,7 +7,8 @@ import {
   isOnlyChosen,
   setOnlyChosen,
   hasRules,
-  REGISTRY_LINE
+  REGISTRY_LINE,
+  restoreRules
 } from './ignorerules.js';
 
 describe('addExclusion', () => {
@@ -146,5 +147,18 @@ describe('hasRules', () => {
   it('ignores blank lines and comments', () => {
     expect(hasRules('\n# c\n  ')).toBe(false);
     expect(hasRules('# c\nx')).toBe(true);
+  });
+});
+
+describe('restoreRules', () => {
+  // The restore list is read after the sync list, so the two go to the daemon
+  // as one text, in that order: a "!" line in the restore list can then undo
+  // a sync exclusion for restores.
+  it('puts the restore list after the sync list', () => {
+    expect(restoreRules('local.cfg', '!local.cfg')).toBe('local.cfg\n!local.cfg');
+  });
+  it('copes with either list empty or missing', () => {
+    expect(restoreRules('', 'config.ini')).toBe('\nconfig.ini');
+    expect(restoreRules(undefined, undefined)).toBe('\n');
   });
 });

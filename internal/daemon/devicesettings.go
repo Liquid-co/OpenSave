@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"strings"
+
 	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/presets"
 	"github.com/opensave/opensave/internal/store"
@@ -55,6 +57,22 @@ func (d *Daemon) IgnoreText(game store.Game) string {
 		return game.SyncIgnore
 	}
 	return d.P2P.Sync.IgnoreText(game)
+}
+
+// RestoreIgnoreText is what a restore of a game leaves alone: the rules it is
+// synced under (IgnoreText), then the game's restore list, read after them —
+// so a line there adds a file a restore leaves alone, even one that syncs,
+// and a "!" line makes restores write a file back that does not sync. With no
+// restore list it is IgnoreText itself.
+func (d *Daemon) RestoreIgnoreText(game store.Game) string {
+	text := d.IgnoreText(game)
+	if strings.TrimSpace(game.RestoreIgnore) == "" {
+		return text
+	}
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	return text + "# restores only (restore list)\n" + game.RestoreIgnore
 }
 
 // DeviceSettings returns the patterns for a game's device settings, whether

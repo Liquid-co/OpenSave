@@ -24,6 +24,14 @@ All notable changes to OpenSave are documented here. This project adheres to
   the files you take back in — with a line such as `!*.sav`, or by unticking a
   file in the list.
 
+### Added
+
+- **A restore list, for when restores should differ from syncing.** Under a
+  game's exclusions, "Change what restores leave alone" — or `opensave ignore
+  <game> restore` — adds lines read after the exclusions, for restores on this
+  device only: a pattern keeps a file that syncs out of every rollback, and a
+  line starting with `!` makes restores write back one that does not sync.
+
 ### Fixed
 
 - **Editing a recognised game's exclusions no longer takes a snapshot of an

@@ -26,7 +26,7 @@ var subCommands = map[string][]string{
 	"backup":     {"export", "import"},
 	"config":     {"list", "set"},
 	"locations":  {"add", "remove"},
-	"ignore":     {"add", "remove", "clear", "test"},
+	"ignore":     {"add", "remove", "clear", "test", "restore"},
 	"collection": {"list", "create", "rename", "delete", "add", "remove"},
 }
 

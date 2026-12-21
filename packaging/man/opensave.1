@@ -388,7 +388,24 @@ Each device applies its own list; set the same patterns on both.
 Remove every pattern.
 .TP
 .BI "ignore " "gameId test path..."
-Report whether each path would sync under the current rules.
+Report whether each path would sync under the current rules, and whether a
+restore would leave it alone.
+.TP
+.BI "ignore " "gameId restore"
+List the game's restore list: what restores on this device leave alone besides,
+or instead of, the excluded files. It is read after them, so a pattern adds a
+file a restore leaves alone, even one that syncs, and a pattern starting with !
+makes restores write back a file that does not sync \(em every restore, a save
+taken from the cloud included, which writes the other device's copy.
+.TP
+.BI "ignore " "gameId restore add|remove pattern..."
+Add or remove restore-list patterns.
+.TP
+.BI "ignore " "gameId restore clear"
+Empty the restore list: restores leave alone just the excluded files.
+.TP
+.BI "ignore " "gameId restore test path..."
+Report whether a restore would leave each path alone.
 .TP
 .BI "locations " gameId
 List a game's save locations \(em its main folder plus any extra ones.

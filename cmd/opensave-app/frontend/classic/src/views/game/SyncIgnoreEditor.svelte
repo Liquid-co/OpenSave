@@ -7,6 +7,10 @@
   // — and gives no answer until the file turns up on another machine days
   // later. The list marks each file with the verdict the sync engine itself
   // would reach, so the rule and its effect are on screen together.
+  //
+  // The same editor edits the restore list (field="restore"): what a restore on
+  // this device leaves alone, read after the sync list (baseRules), so its
+  // verdicts are those of the two together (daemon.RestoreIgnoreText).
   import { onDestroy } from 'svelte';
   import { api } from '../../lib/api.js';
   import {
@@ -15,7 +19,8 @@
     removeDirectExclusion,
     isOnlyChosen,
     setOnlyChosen,
-    hasRules
+    hasRules,
+    restoreRules
   } from '../../lib/ignorerules.js';
   import { askConfirm } from '../../lib/stores.js';
   import { t } from '../../lib/i18n.js';
@@ -29,12 +34,28 @@
   export let severalFolders = false;
   /** Whether one of those is the game's registry location. */
   export let hasRegistry = false;
+  /** "sync" for the list of files that shouldn't sync, "restore" for the
+   *  restore list. */
+  export let field = 'sync';
+  /** For the restore list: the sync list it is read after, as being edited. */
+  export let baseRules = '';
+
+  $: restoreList = field === 'restore';
+  const tr = (key, params) => $t((restoreList ? 'game.restore.' : 'game.ignore.') + key, params);
+  // A restore always writes the registry location back (snapshot.Keep), so its
+  // rows are never "left alone", whatever the lines say.
+  const alwaysRestored = (f) => restoreList && f.location === 'registry';
+  const isExcluded = (f) => f.excluded && !alwaysRestored(f);
+  // The rules a verdict is asked for: the restore list is read after the sync
+  // list, so the two are sent together.
+  const rulesFor = (text) => (restoreList ? restoreRules(baseRules, text) : (text ?? ''));
+  $: hasNegation = restoreList && /^\s*!/m.test(value ?? '');
 
   let showFiles = false;
   let saveFiles = null;
   let truncated = false;
   let filesError = '';
-  $: excludedCount = (saveFiles ?? []).filter((f) => f.excluded).length;
+  $: excludedCount = (saveFiles ?? []).filter(isExcluded).length;
 
   // Ask the daemon to judge a rule list against the real folders. The rules
   // are sent rather than saved first: the point of a verdict is watching it
@@ -54,7 +75,7 @@
 
   async function togglePicker() {
     showFiles = !showFiles;
-    if (showFiles && saveFiles === null) await refresh(value ?? '');
+    if (showFiles && saveFiles === null) await refresh(rulesFor(value));
   }
 
   // "Sync and restore only the files I choose". With it on, the count of what
@@ -67,23 +88,25 @@
 
   async function toggleOnlyChosen() {
     if (!onlyChosen && hasRules(value)) {
-      const ok = await askConfirm($t('game.ignore.onlyChosenConfirm'), {
-        title: $t('game.ignore.onlyChosenConfirmTitle'),
+      const ok = await askConfirm(tr('onlyChosenConfirm'), {
+        title: tr('onlyChosenConfirmTitle'),
         confirmText: $t('game.ignore.onlyChosenConfirmAction')
       });
       if (!ok) return;
     }
-    value = setOnlyChosen(value, !onlyChosen, hasRegistry);
+    // The registry line keeps registry saves syncing; restores write the
+    // registry location back whatever the restore list says.
+    value = setOnlyChosen(value, !onlyChosen, hasRegistry && !restoreList);
   }
 
   // Typing in the box re-judges the list, but not on every keystroke.
   let previewTimer = null;
   let lastPreviewed = null;
   onDestroy(() => clearTimeout(previewTimer));
-  $: if (watching && value !== lastPreviewed) {
-    lastPreviewed = value;
+  $: if (watching && rulesFor(value) !== lastPreviewed) {
+    const text = rulesFor(value);
+    lastPreviewed = text;
     clearTimeout(previewTimer);
-    const text = value ?? '';
     previewTimer = setTimeout(() => refresh(text), 250);
   }
 
@@ -101,20 +124,20 @@
       text = addExclusion(value, f.path);
     } else {
       text = removeDirectExclusion(value, f.path);
-      await refresh(text);
+      await refresh(rulesFor(text));
       const still = (saveFiles ?? []).find((x) => x.path === f.path && x.location === f.location);
       if (still?.excluded) text = addNegation(text, f.path);
     }
     value = text;
-    lastPreviewed = text;
-    await refresh(text);
+    lastPreviewed = rulesFor(text);
+    await refresh(rulesFor(text));
   }
 </script>
 
 <div class="section">
-  <h4>{$t('game.ignore.title')}</h4>
+  <h4>{tr('title')}</h4>
   <p class="hint">
-    {$t('game.ignore.desc')}
+    {tr('desc')}
   </p>
   <textarea
     class="box"
@@ -126,20 +149,27 @@
   <span class="hint">
     {$t('game.ignore.patterns1')}<code>.gitignore</code>{$t('game.ignore.patterns2')}<code>Config.gs</code>{$t('game.ignore.patterns3')}<code>/Config.gs</code>{$t('game.ignore.patterns4')}<code>*.log</code>{$t('game.ignore.patterns5')}<code>logs/</code>{$t('game.ignore.patterns6')}<code>!keep.log</code>{$t('game.ignore.patterns7')}
   </span>
-  <span class="hint">
-    <strong>{$t('game.ignore.leftAlone1')}</strong>{$t('game.ignore.leftAlone2')}
-  </span>
+  {#if restoreList}
+    <span class="hint">{$t('game.restore.hint')}</span>
+    {#if hasNegation}
+      <p class="hint warn">{$t('game.restore.negationWarning')}</p>
+    {/if}
+  {:else}
+    <span class="hint">
+      <strong>{$t('game.ignore.leftAlone1')}</strong>{$t('game.ignore.leftAlone2')}
+    </span>
+  {/if}
 
   <label class="check only-chosen">
     <input type="checkbox" checked={onlyChosen} on:click|preventDefault={toggleOnlyChosen} />
-    {$t('game.ignore.onlyChosen')}
+    {tr('onlyChosen')}
   </label>
   {#if onlyChosen}
     <span class="hint">
       {$t('game.ignore.onlyChosenHint1')}<code>!*.sav</code>{$t('game.ignore.onlyChosenHint2')}
     </span>
     {#if noneSync}
-      <p class="hint warn">{$t('game.ignore.onlyChosenNone')}</p>
+      <p class="hint warn">{tr('onlyChosenNone')}</p>
     {/if}
   {/if}
 
@@ -149,7 +179,7 @@
     </button>
     {#if watching && saveFiles}
       <span class="hint picker-count">
-        {$t('game.ignore.excludedCount', { n: excludedCount, total: saveFiles.length })}
+        {tr(restoreList ? 'count' : 'excludedCount', { n: excludedCount, total: saveFiles.length })}
         {#if truncated}{$t('game.ignore.truncated', { n: saveFiles.length })}{/if}
       </span>
     {/if}
@@ -165,12 +195,21 @@
     {:else}
       <div class="picker">
         {#each saveFiles as f (f.location + '/' + f.path)}
-          <label class="file-row" class:excluded={f.excluded}>
-            <input type="checkbox" checked={f.excluded} on:change={() => toggleFile(f)} />
+          <label class="file-row" class:excluded={isExcluded(f)}>
+            <input
+              type="checkbox"
+              checked={isExcluded(f)}
+              disabled={alwaysRestored(f)}
+              on:change={() => toggleFile(f)}
+            />
             <span class="file-name">
               {#if f.location}<span class="file-loc">{f.location} ›</span>{/if}{f.path}
             </span>
-            <span class="verdict">{f.excluded ? $t('game.ignore.wontSync') : $t('game.ignore.syncs')}</span>
+            <span class="verdict">
+              {#if alwaysRestored(f)}{$t('game.restore.alwaysRestored')}
+              {:else if restoreList}{f.excluded ? $t('game.restore.leftAlone') : $t('game.restore.writtenBack')}
+              {:else}{f.excluded ? $t('game.ignore.wontSync') : $t('game.ignore.syncs')}{/if}
+            </span>
           </label>
         {/each}
       </div>

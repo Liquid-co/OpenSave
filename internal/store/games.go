@@ -69,15 +69,20 @@ type Game struct {
 	// who writes it and that fallback is what starts misfiring.
 	LastManifestHash string `db:"last_manifest_hash" json:"-"`
 	// SyncIgnore is the game's exclusion list, written like a .gitignore: one
-	// pattern per line, "#" for comments. It decides what SYNCS and nothing
-	// else — snapshots keep capturing every file, so a restore can never be
-	// the thing that deletes an excluded config.
+	// pattern per line, "#" for comments. It decides what syncs, and so what a
+	// restore leaves alone (with RestoreIgnore). Snapshots keep capturing
+	// every file, so a rule can never be the thing that loses one.
 	SyncIgnore string `db:"sync_ignore" json:"syncIgnore"`
 	// SyncDeviceSettings syncs the files the game database names as the
 	// game's settings, which are otherwise left out of syncing
 	// (presets/devicesettings.go). Off unless the user turns it on.
-	SyncDeviceSettings bool   `db:"sync_device_settings" json:"syncDeviceSettings"`
-	CreatedAt          string `db:"created_at" json:"createdAt"`
+	SyncDeviceSettings bool `db:"sync_device_settings" json:"syncDeviceSettings"`
+	// RestoreIgnore adjusts, for restores on this device only, which files a
+	// restore leaves alone. It is read after the sync rules, so a line adds a
+	// file and a "!" line takes one away (daemon.RestoreIgnoreText). Empty:
+	// restores leave alone exactly what does not sync.
+	RestoreIgnore string `db:"restore_ignore" json:"restoreIgnore"`
+	CreatedAt     string `db:"created_at" json:"createdAt"`
 }
 
 // CreateGame inserts a new game and its default "main" branch in one
@@ -257,7 +262,8 @@ func (s *Store) updateGame(ctx context.Context, g Game, moved bool) error {
 			cover_url = :cover_url,
 			last_manifest_hash = :last_manifest_hash,
 			sync_ignore = :sync_ignore,
-			sync_device_settings = :sync_device_settings
+			sync_device_settings = :sync_device_settings,
+			restore_ignore = :restore_ignore
 		WHERE id = :id`, g)
 	if err != nil {
 		return fmt.Errorf("update game %s: %w", g.ID, err)

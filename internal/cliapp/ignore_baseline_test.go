@@ -54,3 +54,66 @@ func TestIgnoreAddKeepsTheLastSnapshotHash(t *testing.T) {
 		t.Errorf("last-snapshot hash %q after adding a line, want it restated to %q", got.LastManifestHash, want)
 	}
 }
+
+// `opensave ignore <game> restore …` edits the restore list and nothing else:
+// the sync list, the last-snapshot hash and what syncs stay as they were.
+func TestIgnoreRestoreEditsOnlyTheRestoreList(t *testing.T) {
+	d, err := daemon.New(daemon.Options{HomeOverride: t.TempDir(), DisableDiscovery: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Scanner.ManifestURL = ""
+	t.Cleanup(d.Stop)
+	dir := t.TempDir()
+	game := store.Game{ID: "g-cli-restore", Name: "CLI Restore", SavePath: dir, MaxSnapshots: 3}
+	if err := d.Store.CreateGame(game); err != nil {
+		t.Fatal(err)
+	}
+	game, err = d.Store.GetGame(game.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	game.SyncIgnore = "local.cfg" // not stored by CreateGame
+	if err := d.Store.UpdateGame(game); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Store.SetLastManifestHash(game.ID, "recorded"); err != nil {
+		t.Fatal(err)
+	}
+	reload := func() store.Game {
+		t.Helper()
+		g, err := d.Store.GetGame(game.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+
+	if code := cmdIgnore(d, []string{game.ID, "restore", "add", "config.ini", "!local.cfg", "--json"}); code != 0 {
+		t.Fatalf("restore add exited %d", code)
+	}
+	g := reload()
+	if g.RestoreIgnore != "config.ini\n!local.cfg" {
+		t.Errorf("restore list = %q", g.RestoreIgnore)
+	}
+	if g.SyncIgnore != "local.cfg" || g.LastManifestHash != "recorded" {
+		t.Errorf("the restore list touched the sync list (%q) or the hash (%q)", g.SyncIgnore, g.LastManifestHash)
+	}
+	left := leftAloneByRestores(d, g, []string{"config.ini", "local.cfg", "slot1.sav"})
+	if !left["config.ini"] || left["local.cfg"] || left["slot1.sav"] {
+		t.Errorf("verdicts %v, want only config.ini left alone", left)
+	}
+
+	if code := cmdIgnore(d, []string{game.ID, "restore", "remove", "!local.cfg", "--json"}); code != 0 {
+		t.Fatalf("restore remove exited %d", code)
+	}
+	if g := reload(); g.RestoreIgnore != "config.ini" {
+		t.Errorf("after remove the restore list is %q", g.RestoreIgnore)
+	}
+	if code := cmdIgnore(d, []string{game.ID, "restore", "clear", "--json"}); code != 0 {
+		t.Fatalf("restore clear exited %d", code)
+	}
+	if g := reload(); g.RestoreIgnore != "" || g.LastManifestHash != "recorded" {
+		t.Errorf("after clear: list %q, hash %q", g.RestoreIgnore, g.LastManifestHash)
+	}
+}

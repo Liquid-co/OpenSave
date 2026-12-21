@@ -6,6 +6,7 @@
   import { t } from '../../lib/i18n.js';
   import AppIdField from './AppIdField.svelte';
   import SyncIgnoreEditor from './SyncIgnoreEditor.svelte';
+  import Chevron from '../../components/ui/Chevron.svelte';
   import SaveLocations from './SaveLocations.svelte';
   import MoreInfo from '../../components/ui/MoreInfo.svelte';
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
@@ -27,8 +28,12 @@
     maxSnapshots: game.maxSnapshots ?? 5,
     maxManualSnapshots: game.maxManualSnapshots ?? 0,
     syncIgnore: game.syncIgnore ?? '',
-    syncDeviceSettings: game.syncDeviceSettings ?? false
+    syncDeviceSettings: game.syncDeviceSettings ?? false,
+    restoreIgnore: game.restoreIgnore ?? ''
   };
+  // The restore list is for the few who need it: folded away unless the game
+  // has one.
+  let showRestoreList = !!(game.restoreIgnore ?? '').trim();
   // The files the game database names as this game's settings rather than its
   // save (graphics, resolution): left out of syncing unless asked for.
   $: deviceSettings = game.deviceSettings ?? [];
@@ -80,7 +85,8 @@
         maxSnapshots: Number(cfg.maxSnapshots),
         maxManualSnapshots: Number(cfg.maxManualSnapshots),
         syncIgnore: cfg.syncIgnore ?? '',
-        syncDeviceSettings: !!cfg.syncDeviceSettings
+        syncDeviceSettings: !!cfg.syncDeviceSettings,
+        restoreIgnore: cfg.restoreIgnore ?? ''
       })
     );
   }
@@ -179,6 +185,20 @@
       severalFolders={locations.length > 0}
       hasRegistry={locations.some((l) => l.name === 'registry')}
     />
+    <div class="restore-list">
+      <button class="btn small" on:click={() => (showRestoreList = !showRestoreList)}>
+        <Chevron open={showRestoreList} /> {$t('game.restore.toggle')}
+      </button>
+      {#if showRestoreList}
+        <SyncIgnoreEditor
+          {game}
+          field="restore"
+          baseRules={cfg.syncIgnore}
+          bind:value={cfg.restoreIgnore}
+          severalFolders={locations.length > 0}
+        />
+      {/if}
+    </div>
     <SaveLocations {game} {runner} bind:locations />
     <div class="save">
       <button class="btn primary" disabled={$busy} on:click={save}>{$t('game.config.saveBtn')}</button>
@@ -241,6 +261,9 @@
   }
   .hint-warn {
     color: var(--warn);
+  }
+  .restore-list {
+    margin-top: 14px;
   }
   .save {
     display: flex;

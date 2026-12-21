@@ -120,3 +120,11 @@ export function setOnlyChosen(text, on, hasRegistry = false) {
 /** Whether the list has any rule at all, so turning the switch on changes
  *  what an existing list means. */
 export const hasRules = (text) => firstRuleIndex(ruleLines((text ?? '').replace(/\r\n/g, '\n'))) >= 0;
+
+/**
+ * The rules a restore applies, as the daemon builds them
+ * (daemon.RestoreIgnoreText): the sync list, then the restore list, read
+ * after it — so a line there adds a file a restore leaves alone and a "!"
+ * line takes one away. Sent as one text to have the daemon judge files.
+ */
+export const restoreRules = (syncText, restoreText) => (syncText ?? '') + '\n' + (restoreText ?? '');

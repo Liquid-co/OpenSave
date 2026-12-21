@@ -200,9 +200,10 @@ func New(opts Options) (*Daemon, error) {
 	// may read it half-way (syncengine/settle.go).
 	snaps.WriteGate = d.P2P.Sync.Writing
 	// What every restore and branch switch leaves alone: the files this
-	// device's rules exclude from syncing (snapshot.Keep).
+	// device's rules exclude from syncing, as the game's restore list adjusts
+	// them (snapshot.Keep, RestoreIgnoreText).
 	snaps.KeepFor = func(g store.Game) snapshot.Keep {
-		return snapshot.KeepMatching(ignore.Parse(d.IgnoreText(g)))
+		return snapshot.KeepMatching(ignore.Parse(d.RestoreIgnoreText(g)))
 	}
 	// How far a restore has come, for the window (restoreprogress.go).
 	snaps.OnRestoreProgress = d.noteRestoreProgress

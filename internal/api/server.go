@@ -583,6 +583,9 @@ func (s *Server) gamePayload(g store.Game) map[string]any {
 		// response header, so it travels with the game rather than the image.
 		"coverExplicit": s.CoverIsExplicit(coverKeyFor(g)),
 		"syncIgnore":    g.SyncIgnore,
+		// What restores leave alone besides, or instead of, what does not
+		// sync (daemon.RestoreIgnoreText).
+		"restoreIgnore": g.RestoreIgnore,
 		// The files the game database names as this game's settings, left
 		// out of syncing unless syncDeviceSettings (daemon/devicesettings.go).
 		"deviceSettings":     s.Daemon.DeviceSettings(g),

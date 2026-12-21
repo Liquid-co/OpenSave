@@ -336,7 +336,27 @@ Patterns work like a `.gitignore`: a bare name matches at any depth, a leading
 ignored, so a rule written on a PC works on a Deck.
 
 Set the same list on every device — each applies its own. **Snapshots still
-capture excluded files**, so an exclusion can never be what loses one.
+capture excluded files**, so an exclusion can never be what loses one, and
+restoring a snapshot leaves them as they are. Bring one back on its own with
+`opensave files <gameId> <snapId> <path>`.
+
+## Task: change what a restore leaves alone
+
+A restore leaves alone the files that don't sync. A game's restore list changes
+that for restores on this device only — read after the excluded files, so a
+pattern adds a file a restore leaves alone, even one that syncs, and a line
+starting with `!` makes restores write back a file that does not sync:
+
+```bash
+opensave ignore elden-ring restore                  # the restore list
+opensave ignore elden-ring restore add keybinds.cfg # keep it out of rollbacks
+opensave ignore elden-ring restore add '!local.cfg' # roll this one back too
+opensave ignore elden-ring restore test local.cfg   # would a restore leave it?
+opensave ignore elden-ring restore clear            # back to just the exclusions
+```
+
+A `!` line applies to every restore, a save taken from the cloud included,
+which writes the other device's copy of that file.
 
 ## Task: cloud backup
 
