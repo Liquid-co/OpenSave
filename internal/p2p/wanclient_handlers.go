@@ -668,6 +668,12 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 	if err != nil {
 		return 500, map[string]string{"error": err.Error()}
 	}
+	// As on the LAN: a device whose save is one file is not described a
+	// folder of other files here (syncengine/shape.go).
+	if why := w.engine.Sync.ShapeClashForAsker(game.ID, game.SavePath, manifest, query.IsFile, query.SavePath); why != "" {
+		w.engine.Log("warn", fmt.Sprintf("did not describe %q to a device that holds it as one file: %s", game.Name, why))
+		return 409, map[string]string{"error": syncengine.ShapeMismatchMessage + " (" + why + ")"}
+	}
 	w.engine.Sync.NoteServed(game.ID, peerID, manifest) // syncengine/served.go
 	resp := map[string]any{
 		"gameId": gameID, "activeBranch": game.ActiveBranch, "manifest": manifest,
@@ -675,6 +681,9 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 	}
 	if given := w.engine.Sync.GivenNewFolders(game.ID, peerID); len(given) > 0 {
 		resp["newFolders"] = given
+	}
+	if shape := syncengine.LocalShape(game.SavePath); shape != "" {
+		resp["shape"] = shape
 	}
 	if query.Held != "" && w.engine.Sync.HeldState(game.ID, query.Held) {
 		resp["heldYours"] = true

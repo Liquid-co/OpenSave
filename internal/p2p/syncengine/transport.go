@@ -74,6 +74,14 @@ type ManifestResponse struct {
 	// SaveRecord is which save the responder is at and what it carries on from
 	// (saverecord.go). Absent from a peer that predates it, or has no record.
 	SaveRecord *SaveRecord `json:"saveRecord,omitempty"`
+
+	// Shape is what the responder's main save location is on its disk:
+	// ShapeFile or ShapeFolder, empty while nothing is there or from a build
+	// that predates it. ExtraShapes is the same for its other locations, by
+	// name. A single file and a folder holding other files must not sync
+	// (shape.go).
+	Shape       string            `json:"shape,omitempty"`
+	ExtraShapes map[string]string `json:"extraShapes,omitempty"`
 }
 
 // FileRef identifies one file inside one of a game's save locations.

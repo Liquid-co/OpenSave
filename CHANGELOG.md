@@ -38,6 +38,17 @@ All notable changes to OpenSave are documented here. This project adheres to
   unchanged save.** For a game whose settings file the game database names,
   every edit to its list — in the app or with `opensave ignore` — forgot the
   record of the last snapshot, so the next change of any kind took a new one.
+- **A save that is one file on one device and a folder on the other no
+  longer overwrites either.** A single-file save — an emulator's battery
+  save, tracked with "Track a single file instead" — has room for one file,
+  and when the other device held that game as a folder with other files in
+  it (a game offered from one device and placed at a folder on the other,
+  GitHub #185), each of those files was written over the single file, and the
+  folder then lost the files the single file no longer listed. Such a pair
+  now syncs only while the folder holds nothing but that one file, as when an
+  offered single file is placed in an empty folder; otherwise nothing is
+  changed on either device and both say why. The same goes for extra save
+  locations.
 
 ## [2.5.0] — 2026-11-30
 

@@ -90,8 +90,10 @@ type Result struct {
 	// peer gave the game another save folder, and its own next sync settles
 	// what that holds (newfolder.go). peer_busy: the peer was
 	// still writing the game for a sync of its own; this one runs again when it
-	// has finished (settle.go).
-	Status    string `json:"status"` // in_sync | updated | updated_bidirectional | deletions_synced | triggered_peer_pull | conflict | peer_missing | peer_awaiting_folder | peer_holding | peer_new_folder | peer_busy
+	// has finished (settle.go). shape_mismatch: the save is one file on one
+	// device and a folder holding other files on the other, so nothing was
+	// synced (shape.go).
+	Status    string `json:"status"` // in_sync | updated | updated_bidirectional | deletions_synced | triggered_peer_pull | conflict | peer_missing | peer_awaiting_folder | peer_holding | peer_new_folder | peer_busy | shape_mismatch
 	Direction string `json:"direction"`
 	PeerID    string `json:"peerId,omitempty"`
 	PeerName  string `json:"peerName,omitempty"`
@@ -440,7 +442,7 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 		// divergence from the NEXT sync, causing the peer to silently overwrite
 		// its own changes instead of detecting the conflict and asking.
 		switch res.Status {
-		case "conflict", "error", "unwritable", "peer_playing":
+		case "conflict", "error", "unwritable", "peer_playing", "shape_mismatch":
 		case "peer_missing", "peer_awaiting_folder", "peer_holding", "peer_new_folder":
 			// The two devices talked and finished, which is what the
 			// per-device stamp has always recorded. But nothing of THIS game
@@ -557,6 +559,13 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		if isHeld(err) {
 			return Result{Status: "peer_holding", PeerID: peer.ID, PeerName: peer.Name}, nil
 		}
+		// Held there as a folder of other files, while it is one file here
+		// (shape.go). Nothing to take; said here too.
+		if isShapeMismatch(err) {
+			e.noteShapeClash(gameID, game.Name, peer, fmt.Sprintf(
+				"it is the single file %s here, and a folder holding other files on that device", FileName(game.SavePath)))
+			return Result{Status: "shape_mismatch", PeerID: peer.ID, PeerName: peer.Name}, nil
+		}
 		if isGameNotFound(err) {
 			return Result{Status: "peer_missing", PeerID: peer.ID, PeerName: peer.Name}, nil
 		}
@@ -566,6 +575,15 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// Which branch the peer is on, for the game page to say so. Only ever
 	// shown as "at the last sync"; a failure to note it changes nothing.
 	_ = e.Store.NotePeerBranch(gameID, peer.ID, remoteData.ActiveBranch, time.Now().UnixMilli())
+
+	// One file here and a folder holding other files there, or the other way
+	// round: nothing is followed, compared or written, and it is said
+	// (shape.go). Before the branch below is followed, which empties this
+	// save for the peer's files.
+	if why := e.mainShapeClash(ctx, gameID, game, remoteData); why != "" {
+		e.noteShapeClash(gameID, game.Name, peer, why)
+		return Result{Status: "shape_mismatch", PeerID: peer.ID, PeerName: peer.Name}, nil
+	}
 
 	// 2. Branch alignment: local follows the remote's active branch.
 	//

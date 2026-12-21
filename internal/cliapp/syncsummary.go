@@ -117,6 +117,8 @@ func outcomeFromPeers(gameID string, peers map[string]peerSyncResult) syncOutcom
 			waiting = append(waiting, who+" has syncing paused")
 		case "unwritable":
 			waiting = append(waiting, "its save folder here could not be written to; OpenSave tries again in 30 minutes or after a restart")
+		case "shape_mismatch":
+			failed = append(failed, "it is one file on one device and a folder holding other files on the other ("+who+"), so nothing was synced (opensave activity says what to do)")
 		case "peer_missing":
 			missing = append(missing, who+" does not track it")
 		case "error":

@@ -117,6 +117,14 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	local = filterManifest(local, rules)
 	remote = filterManifest(remote, rules)
 
+	// One file here and a folder holding other files there, or the other way
+	// round: nothing is written, and it is said (shape.go).
+	if why := shapeClash(LocalShape(sr.root.Path), FileName(sr.root.Path), local.Files,
+		remoteData.ExtraShapes[sr.root.Name], remote.Files); why != "" {
+		e.noteShapeClash(gameID, game.Name+" ("+sr.root.Name+")", peer, why)
+		return nil
+	}
+
 	// A push is proven once the peer is seen holding exactly what was handed
 	// over, whatever became of its report — the repair the main folder makes
 	// (see SyncWithPeer), and for the same reason. The push was recorded below

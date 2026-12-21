@@ -838,6 +838,15 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 	if !settled {
 		e.settleNewFolder(game.ID)
 	}
+	// A device whose save is one file, asking for it where it is a folder
+	// holding other files here: it would write every one of them over its
+	// file. A device that predates this check would; one that does not refuses
+	// on its own too (syncengine/shape.go).
+	if why := e.Sync.ShapeClashForAsker(game.ID, game.SavePath, manifest, query.IsFile, query.SavePath); why != "" {
+		e.Log("warn", fmt.Sprintf("did not describe %q to a device that holds it as one file: %s", game.Name, why))
+		jsonError(w, http.StatusConflict, syncengine.ShapeMismatchMessage+" ("+why+")")
+		return
+	}
 	// Remembered, so the asker found holding exactly this later is known to
 	// hold a state this device had (syncengine/served.go).
 	e.Sync.NoteServed(game.ID, lanPeerID(r), manifest)
@@ -858,6 +867,18 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		ActiveBranch:      game.ActiveBranch,
 		Proto:             ServedProto(),
 		DeletionConfirmed: e.Sync.DeletionConfirmed(game.ID),
+		Shape:             syncengine.LocalShape(game.SavePath),
+	}
+	for name, path := range extra {
+		if _, listed := manifest.Extra[name]; !listed {
+			continue
+		}
+		if shape := syncengine.LocalShape(path); shape != "" {
+			if resp.ExtraShapes == nil {
+				resp.ExtraShapes = map[string]string{}
+			}
+			resp.ExtraShapes[name] = shape
+		}
 	}
 	if query.Held != "" {
 		resp.HeldYours = e.Sync.HeldState(game.ID, query.Held)

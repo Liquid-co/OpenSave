@@ -278,12 +278,22 @@ func (e *Engine) peerStateForResolution(ctx context.Context, gameID string, peer
 	if err != nil {
 		return ManifestResponse{}, err
 	}
-	remoteData, err := e.fetchManifest(ctx, peer, gameID, ManifestQuery{Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL})
+	isFile, _ := delta.ResolveLocalSaveFilePath(game.SavePath)
+	remoteData, err := e.fetchManifest(ctx, peer, gameID, ManifestQuery{Name: game.Name, SavePath: game.SavePath, IsFile: isFile, AppID: game.AppID, CoverURL: game.CoverURL})
 	if isSettling(err) {
 		return ManifestResponse{}, fmt.Errorf("%s is still finishing a sync of this game — try again in a moment", peer.Name)
 	}
+	if isShapeMismatch(err) {
+		return ManifestResponse{}, fmt.Errorf("nothing was changed: it is a single file here, and a folder holding other files on %s", peer.Name)
+	}
 	if err != nil {
 		return ManifestResponse{}, fmt.Errorf("fetch remote manifest: %w", err)
+	}
+	// Taking the peer's save writes every file it lists into this one; a
+	// single file has room for one (shape.go). The folder side may have gained
+	// files since the conflict was raised.
+	if why := e.mainShapeClash(ctx, gameID, game, remoteData); why != "" {
+		return ManifestResponse{}, fmt.Errorf("nothing was changed: %s", why)
 	}
 	return remoteData, nil
 }

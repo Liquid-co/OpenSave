@@ -28,6 +28,12 @@ func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Ga
 	rules := e.rulesFor(gameID)
 	local := filterManifest(before, rules)
 	remote := filterManifest(delta.Manifest{Files: remoteRoot.Files, Dirs: remoteRoot.Dirs}, rules)
+	// A single-file location has room for one file (shape.go): the folder
+	// side may have gained files since the conflict was raised.
+	if why := shapeClash(LocalShape(root.Path), FileName(root.Path), local.Files,
+		remoteData.ExtraShapes[root.Name], remote.Files); why != "" {
+		return fmt.Errorf("nothing was changed in the %q location: %s", root.Name, why)
+	}
 	decision := Decision{}
 	for p, f := range remote.Files {
 		if !delta.IsSafePath(root.Path, p) {
