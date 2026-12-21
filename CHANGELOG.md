@@ -49,6 +49,22 @@ All notable changes to OpenSave are documented here. This project adheres to
   offered single file is placed in an empty folder; otherwise nothing is
   changed on either device and both say why. The same goes for extra save
   locations.
+- **A save file deleted while another program still has it open no longer
+  stops a sync.** On Windows such a file — a save the game has just replaced,
+  while an antivirus is still scanning it — stays listed for a moment and
+  refuses to be read, and OpenSave took it for a file it could not read and
+  skipped the whole sync. It is now read again for a moment, and taken as
+  deleted once it goes. A file that stays unreadable still stops the sync, as
+  before: leaving it out would tell the other device it had been deleted.
+- **OpenSave no longer reads the controller while it is in the background.**
+  It went on reading the gamepad with another window in front, or hidden in
+  the tray, and an Xbox controller on the Xbox Wireless Adapter turned itself
+  off a moment after every reconnection (GitHub #191). The controller is now
+  read only while OpenSave is the window in use, and not at all with
+  controller navigation set to Off.
+- **The Decky plugin names its repository.** Its `package.json` now says where
+  the plugin comes from, which plugin stores such as DeckyHub read to know
+  whose release it is (GitHub #183); a release checks that it is there.
 
 ## [2.5.0] — 2026-11-30
 
