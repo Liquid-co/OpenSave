@@ -120,9 +120,13 @@
     document.addEventListener('focusout', () => setTimeout(check));
     return () => document.removeEventListener('focusin', check);
   });
-  onMount(() =>
-    startController({
+  // The pad is not read at all with controller navigation Off, so a mode
+  // changed in Settings is checked again here.
+  let controller;
+  onMount(() => {
+    controller = startController({
       isOn: () => controllerActive,
+      wantsPad: () => $appearance.controller !== 'off',
       actions: {
         back: () => $view.name !== 'home' && navigate('home'),
         // On a game's page on the Deck, X is that game's options and Y takes
@@ -161,8 +165,10 @@
           tick().then(() => tick()).then(focusPageStart);
         }
       }
-    })
-  );
+    });
+    return controller;
+  });
+  $: $appearance.controller, controller?.wake();
 
   // A save emptied here waits on an answer before anything syncs: said once,
   // loudly, when it starts waiting (lib/emptied.js).

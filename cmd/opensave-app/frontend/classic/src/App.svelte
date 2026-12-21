@@ -92,17 +92,23 @@
   $: document.documentElement.lang = resolveLocale($locale);
   // The highlight on what the keyboard or the controller has selected.
   onMount(() => startFocusRing());
-  onMount(() =>
-    startController({
+  // The pad is not read at all with controller navigation Off, so a mode
+  // changed in Settings is checked again here.
+  let controller;
+  onMount(() => {
+    controller = startController({
       isOn: () => controllerActive,
+      wantsPad: () => $appearance.controller !== 'off',
       actions: {
         back: () => $view.name !== 'home' && navigate('home'),
         menu: (el) => el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
         palette: () => paletteOpen.set(true),
         page: (delta) => navigate(pageStep($view.name, delta))
       }
-    })
-  );
+    });
+    return controller;
+  });
+  $: $appearance.controller, controller?.wake();
 
   // A save emptied here waits on an answer before anything syncs: said once,
   // loudly, when it starts waiting (lib/emptied.js).

@@ -25,35 +25,61 @@ describe('pageStep', () => {
 });
 
 // A pad, a window and a page with one button selected, a frame at a time.
-function rig() {
+// The window delivers focus, blur and visibility changes as a browser does.
+function rig({ wantsPad = () => true } = {}) {
   const A = 0;
   const RB = 5;
-  const state = { focused: true, clicks: 0, pages: 0, now: 0 };
+  const state = { present: true, adds: 0, removals: 0, focused: true, clicks: 0, pages: 0, now: 0, reads: 0 };
   const pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+  const listeners = {};
+  const add = (type, fn) => (type === 'gamepadconnected' && state.adds++, (listeners[type] ??= new Set()).add(fn));
+  const remove = (type, fn) => (type === 'gamepadconnected' && state.removals++, listeners[type]?.delete(fn));
+  const fire = (type) => [...(listeners[type] ?? [])].forEach((fn) => fn());
   let next = null;
   const win = {
-    navigator: { getGamepads: () => [pad] },
-    addEventListener() {},
-    removeEventListener() {},
+    navigator: { getGamepads: () => (state.reads++, [state.present ? pad : null]) },
+    addEventListener: add,
+    removeEventListener: remove,
     requestAnimationFrame: (fn) => ((next = fn), 1),
-    cancelAnimationFrame() {}
+    cancelAnimationFrame: () => (next = null)
   };
   const doc = {
     documentElement: { dataset: {} },
     body: {},
     activeElement: { click: () => state.clicks++ },
     hasFocus: () => state.focused,
-    addEventListener() {},
-    removeEventListener() {},
+    visibilityState: 'visible',
+    addEventListener: add,
+    removeEventListener: remove,
     querySelector: () => null
   };
-  const stop = startController({ isOn: () => true, actions: { page: () => state.pages++ }, win, doc });
-  const frame = () => next((state.now += 16));
+  const ctl = startController({ isOn: () => true, wantsPad, actions: { page: () => state.pages++ }, win, doc });
+  const frame = () => {
+    const run = next;
+    next = null;
+    run?.((state.now += 16));
+  };
+  frame(); // the first frame only notes what is down
   const set = (b, down) => {
     pad.buttons[b].pressed = down;
     frame();
   };
-  return { state, stop, set, frame, A, RB };
+  const blur = () => ((state.focused = false), fire('blur'));
+  const focus = () => ((state.focused = true), fire('focus'));
+  const hide = () => ((doc.visibilityState = 'hidden'), fire('visibilitychange'));
+  const listeningForPads = () => !!listeners.gamepadconnected?.size;
+  // The pad goes away, and comes back with these buttons down.
+  const unplug = () => {
+    state.present = false;
+    pad.buttons.forEach((b) => (b.pressed = false));
+  };
+  const plugIn = (down = []) => {
+    state.present = true;
+    down.forEach((b) => (pad.buttons[b].pressed = true));
+    fire('gamepadconnected');
+    frame();
+  };
+  return { state, stop: ctl, ctl, unplug, plugIn, set, frame, blur, focus, hide, listeningForPads, A, RB };
 }
 
 describe('startController', () => {
@@ -72,7 +98,7 @@ describe('startController', () => {
 
   it('does nothing with a game in front', () => {
     const r = rig();
-    r.state.focused = false;
+    r.blur();
     for (let i = 0; i < 20; i++) {
       r.set(r.A, true);
       r.set(r.A, false);
@@ -88,14 +114,93 @@ describe('startController', () => {
 
   it('does not take a button still held on coming back for a new press', () => {
     const r = rig();
-    r.state.focused = false;
+    r.blur();
     r.set(r.A, true);
-    r.state.focused = true;
+    r.focus();
     r.frame();
     expect(r.state.clicks).toBe(0);
     r.set(r.A, false);
     r.set(r.A, true);
     expect(r.state.clicks).toBe(1);
+    r.stop();
+  });
+
+  // GitHub #191: read in the background, the pad kept the Windows gamepad
+  // stack busy, and an Xbox controller on the Xbox Wireless Adapter powered
+  // itself off a moment after every reconnection.
+  it('stops reading the pad, and listening for one, while another window is in front', () => {
+    const r = rig();
+    expect(r.listeningForPads()).toBe(true);
+    r.blur();
+    const reads = r.state.reads;
+    for (let i = 0; i < 50; i++) r.frame();
+    expect(r.state.reads).toBe(reads);
+    expect(r.listeningForPads()).toBe(false);
+    r.focus();
+    r.frame();
+    expect(r.listeningForPads()).toBe(true);
+    expect(r.state.reads).toBeGreaterThan(reads);
+    r.stop();
+    expect(r.listeningForPads()).toBe(false);
+  });
+
+  it('stops while the window is hidden', () => {
+    const r = rig();
+    r.hide();
+    const reads = r.state.reads;
+    for (let i = 0; i < 10; i++) r.frame();
+    expect(r.state.reads).toBe(reads);
+    expect(r.listeningForPads()).toBe(false);
+    r.stop();
+  });
+
+  it('reads no pad at all with controller navigation off, until it is turned on', () => {
+    let mode = 'off';
+    const r = rig({ wantsPad: () => mode !== 'off' });
+    for (let i = 0; i < 10; i++) r.frame();
+    expect(r.state.reads).toBe(0);
+    expect(r.listeningForPads()).toBe(false);
+    mode = 'auto';
+    r.ctl.wake();
+    r.frame();
+    expect(r.listeningForPads()).toBe(true);
+    expect(r.state.reads).toBeGreaterThan(0);
+    r.stop();
+  });
+  // The pad going away while OpenSave was in the background, and coming back
+  // through gamepadconnected: a button remembered as held from before would
+  // swallow the first press after it.
+  it('forgets what was held when it stops, so the pad coming back is pressed afresh', () => {
+    const r = rig();
+    r.set(r.A, true);
+    expect(r.state.clicks).toBe(1);
+    r.blur();
+    r.unplug();
+    r.focus();
+    r.plugIn([r.A]);
+    expect(r.state.clicks).toBe(2);
+    r.stop();
+  });
+
+  // The browser engine goes on reading a pad for a page that has read one, and
+  // starts again when the page is shown, until the page's last gamepad
+  // listener is removed: so on stopping with none to remove, one is.
+  it('tells the engine to stop reading the pad, even with no listener left to remove', () => {
+    const r = rig();
+    r.blur();
+    const removed = r.state.removals;
+    r.hide();
+    expect(r.state.removals).toBeGreaterThan(removed);
+    expect(r.listeningForPads()).toBe(false);
+    r.stop();
+  });
+
+  it('touches no gamepad listener at all with controller navigation off from the start', () => {
+    const r = rig({ wantsPad: () => false });
+    r.hide();
+    r.focus();
+    expect(r.state.adds).toBe(0);
+    expect(r.state.reads).toBe(0);
     r.stop();
   });
 });
