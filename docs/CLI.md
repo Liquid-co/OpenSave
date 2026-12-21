@@ -369,8 +369,8 @@ Signing in is two steps, because approving access needs a browser:
 ```bash
 opensave cloud connect google-drive              # prints a link to open
 # approve in the browser; it lands on a localhost page that won't load —
-# the part you need is code=<something> in its address bar
-opensave cloud connect google-drive --code <code>
+# copy the whole address from its address bar, and paste it in quotes
+opensave cloud connect google-drive --code "http://localhost/callback?state=…&code=…"
 opensave cloud status                            # confirm it took
 ```
 

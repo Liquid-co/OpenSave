@@ -462,21 +462,26 @@ func TestPKCEAndAuthURL(t *testing.T) {
 		t.Error("PKCE values must be base64url without padding")
 	}
 
-	u, err := svc.AuthURL("dropbox", challenge)
+	state := GenerateState()
+	if state == "" || state == GenerateState() || strings.ContainsAny(state, "+/=") {
+		t.Fatalf("bad state %q: it must be fresh each time and base64url", state)
+	}
+	u, err := svc.AuthURL("dropbox", challenge, state)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(u, "dropbox.com/oauth2/authorize") ||
 		!strings.Contains(u, "code_challenge="+challenge) ||
-		!strings.Contains(u, "code_challenge_method=S256") {
+		!strings.Contains(u, "code_challenge_method=S256") ||
+		!strings.Contains(u, "state="+state) {
 		t.Errorf("dropbox auth URL wrong: %s", u)
 	}
 
-	if _, err := svc.AuthURL("onedrive", challenge); err == nil {
+	if _, err := svc.AuthURL("onedrive", challenge, state); err == nil {
 		t.Error("onedrive without a custom client ID must error (no built-in registration)")
 	}
 
-	u, err = svc.AuthURL("google_drive", challenge)
+	u, err = svc.AuthURL("google_drive", challenge, state)
 	if err != nil {
 		t.Fatal(err)
 	}

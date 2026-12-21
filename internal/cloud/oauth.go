@@ -32,6 +32,15 @@ func decodeB64(s string) string {
 	return string(raw)
 }
 
+// GenerateState returns a fresh value for an authorization request's state
+// parameter: the provider sends it back with the code, and an answer without
+// it did not come from the sign-in this device started.
+func GenerateState() string {
+	raw := make([]byte, 32)
+	_, _ = rand.Read(raw)
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
 // GeneratePKCE returns a fresh code verifier + S256 challenge pair.
 func GeneratePKCE() (verifier, challenge string) {
 	raw := make([]byte, 32)
@@ -102,7 +111,8 @@ func (s *Service) tokenCreds(provider string) (clientID, secret string, viaProxy
 }
 
 // AuthURL builds the provider's authorization page URL for the PKCE flow.
-func (s *Service) AuthURL(provider, codeChallenge string) (string, error) {
+// state comes back with the code (GenerateState).
+func (s *Service) AuthURL(provider, codeChallenge, state string) (string, error) {
 	clientID, err := s.clientID(provider)
 	if err != nil {
 		return "", err
@@ -114,6 +124,7 @@ func (s *Service) AuthURL(provider, codeChallenge string) (string, error) {
 		"redirect_uri":          {redirectURI},
 		"code_challenge":        {codeChallenge},
 		"code_challenge_method": {"S256"},
+		"state":                 {state},
 	}
 
 	switch provider {

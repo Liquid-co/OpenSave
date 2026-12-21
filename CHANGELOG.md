@@ -5,6 +5,16 @@ All notable changes to OpenSave are documented here. This project adheres to
 
 ## [Unreleased]
 
+### Security
+
+- **A cloud sign-in is finished only by its own answer.** While OpenSave waited
+  for you to sign in to Google Drive, Dropbox or OneDrive, a web page could
+  send your browser to the address it was waiting on, with a code of the page's
+  own. That could end your sign-in, and if the provider had taken the code,
+  OpenSave would have been signed in to someone else's account and sent your
+  backups there. Such an answer is now ignored, and your sign-in stays open. If
+  you finish one by pasting, paste the whole address your browser lands on.
+
 ### Changed
 
 - **"Sync automatically" is one switch for all your devices.** It was each

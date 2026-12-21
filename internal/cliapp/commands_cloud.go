@@ -84,7 +84,7 @@ const cloudUsage = `usage:
   providers: google-drive, dropbox, onedrive, webdav, webhook, local
 
   Signing in needs a browser, but not this machine's browser — connect prints
-  a link you can open anywhere and paste the code back.`
+  a link you can open anywhere and paste the address it lands on back.`
 
 // providerID maps the names people type to the ids the daemon uses. The
 // stored value is google_drive; nobody types an underscore.
@@ -113,7 +113,8 @@ func providerID(name string) string {
 // app uses is two daemon calls with a browser in between, and the browser does
 // not have to be on this machine: the redirect lands on http://localhost/callback,
 // which will fail to load on a phone or another PC, but the code is sitting in
-// the address bar of that failed page. Paste it back and the exchange happens
+// the address bar of that failed page. Paste it back — the whole address, whose
+// state proves it answers this sign-in — and the exchange happens
 // here. That is the difference between a headless server or a Deck in Game Mode
 // being able to use cloud backup and not.
 func cloudConnect(asJSON bool, args []string) int {
@@ -150,7 +151,7 @@ func cloudConnect(asJSON bool, args []string) int {
 		return emitJSON(map[string]any{
 			"provider": provider, "authUrl": start.AuthURL,
 			"autoCallback": start.AutoCallback,
-			"next":         "open authUrl, approve, then: opensave cloud connect " + args[0] + " --code <code>",
+			"next":         "open authUrl, approve, then: opensave cloud connect " + args[0] + " --code \"<the whole address the browser lands on>\"",
 		})
 	}
 
@@ -172,11 +173,11 @@ func cloudConnect(asJSON bool, args []string) int {
 		fmt.Println()
 	}
 	fmt.Println("  2. The browser lands on a localhost page that won't load. That's expected —")
-	fmt.Println("     the part you need is in its address bar: code=<something>")
+	fmt.Println("     copy the whole address from its address bar.")
 	fmt.Println()
-	fmt.Println("  3. Paste it back:")
+	fmt.Println("  3. Paste it back, in quotes:")
 	fmt.Println()
-	fmt.Printf("     %s\n", faint("opensave cloud connect "+args[0]+" --code <code>"))
+	fmt.Printf("     %s\n", faint("opensave cloud connect "+args[0]+" --code \"<the address>\""))
 	fmt.Println()
 	return 0
 }

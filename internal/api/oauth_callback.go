@@ -125,13 +125,17 @@ func (s *Server) handleBrowserCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pendingPKCE.Lock()
-	provider, verifier := pendingPKCE.provider, pendingPKCE.verifier
-	pendingPKCE.provider, pendingPKCE.verifier = "", ""
-	pendingPKCE.Unlock()
-
-	if provider == "" {
-		fail("This sign-in link has already been used or expired — start again from OpenSave.")
+	// Only the answer to the sign-in this device started: it comes back with
+	// that sign-in's state. Anything else on this machine can send a browser
+	// here — a web page, with a code for an account of its own — and is
+	// neither used nor allowed to use up the real sign-in.
+	provider, verifier, ok := takePendingSignIn(r.URL.Query().Get("state"), false)
+	if !ok {
+		if !signInPending() {
+			writeCallbackPage(w, false, "This sign-in link has already been used or expired — start again from OpenSave.")
+			return
+		}
+		writeIgnoredCallbackPage(w)
 		return
 	}
 	if oauthErr != "" {
@@ -157,11 +161,25 @@ func writeCallbackPage(w http.ResponseWriter, ok bool, detail string) {
 	// The detail can come from the address itself (a provider's error), so it
 	// is text, never markup.
 	detail = html.EscapeString(detail)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	icon, title, sub := "✅", "Connected to OpenSave", "Signed in as <strong>"+detail+"</strong>. You can close this tab and return to the app."
 	if !ok {
 		icon, title, sub = "⚠️", "Sign-in didn't complete", detail+" You can close this tab and try again from OpenSave."
 	}
+	renderCallbackPage(w, icon, title, sub)
+}
+
+// writeIgnoredCallbackPage is the page for an address that is not the answer
+// to the sign-in OpenSave is waiting for. That sign-in is untouched and still
+// open, so this one says so instead of "try again".
+func writeIgnoredCallbackPage(w http.ResponseWriter) {
+	renderCallbackPage(w, "⚠️", "Not the sign-in OpenSave started",
+		"This address is not the answer to the sign-in OpenSave is waiting for, so it was ignored and nothing was signed in. "+
+			"That sign-in is still open: finish it in the browser tab OpenSave opened. You can close this one.")
+}
+
+// renderCallbackPage writes the page; sub is markup.
+func renderCallbackPage(w http.ResponseWriter, icon, title, sub string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><title>%s</title></head>
 <body style="margin:0;display:flex;align-items:center;justify-content:center;height:100vh;background:#0c0c0d;color:#e8e8ea;font-family:'Segoe UI',system-ui,sans-serif;">
 <div style="text-align:center;max-width:420px;padding:40px;background:#17171a;border:1px solid #303038;border-radius:16px;">

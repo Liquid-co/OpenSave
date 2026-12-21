@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,11 +21,37 @@ import (
 
 // pendingPKCE holds verifier state between /api/auth/start and
 // /api/auth/callback (one flow at a time, like the JS popup model).
+//
+// state is the value sent with the authorization request, which the provider
+// sends back with the code. The callback listener answers anything on this
+// machine — a web page can send a browser to http://localhost/callback with a
+// code of its own — so a code is used only when it comes back with this
+// sign-in's state: otherwise this device could finish signing in to someone
+// else's cloud account, and upload its saves there.
 var pendingPKCE = struct {
 	sync.Mutex
 	provider string
 	verifier string
+	state    string
 }{}
+
+// takePendingSignIn hands over the pending sign-in when state is the one it
+// was started with, and uses it up; otherwise it leaves it as it is and
+// returns ok false. A bare code typed in by hand carries no state: anyState
+// accepts that.
+func takePendingSignIn(state string, anyState bool) (provider, verifier string, ok bool) {
+	pendingPKCE.Lock()
+	defer pendingPKCE.Unlock()
+	if pendingPKCE.provider == "" {
+		return "", "", false
+	}
+	if !(anyState && state == "") && subtle.ConstantTimeCompare([]byte(state), []byte(pendingPKCE.state)) != 1 {
+		return "", "", false
+	}
+	provider, verifier = pendingPKCE.provider, pendingPKCE.verifier
+	pendingPKCE.provider, pendingPKCE.verifier, pendingPKCE.state = "", "", ""
+	return provider, verifier, true
+}
 
 func (s *Server) cloudRoutes(r chi.Router) {
 	r.Post("/api/auth/start", s.handleAuthStart)
@@ -178,7 +205,8 @@ func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	verifier, challenge := cloud.GeneratePKCE()
-	authURL, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge)
+	state := cloud.GenerateState()
+	authURL, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge, state)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -187,6 +215,7 @@ func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
 	pendingPKCE.Lock()
 	pendingPKCE.provider = body.Provider
 	pendingPKCE.verifier = verifier
+	pendingPKCE.state = state
 	pendingPKCE.Unlock()
 
 	// Try to catch the redirect automatically (the registered redirect URI
@@ -207,18 +236,29 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "code is required")
 		return
 	}
-	code, err := pastedAuthCode(body.Code)
+	code, state, fromAddress, err := pastedAuthCode(body.Code)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	body.Code = code
 
-	pendingPKCE.Lock()
-	provider, verifier := pendingPKCE.provider, pendingPKCE.verifier
-	pendingPKCE.provider, pendingPKCE.verifier = "", ""
-	pendingPKCE.Unlock()
-	if provider == "" {
+	// A code typed in on its own carries no state, and is taken as it is. An
+	// address is checked like the browser's own answer: the provider sends the
+	// state back with every one, so an address without it is not the answer to
+	// this sign-in — it may be one a web page made up and sent the browser to,
+	// which is what is in front of someone whose browser could not reach
+	// OpenSave (GitHub #39).
+	provider, verifier, ok := takePendingSignIn(state, !fromAddress)
+	if !ok {
+		if signInPending() {
+			if state == "" {
+				writeError(w, http.StatusBadRequest, "that address has no state= in it, so it cannot be told apart from one another page made up — paste the whole address your browser shows after you approve access, or start again")
+				return
+			}
+			writeError(w, http.StatusBadRequest, "that address is from a different sign-in than the one OpenSave started — paste the address from the window OpenSave opened, or start again")
+			return
+		}
 		writeError(w, http.StatusBadRequest, "no auth flow in progress — call /api/auth/start first")
 		return
 	}
@@ -577,10 +617,13 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 // itself, or the whole address the browser landed on after signing in
 // (http://localhost/callback?code=…), which is what is in front of someone
 // whose browser could not reach OpenSave there (GitHub #39).
-func pastedAuthCode(pasted string) (string, error) {
+//
+// fromAddress says it was an address rather than a code on its own, and state
+// is that address's state parameter ("" when it has none).
+func pastedAuthCode(pasted string) (code, state string, fromAddress bool, err error) {
 	pasted = strings.TrimSpace(pasted)
 	if !strings.Contains(pasted, "code=") && !strings.Contains(pasted, "error=") {
-		return pasted, nil
+		return pasted, "", false, nil
 	}
 	query := pasted
 	if i := strings.Index(pasted, "?"); i >= 0 {
@@ -591,13 +634,20 @@ func pastedAuthCode(pasted string) (string, error) {
 	}
 	values, err := url.ParseQuery(query)
 	if err != nil {
-		return "", fmt.Errorf("could not read the pasted address: %v", err)
+		return "", "", true, fmt.Errorf("could not read the pasted address: %v", err)
 	}
 	if e := values.Get("error"); e != "" {
-		return "", fmt.Errorf("sign-in was cancelled or denied (%s) — start again", e)
+		return "", "", true, fmt.Errorf("sign-in was cancelled or denied (%s) — start again", e)
 	}
 	if c := values.Get("code"); c != "" {
-		return c, nil
+		return c, values.Get("state"), true, nil
 	}
-	return "", fmt.Errorf("there is no code in the pasted address")
+	return "", "", true, fmt.Errorf("there is no code in the pasted address")
+}
+
+// signInPending reports whether a sign-in is waiting for its code.
+func signInPending() bool {
+	pendingPKCE.Lock()
+	defer pendingPKCE.Unlock()
+	return pendingPKCE.provider != ""
 }
