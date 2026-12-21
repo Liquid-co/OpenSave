@@ -63,3 +63,68 @@ export function addNegation(text, relPath) {
   if (ruleLines(trimmed).some((l) => l.trim() === '!' + anchored)) return trimmed;
   return (trimmed + '\n!' + anchored).replace(/^\n+/, '');
 }
+
+// "Sync and restore only the files I choose": a `*` as the first rule, so
+// every file is excluded — from syncing, and from what a restore changes —
+// except the ones a later `!` line takes back in.
+
+/** The line after `*` that keeps a registry-backed save syncing: its capture
+ *  is a file at the top of the game's "registry" location. */
+export const REGISTRY_LINE = '!/registry.json';
+
+/** Index of the first line that is a rule: not blank, not a # comment. */
+function firstRuleIndex(lines) {
+  return lines.findIndex((l) => {
+    const t = l.trim();
+    return t !== '' && !t.startsWith('#');
+  });
+}
+
+/** Whether the list excludes everything but what it takes back in. */
+export function isOnlyChosen(text) {
+  const lines = ruleLines((text ?? '').replace(/\r\n/g, '\n'));
+  const i = firstRuleIndex(lines);
+  return i >= 0 && lines[i].trim() === '*';
+}
+
+/**
+ * Turn "only the files I choose" on or off. On puts `*` (and REGISTRY_LINE,
+ * when the game has a registry location) before the first rule; off takes
+ * those lines out again. No other line is touched, and asking for the state
+ * the list is already in changes nothing.
+ */
+export function setOnlyChosen(text, on, hasRegistry = false) {
+  const src = text ?? '';
+  if (isOnlyChosen(src) === on) return src;
+  const crlf = src.includes('\r\n');
+  const lines = ruleLines(src.replace(/\r\n/g, '\n'));
+  const i = firstRuleIndex(lines);
+  let out;
+  if (on) {
+    const add = hasRegistry ? ['*', REGISTRY_LINE] : ['*'];
+    if (i < 0) {
+      const head = lines.join('\n').trimEnd();
+      out = head ? head + '\n' + add.join('\n') : add.join('\n');
+    } else {
+      lines.splice(i, 0, ...add);
+      out = lines.join('\n');
+    }
+  } else {
+    const n = lines[i + 1]?.trim() === REGISTRY_LINE ? 2 : 1;
+    lines.splice(i, n);
+    out = lines.join('\n');
+  }
+  return crlf ? out.replace(/\n/g, '\r\n') : out;
+}
+
+/** Whether the list has any rule at all, so turning the switch on changes
+ *  what an existing list means. */
+export const hasRules = (text) => firstRuleIndex(ruleLines((text ?? '').replace(/\r\n/g, '\n'))) >= 0;
+
+/**
+ * The rules a restore applies, as the daemon builds them
+ * (daemon.RestoreIgnoreText): the sync list, then the restore list, read
+ * after it — so a line there adds a file a restore leaves alone and a "!"
+ * line takes one away. Sent as one text to have the daemon judge files.
+ */
+export const restoreRules = (syncText, restoreText) => (syncText ?? '') + '\n' + (restoreText ?? '');

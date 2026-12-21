@@ -25,6 +25,7 @@
   import SyncIgnoreEditor from './SyncIgnoreEditor.svelte';
   import SaveLocations from './SaveLocations.svelte';
   import MoreInfo from '../../components/ui/MoreInfo.svelte';
+  import Chevron from '../../components/ui/Chevron.svelte';
 
   export let game;
   export let runner;
@@ -43,8 +44,12 @@
     maxSnapshots: game.maxSnapshots ?? 5,
     maxManualSnapshots: game.maxManualSnapshots ?? 0,
     syncIgnore: game.syncIgnore ?? '',
-    syncDeviceSettings: game.syncDeviceSettings ?? false
+    syncDeviceSettings: game.syncDeviceSettings ?? false,
+    restoreIgnore: game.restoreIgnore ?? ''
   };
+  // The restore list is for the few who need it: folded away unless the game
+  // has one.
+  let showRestoreList = !!(game.restoreIgnore ?? '').trim();
   // The files the game database names as this game's settings rather than its
   // save (graphics, resolution): left out of syncing unless asked for.
   $: deviceSettings = game.deviceSettings ?? [];
@@ -125,7 +130,8 @@
         maxSnapshots: Number(cfg.maxSnapshots),
         maxManualSnapshots: Number(cfg.maxManualSnapshots),
         syncIgnore: cfg.syncIgnore ?? '',
-        syncDeviceSettings: !!cfg.syncDeviceSettings
+        syncDeviceSettings: !!cfg.syncDeviceSettings,
+        restoreIgnore: cfg.restoreIgnore ?? ''
       })
     );
     if (ok) saved = JSON.stringify(cfg);
@@ -220,7 +226,28 @@
         </div>
       </div>
     {/if}
-    <SyncIgnoreEditor {game} bind:value={cfg.syncIgnore} severalFolders={locations.length > 0} />
+    <SyncIgnoreEditor
+      {game}
+      bind:value={cfg.syncIgnore}
+      severalFolders={locations.length > 0}
+      hasRegistry={locations.some((l) => l.name === 'registry')}
+    />
+    <div class="restore-list">
+      <button class="btn small" aria-expanded={showRestoreList} on:click={() => (showRestoreList = !showRestoreList)}>
+        <Chevron open={showRestoreList} /> {$t('game.restore.toggle')}
+      </button>
+      {#if showRestoreList}
+        <div transition:collapse>
+          <SyncIgnoreEditor
+            {game}
+            field="restore"
+            baseRules={cfg.syncIgnore}
+            bind:value={cfg.restoreIgnore}
+            severalFolders={locations.length > 0}
+          />
+        </div>
+      {/if}
+    </div>
   </section>
 
   <section class="card sec" style="--i: 1" aria-labelledby="set-sync">
@@ -346,6 +373,9 @@
     .two {
       grid-template-columns: 1fr;
     }
+  }
+  .restore-list {
+    margin-top: 14px;
   }
   .switch-row {
     display: flex;

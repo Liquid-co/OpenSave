@@ -217,6 +217,12 @@
       if (answer === 'delete') toast($t('game.header.deletedAtNextSync', { name: game.name }), 'success', about);
       else if (res.fetching > 0) toast($t('game.header.puttingBackDevices', { name: game.name, n: res.fetching }), 'success', about);
       else toast($t('game.header.filesBack', { name: game.name }), 'success', about);
+      // Files this device excludes from syncing are left alone by a restore,
+      // so the missing ones did not come back; say so rather than let "the
+      // files are back" stand for them too.
+      if (answer !== 'delete' && res.notWritten > 0) {
+        toast($t('game.header.notWrittenAfterPutBack', { n: res.notWritten }), 'info', { ...about, ttl: 12000 });
+      }
     } catch (e) {
       toast(e.message, 'error');
     } finally {

@@ -3,7 +3,12 @@ import {
   addExclusion,
   addNegation,
   anchoredPattern,
-  removeDirectExclusion
+  removeDirectExclusion,
+  isOnlyChosen,
+  setOnlyChosen,
+  hasRules,
+  REGISTRY_LINE,
+  restoreRules
 } from './ignorerules.js';
 
 describe('addExclusion', () => {
@@ -95,5 +100,65 @@ describe('the untick round trip', () => {
 describe('anchoredPattern', () => {
   it('is what the other helpers agree on', () => {
     expect(anchoredPattern('a/b.txt')).toBe('/a/b.txt');
+  });
+});
+
+describe('isOnlyChosen', () => {
+  // The switch reads the list rather than a setting of its own, so the text
+  // and the switch can never disagree.
+  it('is on when the first rule is a lone *', () => {
+    expect(isOnlyChosen('*\n!*.sav')).toBe(true);
+    expect(isOnlyChosen('# mine\n\n  *  \n!*.sav')).toBe(true);
+    expect(isOnlyChosen('*\r\n!*.sav')).toBe(true);
+  });
+  it('is off otherwise', () => {
+    expect(isOnlyChosen('')).toBe(false);
+    expect(isOnlyChosen('# only a comment')).toBe(false);
+    expect(isOnlyChosen('config.ini\n*')).toBe(false);
+    expect(isOnlyChosen('*.log')).toBe(false);
+  });
+});
+
+describe('setOnlyChosen', () => {
+  it('puts * before the first rule and touches nothing else', () => {
+    const text = '# my rules\nconfig.ini\n!keep.ini';
+    expect(setOnlyChosen(text, true)).toBe('# my rules\n*\nconfig.ini\n!keep.ini');
+  });
+  it('adds the registry line after * when the game has a registry location', () => {
+    expect(setOnlyChosen('', true, true)).toBe('*\n' + REGISTRY_LINE);
+  });
+  it('turned off, takes out exactly what it put in', () => {
+    for (const text of ['', '# c\nconfig.ini\n!*.sav', 'a\r\nb']) {
+      for (const reg of [false, true]) {
+        expect(setOnlyChosen(setOnlyChosen(text, true, reg), false)).toBe(text);
+      }
+    }
+  });
+  it('leaves a list already in that state as it is', () => {
+    expect(setOnlyChosen('*\n!*.sav', true, true)).toBe('*\n!*.sav');
+    expect(setOnlyChosen('config.ini', false)).toBe('config.ini');
+  });
+  it('appends after comments when there is no rule yet', () => {
+    expect(setOnlyChosen('# notes', true)).toBe('# notes\n*');
+  });
+});
+
+describe('hasRules', () => {
+  it('ignores blank lines and comments', () => {
+    expect(hasRules('\n# c\n  ')).toBe(false);
+    expect(hasRules('# c\nx')).toBe(true);
+  });
+});
+
+describe('restoreRules', () => {
+  // The restore list is read after the sync list, so the two go to the daemon
+  // as one text, in that order: a "!" line in the restore list can then undo
+  // a sync exclusion for restores.
+  it('puts the restore list after the sync list', () => {
+    expect(restoreRules('local.cfg', '!local.cfg')).toBe('local.cfg\n!local.cfg');
+  });
+  it('copes with either list empty or missing', () => {
+    expect(restoreRules('', 'config.ini')).toBe('\nconfig.ini');
+    expect(restoreRules(undefined, undefined)).toBe('\n');
   });
 });

@@ -33,6 +33,11 @@ describe('summarize', () => {
 
   it('knows when a restore would change nothing', () => {
     expect(summarize({ changes: [], unchanged: 4 }).identical).toBe(true);
+    // A restore that leaves a missing file out does not leave the save as the
+    // snapshot had it, so it is not "would change nothing".
+    expect(summarize({ changes: [], kept: 2, notWritten: 1 }).identical).toBe(false);
+    expect(summarize({ changes: [], kept: 2 }).identical).toBe(true);
+    expect(summarize({ changes: [], kept: 2, notWritten: 1 }).notWritten).toBe(1);
     expect(summarize(null).identical).toBe(true);
   });
 });
