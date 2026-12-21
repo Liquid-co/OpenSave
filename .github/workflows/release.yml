@@ -347,6 +347,10 @@ jobs:
               test "$(jq -r .version "decky-pkg/OpenSave/$f")" = "$V"
             done
           fi
+          # Plugin stores (DeckyHub) match an installed copy to its listing by
+          # the repository its package.json names; without it they cannot
+          # verify the copy or offer it updates (#183).
+          test "$(jq -r .repository.url decky-pkg/OpenSave/package.json)" = "https://github.com/Liquid-co/OpenSave"
           (cd decky-pkg && zip -r ../OpenSave-decky-plugin.zip OpenSave)
           unzip -l OpenSave-decky-plugin.zip
 

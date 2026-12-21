@@ -8,6 +8,10 @@
     "watch": "rollup -c -w"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Liquid-co/OpenSave"
+  },
   "devDependencies": {
     "@decky/rollup": "^1.0.2",
     "@decky/ui": "^4.11.0",
