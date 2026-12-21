@@ -499,8 +499,29 @@ func TestPreviewCountsKeptFiles(t *testing.T) {
 	if preview.Kept != 2 || preview.NotWritten != 1 {
 		t.Errorf("Kept %d, NotWritten %d; want 2 and 1", preview.Kept, preview.NotWritten)
 	}
+	if len(preview.NotWrittenFiles) != 1 || preview.NotWrittenFiles[0] != (LeftOut{Path: "gone.ini"}) {
+		t.Errorf("NotWrittenFiles = %+v, want gone.ini", preview.NotWrittenFiles)
+	}
 	if preview.Identical() {
 		t.Error("Identical() with a kept file the restore will not bring back")
+	}
+
+	// The report a restore is told with says the same, without reading files.
+	report, err := env.mgr.KeptByRestore("game1", snap.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Kept != 2 || len(report.NotWritten) != 1 || report.NotWritten[0].Path != "gone.ini" {
+		t.Errorf("KeptByRestore = %+v, want 2 kept and gone.ini not written", report)
+	}
+}
+
+func TestLeftOutArchivePath(t *testing.T) {
+	if got := (LeftOut{Path: "profile/user.cfg"}).ArchivePath(); got != "profile/user.cfg" {
+		t.Errorf("main save: %q", got)
+	}
+	if got := (LeftOut{Location: "cfg", Path: "gpu.ini"}).ArchivePath(); got != RootPrefix+"cfg/gpu.ini" {
+		t.Errorf("extra location: %q", got)
 	}
 }
 

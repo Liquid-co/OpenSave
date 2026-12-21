@@ -569,6 +569,7 @@
   "game.header.puttingBackDevices": "正在放回「{name}」的檔案——其中 {n} 個來自你的其他裝置",
   "game.header.filesBack": "「{name}」的檔案已恢復",
   "game.header.notWrittenAfterPutBack": "有 {n} 個按規則在恢復時保持不變的檔案已遺失，沒有被放回——請打開快照逐一恢復。",
+  "game.header.notWrittenNames": "未放回：{files}。",
   "game.header.relocated": "「{name}」現在使用 {path}",
   "game.header.relocateDismissed": "「{name}」不再使用 {path}",
   "game.header.emptiedFetchingTitle": "正在放回檔案。",

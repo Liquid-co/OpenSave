@@ -47,6 +47,15 @@ export function summarize(preview) {
   };
 }
 
+/** The files a restore left out, by name: up to `shown` of them, and how many
+ *  more — "user.cfg, cfg: gpu.ini (+2)". Empty when there are none. */
+export function leftOutNames(files, shown = 3) {
+  const list = files ?? [];
+  const names = list.slice(0, shown).map((f) => (f.location ? `${f.location}: ${f.path}` : f.path));
+  const more = list.length - names.length;
+  return names.join(', ') + (more > 0 ? ` (+${more})` : '');
+}
+
 /** "2 files change, 1 comes back, 1 is removed" — only the parts that apply. */
 export function describeSummary(s) {
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;

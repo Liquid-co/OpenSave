@@ -129,8 +129,10 @@ type EmptiedAnswer struct {
 	Fetching int `json:"fetching"`
 	// NotWritten is how many files the snapshot held that a restore leaves
 	// alone (this device's restore rules) and that were missing, so were not
-	// put back. Each can still be restored on its own.
-	NotWritten int `json:"notWritten"`
+	// put back; NotWrittenFiles names them. Each can still be restored on its
+	// own.
+	NotWritten      int                `json:"notWritten"`
+	NotWrittenFiles []snapshot.LeftOut `json:"notWrittenFiles,omitempty"`
 }
 
 // ErrNotEmptied is an answer for a game that is not held back.
@@ -160,8 +162,9 @@ func (d *Daemon) AnswerEmptied(gameID, answer string) (EmptiedAnswer, error) {
 		if snap, ok := d.newestWithFiles(gameID); ok {
 			// Counted before, since afterwards the files kept are as they
 			// were and the missing ones are still missing.
-			if preview, err := d.Snapshots.PreviewRestore(gameID, snap.ID); err == nil {
-				out.NotWritten = preview.NotWritten
+			if report, err := d.Snapshots.KeptByRestore(gameID, snap.ID); err == nil {
+				out.NotWritten = len(report.NotWritten)
+				out.NotWrittenFiles = report.NotWritten
 			}
 			if _, err := d.Snapshots.Restore(gameID, snap.ID); err != nil {
 				return out, fmt.Errorf("could not put the files back from the snapshot of %s: %w", snap.Timestamp, err)

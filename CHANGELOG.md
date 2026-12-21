@@ -18,7 +18,9 @@ All notable changes to OpenSave are documented here. This project adheres to
   empty now also leaves them in place. Restores are also gentler on the files they
   leave: nothing is copied aside and back, so their dates and read-only flags
   stay as they were. The restore preview and `rollback --dry-run` say how many
-  files stay as they are, and how many are missing and will not be restored.
+  files stay as they are; they, a restore from the CLI and putting back an
+  emptied save name the ones that are missing and will not be restored, and
+  how to bring one back.
 - **Sync and restore only the files you choose.** A switch in a game's
   exclusions puts `*` at the top of the list, so everything is excluded except
   the files you take back in — with a line such as `!*.sav`, or by unticking a

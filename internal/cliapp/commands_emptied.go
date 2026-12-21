@@ -70,6 +70,11 @@ func cmdEmptied(d *daemon.Daemon, args []string) int {
 	default:
 		fmt.Printf("%s %s's files come back from your other devices at the next sync\n", accent("ok"), bold(game.Name))
 	}
+	// This device's own excluded files went with the rest when the folder was
+	// emptied, and a restore leaves them alone, so they did not come back.
+	if res.Restored != "" {
+		printLeftOut(game.ID, res.Restored, res.NotWrittenFiles, false)
+	}
 	return 0
 }
 

@@ -650,6 +650,7 @@
     "one": "1 file that restores leave alone was missing and wasn’t put back — open a snapshot and restore it on its own.",
     "other": "{n} files that restores leave alone were missing and weren’t put back — open a snapshot and restore them one by one."
   },
+  "game.header.notWrittenNames": "Not put back: {files}.",
   "game.header.relocated": "{name} now uses {path}",
   "game.header.relocateDismissed": "Not using {path} for {name}",
   "game.header.emptiedFetchingTitle": "Putting the files back.",

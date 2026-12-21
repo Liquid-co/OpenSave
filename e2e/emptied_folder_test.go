@@ -339,8 +339,12 @@ func TestEmptiedFolder_PutBackSaysWhatItLeftOut(t *testing.T) {
 	}
 
 	var res struct {
-		Restored   string `json:"restored"`
-		NotWritten int    `json:"notWritten"`
+		Restored        string `json:"restored"`
+		NotWritten      int    `json:"notWritten"`
+		NotWrittenFiles []struct {
+			Location string `json:"location"`
+			Path     string `json:"path"`
+		} `json:"notWrittenFiles"`
 	}
 	a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, &res)
 	if res.Restored == "" {
@@ -348,6 +352,9 @@ func TestEmptiedFolder_PutBackSaysWhatItLeftOut(t *testing.T) {
 	}
 	if res.NotWritten != 1 {
 		t.Errorf("notWritten = %d, want 1 (profile/user.cfg)", res.NotWritten)
+	}
+	if len(res.NotWrittenFiles) != 1 || res.NotWrittenFiles[0].Path != "profile/user.cfg" || res.NotWrittenFiles[0].Location != "" {
+		t.Errorf("notWrittenFiles = %+v, want profile/user.cfg named", res.NotWrittenFiles)
 	}
 	if got := a.ReadSave("slot1.sav"); got != "hours of play" {
 		t.Errorf("slot1.sav = %q after putting them back", got)

@@ -786,3 +786,59 @@ func TestCLI_DaemonStartStatusStop(t *testing.T) {
 	}
 	c.daemon = nil // stopped deliberately; nothing for cleanup to kill
 }
+
+// A rollback leaves alone the files this device excludes from syncing, so one
+// missing here does not come back: it says which, and how to get it back,
+// rather than let "Restored" stand for it too.
+func TestCLI_RollbackSaysWhatItLeftOut(t *testing.T) {
+	c := newCLI(t)
+	c.startDaemon()
+
+	dir := c.saveDir("leftout", map[string]string{"slot1.sav": "v1", "settings.ini": "mine"})
+	c.mustRun("add", "Left Out", dir)
+	c.mustRun("ignore", "left-out", "add", "settings.ini")
+	c.mustRun("snapshot", "left-out", "-m", "good")
+	snap := c.snapshotIDs("left-out")[0]
+	c.saveDir("leftout", map[string]string{"slot1.sav": "v2"})
+	if err := removeFile(dir, "settings.ini"); err != nil {
+		t.Fatal(err)
+	}
+
+	if out := c.mustRun("rollback", "left-out", snap, "--dry-run"); !strings.Contains(out, "is missing, so would not be restored") ||
+		!strings.Contains(out, "settings.ini") {
+		t.Errorf("--dry-run does not name the file it would leave out:\n%s", out)
+	}
+	out := c.mustRun("rollback", "left-out", snap)
+	for _, want := range []string{
+		"was missing, so was not restored", "settings.ini",
+		"opensave files left-out " + snap + " settings.ini",
+		"opensave ignore left-out restore add '!settings.ini'",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("rollback output lacks %q:\n%s", want, out)
+		}
+	}
+	if got := c.readSave(dir, "slot1.sav"); got != "v1" {
+		t.Errorf("slot1.sav = %q, want it rolled back", got)
+	}
+	if got := c.readSave(dir, "settings.ini"); got != "" {
+		t.Errorf("settings.ini came back (%q); restores leave excluded files alone", got)
+	}
+
+	var res struct {
+		Restored   string `json:"restored"`
+		NotWritten []struct {
+			Path string `json:"path"`
+		} `json:"notWritten"`
+	}
+	c.mustJSON(&res, "rollback", "left-out", snap, "--json")
+	if res.Restored != snap || len(res.NotWritten) != 1 || res.NotWritten[0].Path != "settings.ini" {
+		t.Errorf("rollback --json = %+v, want %s restored and settings.ini not written", res, snap)
+	}
+
+	// And the way back it names works.
+	c.mustRun("files", "left-out", snap, "settings.ini")
+	if got := c.readSave(dir, "settings.ini"); got != "mine" {
+		t.Errorf("settings.ini = %q after restoring it on its own", got)
+	}
+}

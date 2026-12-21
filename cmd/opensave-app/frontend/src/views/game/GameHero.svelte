@@ -25,6 +25,7 @@
   import { playLength } from '../../lib/format.js';
   import { canLaunch, cleanGameName, renameGame, untrackGame, MAX_GAME_NAME } from '../../lib/gameactions.js';
   import { restoreProgressText } from '../../lib/restoreprogress.js';
+  import { leftOutNames } from '../../lib/restore.js';
   import { heroStatus, heroStatusText, playedTotal } from '../../lib/gamepage.js';
   import { collections, isFavourite, toggleFavourite } from '../../lib/collections.js';
   import { arrive, motionOn } from '../../lib/motion.js';
@@ -221,7 +222,9 @@
       // so the missing ones did not come back; say so rather than let "the
       // files are back" stand for them too.
       if (answer !== 'delete' && res.notWritten > 0) {
-        toast($t('game.header.notWrittenAfterPutBack', { n: res.notWritten }), 'info', { ...about, ttl: 12000 });
+        const names = leftOutNames(res.notWrittenFiles);
+        const which = names ? ' ' + $t('game.header.notWrittenNames', { files: names }) : '';
+        toast($t('game.header.notWrittenAfterPutBack', { n: res.notWritten }) + which, 'info', { ...about, ttl: 12000 });
       }
     } catch (e) {
       toast(e.message, 'error');

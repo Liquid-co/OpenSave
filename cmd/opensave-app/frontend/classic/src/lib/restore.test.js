@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
-import { answerRestore, askRestore, describeSummary, restoreRequest, summarize } from './restore.js';
+import { leftOutNames, answerRestore, askRestore, describeSummary, restoreRequest, summarize } from './restore.js';
 
 describe('summarize', () => {
   const preview = {
@@ -53,5 +53,16 @@ describe('askRestore', () => {
     answerRestore(true);
     expect(await pending).toBe(true);
     expect(get(restoreRequest)).toBe(null);
+  });
+});
+
+describe('leftOutNames', () => {
+  it('names up to three files, with their location, and counts the rest', () => {
+    expect(leftOutNames([])).toBe('');
+    expect(leftOutNames(undefined)).toBe('');
+    expect(leftOutNames([{ path: 'profile/user.cfg' }])).toBe('profile/user.cfg');
+    expect(
+      leftOutNames([{ path: 'a.ini' }, { location: 'cfg', path: 'gpu.ini' }, { path: 'b.ini' }, { path: 'c.ini' }, { path: 'd.ini' }])
+    ).toBe('a.ini, cfg: gpu.ini, b.ini (+2)');
   });
 });

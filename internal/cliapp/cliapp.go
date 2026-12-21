@@ -879,13 +879,29 @@ func cmdRollback(d *daemon.Daemon, args []string) int {
 	if dryRun {
 		return printRestorePreview(d, args[0], args[1], asJSON)
 	}
+	// What the restore leaves alone, counted before: afterwards the files kept
+	// are as they were, and the missing ones still missing.
+	report, reportErr := d.Snapshots.KeptByRestore(args[0], args[1])
 	snap, err := d.Snapshots.Restore(args[0], args[1])
 	if err != nil {
+		if asJSON {
+			return fail(asJSON, err)
+		}
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
 	}
+	if asJSON {
+		return emitJSON(map[string]any{"restored": snap.ID, "timestamp": snap.Timestamp,
+			"kept": report.Kept, "notWritten": report.NotWritten})
+	}
 	success("Restored %s", accent(snap.ID))
 	note("taken " + snap.Timestamp)
+	if reportErr == nil {
+		if report.Kept > 0 {
+			note(fmt.Sprintf("%s that restores leave alone stayed as they were", plural(report.Kept, "file", "files")))
+		}
+		printLeftOut(args[0], snap.ID, report.NotWritten, false)
+	}
 	return 0
 }
 
@@ -963,10 +979,67 @@ func printRestorePreview(d *daemon.Daemon, gameID, snapshotID string, asJSON boo
 	if preview.Kept > 0 {
 		note(fmt.Sprintf("%s that restores leave alone would stay as they are", plural(preview.Kept, "file", "files")))
 	}
-	if preview.NotWritten > 0 {
-		note(fmt.Sprintf("%s that restores leave alone would not be restored, being missing; restore one on its own with `opensave files`", plural(preview.NotWritten, "file", "files")))
-	}
+	printLeftOut(gameID, snapshotID, preview.NotWrittenFiles, true)
 	return 0
+}
+
+// leftOutShown is how many files printLeftOut names before it counts the rest.
+const leftOutShown = 10
+
+// printLeftOut names the files a restore of snapshotID leaves out — held by
+// the snapshot, missing here, and left alone by this device's restore rules —
+// and says how to get one back: on its own from the snapshot, or for every
+// restore with a ! line in the restore list. would is for a preview.
+func printLeftOut(gameID, snapshotID string, files []snapshot.LeftOut, would bool) {
+	if len(files) == 0 {
+		return
+	}
+	verb := "were missing, so were not restored"
+	if len(files) == 1 {
+		verb = "was missing, so was not restored"
+	}
+	if would {
+		verb = "are missing, so would not be restored"
+		if len(files) == 1 {
+			verb = "is missing, so would not be restored"
+		}
+	}
+	fmt.Println()
+	warning("%s that restores leave alone %s:", plural(len(files), "file", "files"), verb)
+	for i, f := range files {
+		if i == leftOutShown {
+			fmt.Printf("    %s\n", faint(fmt.Sprintf("and %d more", len(files)-leftOutShown)))
+			break
+		}
+		name := f.Path
+		if f.Location != "" {
+			name = f.Location + ": " + f.Path
+		}
+		fmt.Printf("    %s %s\n", symBullet(), name)
+	}
+	first := files[0]
+	hint(fmt.Sprintf("opensave files %s %s %s   (restore one on its own)", gameID, snapshotID, shellArg(first.ArchivePath())),
+		fmt.Sprintf("opensave ignore %s restore add %s   (have every restore write it back)", gameID, shellArg("!"+first.Path)))
+}
+
+// shellArg quotes s for a command line when it needs it, in single quotes:
+// literal in PowerShell and in sh, where a ! inside double quotes is not.
+func shellArg(s string) string {
+	plain := s != "" && !strings.HasPrefix(s, "!")
+	for _, r := range s {
+		if !(r == '.' || r == '_' || r == '-' || r == '/' || r == ':' || r == '+' ||
+			(r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')) {
+			plain = false
+			break
+		}
+	}
+	if plain {
+		return s
+	}
+	if strings.Contains(s, "'") {
+		return `"` + s + `"`
+	}
+	return "'" + s + "'"
 }
 
 func cmdBranch(d *daemon.Daemon, args []string) int {

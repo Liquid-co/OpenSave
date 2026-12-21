@@ -20,6 +20,7 @@
   import { canLaunch, cleanGameName, renameGame, MAX_GAME_NAME } from '../../lib/gameactions.js';
   import Spinner from '../../components/ui/Spinner.svelte';
   import { restoreProgressText } from '../../lib/restoreprogress.js';
+  import { leftOutNames } from '../../lib/restore.js';
   import { t } from '../../lib/i18n.js';
   import ArrowLeft from 'lucide-svelte/icons/arrow-left';
   import Play from 'lucide-svelte/icons/play';
@@ -117,7 +118,9 @@
       // so the missing ones did not come back; say so rather than let "the
       // files are back" stand for them too.
       if (answer !== 'delete' && res.notWritten > 0) {
-        toast($t('game.header.notWrittenAfterPutBack', { n: res.notWritten }), 'info', { ttl: 12000 });
+        const names = leftOutNames(res.notWrittenFiles);
+        const which = names ? ' ' + $t('game.header.notWrittenNames', { files: names }) : '';
+        toast($t('game.header.notWrittenAfterPutBack', { n: res.notWritten }) + which, 'info', { ttl: 12000 });
       }
     } catch (e) {
       toast(e.message, 'error');

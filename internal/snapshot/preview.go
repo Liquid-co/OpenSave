@@ -63,7 +63,46 @@ type RestorePreview struct {
 	Kept int `json:"kept"`
 	// NotWritten counts the files the snapshot holds that a restore leaves
 	// alone and that are missing here: the restore does not bring them back.
-	NotWritten int `json:"notWritten"`
+	// NotWrittenFiles names them.
+	NotWritten      int       `json:"notWritten"`
+	NotWrittenFiles []LeftOut `json:"notWrittenFiles,omitempty"`
+}
+
+// LeftOut is a file a snapshot holds that a restore leaves alone and that is
+// missing here, so the restore does not write it back.
+type LeftOut struct {
+	// Location is the extra save location it belongs to; empty for the main
+	// save folder.
+	Location string `json:"location,omitempty"`
+	Path     string `json:"path"`
+}
+
+// ArchivePath is the file's name in the snapshot: what restoring it on its
+// own (RestoreSingleFile, `opensave files`) takes.
+func (f LeftOut) ArchivePath() string {
+	if f.Location == "" {
+		return f.Path
+	}
+	return RootPrefix + f.Location + "/" + f.Path
+}
+
+// KeptReport is what a restore of a snapshot leaves alone: Kept files here
+// stay as they are, and NotWritten ones, held by the snapshot but missing
+// here, are not written back.
+type KeptReport struct {
+	Kept       int       `json:"kept"`
+	NotWritten []LeftOut `json:"notWritten,omitempty"`
+}
+
+// KeptByRestore is the part of PreviewRestore that says what a restore leaves
+// alone, without reading any file's content: cheap enough to report alongside
+// a restore.
+func (m *Manager) KeptByRestore(gameID, snapshotID string) (KeptReport, error) {
+	preview, err := m.planRestore(gameID, snapshotID, false)
+	if err != nil {
+		return KeptReport{}, err
+	}
+	return KeptReport{Kept: preview.Kept, NotWritten: preview.NotWrittenFiles}, nil
 }
 
 // Identical reports whether restoring would change nothing at all, and leave
@@ -77,6 +116,13 @@ type archived struct {
 
 // PreviewRestore works out what Restore(gameID, snapshotID) would change.
 func (m *Manager) PreviewRestore(gameID, snapshotID string) (RestorePreview, error) {
+	return m.planRestore(gameID, snapshotID, true)
+}
+
+// planRestore is PreviewRestore. Without compare, a file the same size as its
+// copy in the snapshot is taken as unchanged rather than read to be sure: what
+// is left alone comes out the same, and nothing is read.
+func (m *Manager) planRestore(gameID, snapshotID string, compare bool) (RestorePreview, error) {
 	game, err := m.Store.GetGame(gameID)
 	if err != nil {
 		return RestorePreview{}, err
@@ -163,13 +209,14 @@ func (m *Manager) PreviewRestore(gameID, snapshotID string) (RestorePreview, err
 					preview.Kept++
 				} else {
 					preview.NotWritten++
+					preview.NotWrittenFiles = append(preview.NotWrittenFiles, LeftOut{Location: location, Path: rel})
 				}
 				continue
 			}
 			switch {
 			case !present:
 				preview.Changes = append(preview.Changes, FileChange{Location: location, Path: rel, Change: ChangeRestored, SnapshotSize: int64(a.size)})
-			case uint64(size) != a.size || !sameContent(filepath.Join(pathBase(dir, primaryIsFile && location == ""), filepath.FromSlash(rel)), a.crc):
+			case uint64(size) != a.size || (compare && !sameContent(filepath.Join(pathBase(dir, primaryIsFile && location == ""), filepath.FromSlash(rel)), a.crc)):
 				preview.Changes = append(preview.Changes, FileChange{Location: location, Path: rel, Change: ChangeModified, CurrentSize: size, SnapshotSize: int64(a.size)})
 			default:
 				preview.Unchanged++
@@ -192,6 +239,13 @@ func (m *Manager) PreviewRestore(gameID, snapshotID string) (RestorePreview, err
 	sort.Strings(preview.Unplaced)
 	sort.Slice(preview.Changes, func(i, j int) bool {
 		a, b := preview.Changes[i], preview.Changes[j]
+		if a.Location != b.Location {
+			return a.Location < b.Location
+		}
+		return a.Path < b.Path
+	})
+	sort.Slice(preview.NotWrittenFiles, func(i, j int) bool {
+		a, b := preview.NotWrittenFiles[i], preview.NotWrittenFiles[j]
 		if a.Location != b.Location {
 			return a.Location < b.Location
 		}
