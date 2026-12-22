@@ -129,6 +129,8 @@
   "settings.general.startup": "Startup",
   "settings.general.startOnBoot": "Start OpenSave when the computer starts",
   "settings.general.startOnBootHint": "Launches minimized to the system tray so syncing runs in the background.",
+  "settings.general.closeToTray": "Keep syncing in the tray when the window is closed",
+  "settings.general.closeToTrayHint": "Closing the window hides OpenSave in the system tray, where it goes on syncing your saves. Turn this off to quit OpenSave when you close the window. It only syncs while it's running.",
   "settings.general.updates": "Updates",
   "settings.general.offerBetas": "Offer me beta versions",
   "settings.general.betasOnPreRelease": "You're running {version}, which is a beta, so you'll be offered newer betas whether or not this is ticked — otherwise there'd be no way forward until the final release caught up. Untick it and you'll move to the stable release as soon as it's newer than what you have.",

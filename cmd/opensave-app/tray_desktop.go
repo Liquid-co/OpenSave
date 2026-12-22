@@ -268,6 +268,12 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	if !trayReady.Load() {
 		return false // no tray to come back from — quit normally
 	}
+	// Settings -> General: closing the window quits, as the tray's Quit does.
+	if a.daemon != nil {
+		if s, err := a.daemon.Store.GetSettings(); err == nil && !s.CloseToTray {
+			return false
+		}
+	}
 	wailsruntime.WindowHide(ctx)
 	if a.daemon != nil {
 		a.daemon.Log.Log("info", "window hidden to tray; syncing continues in the background")

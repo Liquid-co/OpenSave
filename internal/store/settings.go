@@ -79,6 +79,10 @@ type Settings struct {
 	// DetectNewGames runs the save scan in the background and says when it
 	// finds a newly installed game. Nothing is tracked without being asked.
 	DetectNewGames bool `db:"detect_new_games" json:"detectNewGames"`
+	// CloseToTray: closing the window hides OpenSave to the tray, where it
+	// goes on syncing (the default), rather than quitting. Only where there
+	// is a tray (cmd/opensave-app, beforeClose).
+	CloseToTray bool `db:"close_to_tray" json:"closeToTray"`
 	// VerifyEveryDays is how often every snapshot is read back to check it
 	// can be restored, in days; 0 is never (daemon/verify.go). A week unless
 	// changed. LastVerifyMs is when the last full check finished; written by
@@ -307,6 +311,7 @@ func (s *Store) UpdateSettings(settings Settings) error {
 			update_channel = :update_channel,
 			cloud_auto_pull = :cloud_auto_pull,
 			detect_new_games = :detect_new_games,
+			close_to_tray = :close_to_tray,
 			verify_every_days = :verify_every_days,
 			updated_at = datetime('now')
 		WHERE id = 1`, settings)

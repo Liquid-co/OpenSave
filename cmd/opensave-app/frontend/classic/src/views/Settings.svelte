@@ -57,6 +57,8 @@
     return qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   })();
 
+  // macOS has no tray: closing the window there always quits (tray_other.go).
+  const isMac = /Mac/i.test(navigator.platform || navigator.userAgent || '');
   let donateOpened = false;
   function openDonatePage() {
     native.openExternal(DONATE_URL);
@@ -433,6 +435,16 @@
       <p class="hint" style="margin-top: 6px;">
         {$t('settings.general.startOnBootHint')}
       </p>
+      {#if !isMac}
+        <!-- macOS has no tray, and closing the window there always quits. -->
+        <label class="check" style="margin-top: 12px;">
+          <input type="checkbox" bind:checked={draft.closeToTray} />
+          {$t('settings.general.closeToTray')}
+        </label>
+        <p class="hint" style="margin-top: 6px;">
+          {$t('settings.general.closeToTrayHint')}
+        </p>
+      {/if}
     </div>
 
     <div class="card" style="margin-top: 14px;">

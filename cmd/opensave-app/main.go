@@ -43,6 +43,11 @@ func main() {
 	// removes its leftover binary) before claiming the single-instance lock.
 	cleanupReplacedBinary()
 
+	// A different OpenSave already running (a new build, the installed app
+	// beside a portable one) is asked to quit, so this one starts instead of
+	// bringing the old one back (instance_windows.go).
+	replaceOtherInstance()
+
 	tuneGC()
 
 	app := NewApp()
