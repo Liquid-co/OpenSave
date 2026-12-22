@@ -1561,6 +1561,9 @@
     "one": "1 hour ago",
     "other": "{n} hours ago"
   },
+  "playLength.minutes": "{m} min",
+  "playLength.hours": "{h} h",
+  "playLength.hoursMinutes": "{h} h {m} min",
   "timeAgo.yesterday": "yesterday",
   "timeAgo.daysAgo": {
     "one": "1 day ago",

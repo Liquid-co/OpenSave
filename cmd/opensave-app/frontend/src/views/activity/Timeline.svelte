@@ -100,7 +100,8 @@
         const why = snapshotKind({ comment: item.comment, isSystemAuto: item.auto }, now);
         if (why.kind === 'manual')
           return {
-            title: { key: 'activity.event.snapshotManual', params: { comment: why.title } },
+            // One taken without a note of its own is only called a snapshot.
+            title: why.title === 'Snapshot' ? { key: 'snapshots.kind.snapshot', params: {} } : { key: 'activity.event.snapshotManual', params: { comment: why.title } },
             detail: { key: 'activity.event.takenByYou', params: {} }
           };
         if (why.kind === 'auto') return { title: { key: 'activity.event.saveChanged', params: {} }, detail: null };

@@ -1,7 +1,7 @@
 // Small formatters shared by the views.
 
 import { get } from 'svelte/store';
-import { locale, pluralRulesFor, dateLocale } from './i18n.js';
+import { t, locale, pluralRulesFor, dateLocale } from './i18n.js';
 
 /** Bytes as B, KB, MB or GB, one decimal past bytes: "185 B", "3.2 KB",
  *  "1.4 MB", "9.5 GB". GB so free space on a drive reads as "9.5 GB" and not
@@ -26,11 +26,13 @@ export const plural = (n, word, many = word + 's') => {
   return `${n} ${category === 'one' ? word : many}`;
 };
 
-/** How long something was played: "45 min", "3 h", "14 h 20 min". */
+/** How long something was played, in the chosen language: "45 min", "3 h",
+ *  "14 h 20 min". */
 export function playLength(ms) {
   const minutes = Math.round((ms ?? 0) / 60000);
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  if (h === 0) return `${m} min`;
-  return m ? `${h} h ${m} min` : `${h} h`;
+  const say = get(t);
+  if (h === 0) return say('playLength.minutes', { m });
+  return say(m ? 'playLength.hoursMinutes' : 'playLength.hours', { h, m });
 }
