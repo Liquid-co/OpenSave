@@ -39,6 +39,17 @@
   $: deviceSettings = game.deviceSettings ?? [];
   let locations = [];
 
+  // Auto-sync is one switch for all your devices, so another can turn it
+  // while this is open. That is followed here, unless it was turned here too
+  // and is not saved yet.
+  let autoSyncWas = cfg.autoSync;
+  $: followAutoSync(game.autoSync ?? true);
+  function followAutoSync(on) {
+    if (on === autoSyncWas) return;
+    if (cfg.autoSync === autoSyncWas) cfg.autoSync = on;
+    autoSyncWas = on;
+  }
+
   // Cover preview: a custom URL wins, else the proxied Steam art for the App
   // ID being edited.
   $: cover =
@@ -81,7 +92,9 @@
         ...(savePath ? { savePath } : {}),
         exePath: cfg.exePath,
         coverUrl: cfg.coverUrl,
-        autoSync: cfg.autoSync,
+        // Only if it was turned here: it holds for every device, and saving
+        // something else is not a reason to turn it back on all of them.
+        ...(cfg.autoSync === autoSyncWas ? {} : { autoSync: cfg.autoSync }),
         maxSnapshots: Number(cfg.maxSnapshots),
         maxManualSnapshots: Number(cfg.maxManualSnapshots),
         syncIgnore: cfg.syncIgnore ?? '',

@@ -14,7 +14,11 @@ import { describe } from './timeline.js';
 import { plural } from './format.js';
 
 /** Activity kinds worth a notification; the rest stay on the timeline. */
-export const NOTIFY_KINDS = ['received', 'cloud-pulled', 'deleted', 'restored', 'emptied', 'conflict'];
+export const NOTIFY_KINDS = ['received', 'cloud-pulled', 'deleted', 'restored', 'emptied', 'conflict', 'auto-sync-off', 'auto-sync-on'];
+
+/** A game's auto-sync switch turned on another device. Turned here, it is no
+ *  news. */
+export const turnedElsewhere = (ev) => (ev?.kind === 'auto-sync-off' || ev?.kind === 'auto-sync-on') && !!ev.device;
 
 /** How far back "Earlier" reaches. */
 export const NOTIFY_DAYS = 14;
@@ -81,7 +85,7 @@ export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [
 export function happened(items, games = {}, seenAt = 0, now = Date.now()) {
   const since = now - NOTIFY_DAYS * 86_400_000;
   return items
-    .filter((it) => NOTIFY_KINDS.includes(it.kind) && it.atMs >= since && games[it.gameId])
+    .filter((it) => NOTIFY_KINDS.includes(it.kind) && it.atMs >= since && games[it.gameId] && (!it.kind.startsWith('auto-sync') || turnedElsewhere(it)))
     .map((it) => {
       const said = describe(it, new Date(now));
       return {
@@ -195,6 +199,14 @@ export function arrivalNote(ev, games) {
   const game = games?.[ev.gameId];
   if (!game) return null;
   return { title: game.name, body: `Got ${plural(ev.files || 1, 'file')} from ${ev.device}`, game };
+}
+
+/** What a switch turned on another device is said as, for the games it was
+ *  turned for, by name. `t` is the translate function. */
+export function autoSyncMessage(ev, names, t) {
+  const params = { name: names[0], n: names.length, device: ev.device };
+  if (ev.kind === 'auto-sync-off') return names.length > 1 ? t('autoSync.offMany', params) : t('autoSync.off', params);
+  return names.length > 1 ? t('autoSync.onMany', params) : t('autoSync.on', params);
 }
 
 /** A game whose automatic snapshots keep missing files it holds open

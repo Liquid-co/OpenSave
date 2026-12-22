@@ -876,7 +876,7 @@
   "game.config.coverUrl": "Custom cover image URL",
   "game.config.coverUrlPlaceholder": "https://…  (great for emulator games)",
   "game.config.coverUrlHint": "Leave blank to auto-use Steam art from the App ID. Paste any image URL for emulators.",
-  "game.config.autoSync": "Auto-sync saves when changes are detected",
+  "game.config.autoSync": "Auto-sync saves when changes are detected (on all your devices)",
   "game.config.maxSnapshots": "Automatic snapshot limit",
   "game.config.maxHint1": "Max ",
   "game.config.maxHintEm": "automatic",
@@ -1509,6 +1509,21 @@
   },
   "activity.event.conflict": "Different here and on {device}{where}",
   "activity.event.neededDecision": "Needed a decision",
+  "activity.event.autoSyncOff": "{device} turned automatic sync off",
+  "activity.event.autoSyncOn": "{device} turned automatic sync back on",
+  "activity.event.autoSyncOffHere": "Automatic sync turned off",
+  "activity.event.autoSyncOnHere": "Automatic sync turned back on",
+  "activity.event.onAllDevices": "On all your devices",
+  "autoSync.off": "Automatic sync is off for “{name}” — {device} turned it off for all your devices",
+  "autoSync.offMany": {
+    "one": "Automatic sync is off for {n} game — {device} turned it off for all your devices",
+    "other": "Automatic sync is off for {n} games — {device} turned it off for all your devices"
+  },
+  "autoSync.on": "Automatic sync is back on for “{name}” — {device} turned it on again",
+  "autoSync.onMany": {
+    "one": "Automatic sync is back on for {n} game — {device} turned it on again",
+    "other": "Automatic sync is back on for {n} games — {device} turned it on again"
+  },
   "activity.event.playedFor": "Played for {length}",
   "activity.event.played": "Played",
   "activity.event.onThisDevice": "On this device",
