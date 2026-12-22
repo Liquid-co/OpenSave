@@ -40,6 +40,7 @@ func (e *Engine) RegisterRoutes(r chi.Router) {
 		r.Post("/api/p2p/unpair", e.handleUnpair)
 		r.Post("/api/p2p/untrack", e.handlePeerUntrack)
 		r.Post("/api/p2p/retrack", e.handlePeerRetrack)
+		r.Post("/api/p2p"+autoSyncRoute, e.handlePeerAutoSync)
 		r.Get("/api/p2p/games", e.handlePeerGameList)
 		r.Post("/api/p2p/play-sessions", e.handlePlaySessions)
 		r.Post("/api/p2p/sync-event/{gameId}", e.handleSyncEvent)
@@ -518,6 +519,9 @@ type manifestGameQuery struct {
 	Held string
 	// NewFolders is syncengine.ManifestQuery.NewFolders.
 	NewFolders []string
+	// AutoSync is syncengine.ManifestQuery.AutoSync, nil from a version that
+	// does not send it.
+	AutoSync *store.AutoSync
 }
 
 func manifestQueryFromURL(q url.Values) manifestGameQuery {
@@ -530,6 +534,7 @@ func manifestQueryFromURL(q url.Values) manifestGameQuery {
 		Held:     q.Get("held"),
 
 		NewFolders: q["newFolder"],
+		AutoSync:   autoSyncFromQuery(q),
 	}
 }
 
@@ -688,14 +693,14 @@ func (e *Engine) ensureManifestGame(gameID string, q manifestGameQuery, peerID, 
 		if !e.alreadyOffered(gameID, peerID) {
 			e.Log("warn", fmt.Sprintf(
 				"a paired device asked to sync %q at %s, which this device does not know as a save folder — "+
-					"it is offered on Home instead, for you to place", q.Name, logging.Quote(localPath)))
+					"it is offered in the app instead, for you to place", q.Name, logging.Quote(localPath)))
 		}
 		return e.offerGame(gameID, peerID, q)
 	}
 
 	game := store.Game{
 		ID: gameID, Name: q.Name, SavePath: localPath, ActiveBranch: "main",
-		AutoSync: true, MaxSnapshots: 5,
+		AutoSync: true,
 		// Carry the cover art from the requesting peer so the game
 		// doesn't show as a blank tile on this device.
 		AppID:    q.AppID,
@@ -790,6 +795,7 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusNotFound, err.Error())
 		return
 	}
+	e.Sync.TakeAutoSync(game.ID, provenPeer, query.AutoSync) // autosync.go
 	if e.holdingBack(game) {
 		jsonError(w, http.StatusNotFound, syncengine.HeldMessage)
 		return
@@ -868,6 +874,7 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		Proto:             ServedProto(),
 		DeletionConfirmed: e.Sync.DeletionConfirmed(game.ID),
 		Shape:             syncengine.LocalShape(game.SavePath),
+		AutoSync:          e.Sync.AutoSyncOf(game.ID),
 	}
 	for name, path := range extra {
 		if _, listed := manifest.Extra[name]; !listed {
@@ -1046,8 +1053,8 @@ func (e *Engine) refreshLineageAfterDeletion(gameID string, peer syncengine.Peer
 	e.deleteRefresh[key] = false
 	e.deleteRefreshMu.Unlock()
 
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	e.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		for {
 			e.Sync.RefreshLineage(ctx, gameID, peer)
@@ -1062,7 +1069,7 @@ func (e *Engine) refreshLineageAfterDeletion(gameID string, peer syncengine.Peer
 			e.deleteRefresh[key] = false // consume the request and go round again
 			e.deleteRefreshMu.Unlock()
 		}
-	}()
+	})
 }
 
 func (e *Engine) handleSyncEvent(w http.ResponseWriter, r *http.Request) {
@@ -1109,11 +1116,11 @@ func (e *Engine) handleSyncEvent(w http.ResponseWriter, r *http.Request) {
 		answerNow(w)
 		e.reports.once(body.Data, func() {
 			if peer, ok := e.requestPeer(r); ok {
-				go func() {
-					ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				e.GoSync(func(ctx context.Context) {
+					ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 					defer cancel()
 					e.Sync.ConfirmInSync(ctx, gameID, peer, claimedHash)
-				}()
+				})
 			}
 		})
 		return
@@ -1306,11 +1313,11 @@ func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data m
 // report, in the background so the report is answered at once. A variable so
 // a test can run it in line and look at the result without racing it.
 var refreshAfterPull = func(e *Engine, gameID string, peer syncengine.Peer) {
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	e.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		e.Sync.RefreshLineage(ctx, gameID, peer)
-	}()
+	})
 }
 
 // stringsFromEventData pulls a []string out of a sync-event payload, which

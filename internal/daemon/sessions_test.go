@@ -1,9 +1,15 @@
 package daemon
 
 import (
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,7 +24,7 @@ func sessionGame(t *testing.T, d *Daemon, id string) (store.Game, string) {
 		t.Fatal(err)
 	}
 	exe := filepath.Join(t.TempDir(), "Game", "game.exe")
-	g := store.Game{ID: id, Name: "Session Game " + id, SavePath: dir, ActiveBranch: "main", MaxSnapshots: 20, ExePath: exe}
+	g := store.Game{ID: id, Name: "Session Game " + id, SavePath: dir, ActiveBranch: "main", MaxSnapshots: 20, AutoSync: true, ExePath: exe}
 	if err := d.Store.CreateGame(g); err != nil {
 		t.Fatal(err)
 	}
@@ -26,6 +32,22 @@ func sessionGame(t *testing.T, d *Daemon, id string) (store.Game, string) {
 		t.Fatal(err)
 	}
 	return g, dir
+}
+
+// listenAsDevice stands in for another device, answering with h.
+func listenAsDevice(t *testing.T, h http.HandlerFunc) (host string, port int) {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	host, p, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err = strconv.Atoi(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host, port
 }
 
 func snapComments(t *testing.T, d *Daemon, id string) []string {
@@ -396,6 +418,20 @@ func TestSessionEnd_ItsSyncDoesNotOutliveShutdown(t *testing.T) {
 			d.Stop()
 		}
 	})
+	// A device that takes the call and never answers: the sync is still at it
+	// when the app quits.
+	called, done := make(chan struct{}, 8), make(chan struct{})
+	host, port := listenAsDevice(t, func(w http.ResponseWriter, r *http.Request) {
+		called <- struct{}{}
+		select {
+		case <-r.Context().Done():
+		case <-done:
+		}
+	})
+	defer close(done)
+	if err := d.Store.UpsertPeer(store.Peer{ID: "deck", Name: "Steam Deck", Address: host, Port: port, Status: "online"}); err != nil {
+		t.Fatal(err)
+	}
 	g, dir := sessionGame(t, d, "quit")
 	start := time.Now()
 	d.sessions.tracker.Begin(g.ID, start)
@@ -403,9 +439,18 @@ func TestSessionEnd_ItsSyncDoesNotOutliveShutdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.sessions.tracker.Finish(g.ID, start.Add(30*time.Minute))
+	select {
+	case <-called:
+	case <-time.After(10 * time.Second):
+		t.Fatal("setup: the session's end started no sync")
+	}
 
 	d.Stop()
 	stopped = true
+	stacks := make([]byte, 1<<20)
+	if strings.Contains(string(stacks[:runtime.Stack(stacks, true)]), "sessionEnded") {
+		t.Error("the sync was still at work once Stop had returned")
+	}
 	var db string
 	_ = filepath.Walk(home, func(p string, info os.FileInfo, err error) error {
 		if err == nil && info.Name() == "opensave.db" {
@@ -419,5 +464,48 @@ func TestSessionEnd_ItsSyncDoesNotOutliveShutdown(t *testing.T) {
 	// Renaming an open file fails on Windows; elsewhere this passes anyway.
 	if err := os.Rename(db, db+".moved"); err != nil {
 		t.Fatalf("the database was still in use once Stop had returned: %v", err)
+	}
+}
+
+// A game set not to sync by itself does not sync when it is closed either,
+// which it did. Its save is kept as it was left all the same.
+func TestSessionEnd_AGameSetNotToSyncIsOnlyKept(t *testing.T) {
+	for _, auto := range []bool{true, false} {
+		t.Run("sync automatically "+strconv.FormatBool(auto), func(t *testing.T) {
+			var asked atomic.Int32
+			host, port := listenAsDevice(t, func(w http.ResponseWriter, r *http.Request) {
+				asked.Add(1)
+				w.WriteHeader(http.StatusNotFound)
+			})
+
+			d := newTestDaemon(t)
+			if err := d.Store.UpsertPeer(store.Peer{ID: "deck", Name: "Steam Deck", Address: host, Port: port, Status: "online"}); err != nil {
+				t.Fatal(err)
+			}
+			g, dir := sessionGame(t, d, "closed")
+			if err := d.Store.SetAutoSync(g.ID, auto); err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			d.sessions.tracker.Begin(g.ID, start)
+			if err := os.WriteFile(filepath.Join(dir, "slot1.sav"), []byte("as it was left"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			d.sessions.tracker.Finish(g.ID, start.Add(30*time.Minute))
+			wait := 500 * time.Millisecond // for a sync that must not come
+			if auto {
+				wait = 10 * time.Second
+			}
+			for end := time.Now().Add(wait); asked.Load() == 0 && time.Now().Before(end); {
+				time.Sleep(10 * time.Millisecond)
+			}
+
+			if got := snapComments(t, d, g.ID); len(got) != 1 || !strings.HasPrefix(got[0], "After playing") {
+				t.Errorf("snapshots after the session: %q, want the save as it was left", got)
+			}
+			if got := asked.Load() > 0; got != auto {
+				t.Errorf("the other device was asked = %v, want %v", got, auto)
+			}
+		})
 	}
 }

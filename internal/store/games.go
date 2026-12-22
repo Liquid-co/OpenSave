@@ -34,6 +34,11 @@ type Game struct {
 	SavePath     string `db:"save_path" json:"savePath"`
 	ActiveBranch string `db:"active_branch" json:"activeBranch"`
 	AutoSync     bool   `db:"auto_sync" json:"autoSync"`
+	// AutoSyncAt is when AutoSync was last chosen, on whichever device that
+	// was, in Unix milliseconds; 0 if it never was. The two change through
+	// SetAutoSync and TakeAutoSync only: UpdateGame writes neither
+	// (autosync.go).
+	AutoSyncAt int64 `db:"auto_sync_at" json:"-"`
 	// MaxSnapshots caps AUTOMATIC snapshots — the ones the watcher takes as
 	// the game saves. 0 or below keeps them all.
 	MaxSnapshots int `db:"max_snapshots" json:"maxSnapshots"`
@@ -101,13 +106,27 @@ func (s *Store) CreateGameContext(ctx context.Context, g Game) error {
 	return s.createGameWithoutClaimLock(g)
 }
 
+// WithNewGameLimits gives a game that does not say how many snapshots it keeps
+// the numbers the settings have for new games, where 0 is all of them.
+func (s *Store) WithNewGameLimits(g Game) Game {
+	auto, manual := 20, 0
+	if settings, err := s.GetSettings(); err == nil {
+		auto, manual = settings.DefaultMaxSnapshots, settings.DefaultMaxManualSnapshots
+	}
+	if g.MaxSnapshots == 0 {
+		g.MaxSnapshots = auto
+	}
+	if g.MaxManualSnapshots == 0 {
+		g.MaxManualSnapshots = manual
+	}
+	return g
+}
+
 func (s *Store) createGameWithoutClaimLock(g Game) error {
 	if g.ActiveBranch == "" {
 		g.ActiveBranch = "main"
 	}
-	if g.MaxSnapshots == 0 {
-		g.MaxSnapshots = 20
-	}
+	g = s.WithNewGameLimits(g)
 
 	prepared, err := s.prepareNativePaths(g.SavePath)
 	if err != nil {
@@ -183,7 +202,8 @@ func (s *Store) ListGames() ([]Game, error) {
 
 // UpdateGame overwrites the mutable fields of a game (settings/patch-style
 // update — id, save_path are updatable too since the UI allows relocating
-// a tracked save folder).
+// a tracked save folder). All but AutoSync, which other devices change too
+// (autosync.go).
 func (s *Store) UpdateGame(g Game) error {
 	return s.UpdateGameContext(context.Background(), g)
 }
@@ -254,7 +274,6 @@ func (s *Store) updateGame(ctx context.Context, g Game, moved bool) error {
 			name = :name,
 			save_path = :save_path,
 			active_branch = :active_branch,
-			auto_sync = :auto_sync,
 			max_snapshots = :max_snapshots,
 			max_manual_snapshots = :max_manual_snapshots,
 			app_id = :app_id,

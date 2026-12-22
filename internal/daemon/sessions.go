@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/opensave/opensave/internal/p2p/syncengine"
 	"github.com/opensave/opensave/internal/sessions"
 	"github.com/opensave/opensave/internal/store"
 )
@@ -416,13 +417,16 @@ func (d *Daemon) sessionEnded(gameID string, started, ended time.Time) {
 		d.Log.Log("warn", fmt.Sprintf("could not keep %q as it was left: %v", game.Name, err))
 		return
 	}
+	if !game.AutoSync {
+		return // kept here; syncing it is what the setting says not to do
+	}
 	// Onward to the other devices, so it is there on the next one picked up.
 	// As a sync of the engine's (GoSync), which shutdown cancels and waits
 	// for: started on a goroutine of its own, it went on reading the
 	// database after Stop had returned, and a game closed just before the app
 	// was raced its shutdown.
 	d.P2P.GoSync(func(ctx context.Context) {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		ctx, cancel := context.WithTimeout(syncengine.Automatic(ctx), 2*time.Minute)
 		defer cancel()
 		_, _ = d.P2P.SyncGame(ctx, gameID)
 	})

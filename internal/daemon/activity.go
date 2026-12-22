@@ -90,8 +90,35 @@ func mirrorDevice(comment string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	name, _, _ := strings.Cut(rest, " (")
+	name := beforeLastBrackets(rest)
 	return name, name != ""
+}
+
+// beforeLastBrackets is s without the brackets it ends in and the space before
+// them: the comment the snapshot had on the other device. A device can have
+// brackets in its name too, as "Steam Deck (docked)" does, and those stay.
+// Where they do not pair up, as in a note ending in a sad face, it is all
+// before the first.
+func beforeLastBrackets(s string) string {
+	if strings.HasSuffix(s, ")") {
+		depth := 0
+		for i := len(s) - 1; i > 0; i-- {
+			switch s[i] {
+			case ')':
+				depth++
+			case '(':
+				depth--
+			}
+			if depth == 0 {
+				if s[i-1] == ' ' {
+					return s[:i-1]
+				}
+				break
+			}
+		}
+	}
+	name, _, _ := strings.Cut(s, " (")
+	return name
 }
 
 func isoMs(ts string) int64 {

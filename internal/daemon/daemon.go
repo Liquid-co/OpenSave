@@ -173,6 +173,7 @@ func New(opts Options) (*Daemon, error) {
 		s.Close()
 		return fail(fmt.Errorf("initialize settings: %w", err))
 	}
+	repairSnapshotsFolder(s, paths, log)
 
 	snaps := snapshot.New(s)
 	snaps.Log = log.Log
@@ -211,6 +212,8 @@ func New(opts Options) (*Daemon, error) {
 	// A paired peer untracking/re-tracking a game mirrors here.
 	d.P2P.OnUntrackRequest = d.untrackFromPeer
 	d.P2P.OnRetrackRequest = d.retrackFromPeer
+	// So does one turning its automatic syncing on or off (autosync.go).
+	d.P2P.Sync.OnAutoSyncTaken = d.autoSyncTaken
 	// A game tracked because a peer asked for it is set up as TrackGame would.
 	d.P2P.OnAutoTracked = d.adoptAutoTracked
 	// A Switch save a peer syncs goes into this device's own emulator profile.
@@ -315,9 +318,10 @@ func New(opts Options) (*Daemon, error) {
 				return
 			}
 			d.P2P.GoSync(func(ctx context.Context) {
-				ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+				ctx, cancel := context.WithTimeout(syncengine.Automatic(ctx), 10*time.Minute)
 				defer cancel()
-				if _, err := d.P2P.SyncGame(ctx, gameID); err != nil && !errors.Is(err, syncengine.ErrPaused) && !errors.Is(err, syncengine.ErrHeld) {
+				if _, err := d.P2P.SyncGame(ctx, gameID); err != nil && !errors.Is(err, syncengine.ErrPaused) &&
+					!errors.Is(err, syncengine.ErrHeld) && !errors.Is(err, syncengine.ErrAutoSyncOff) {
 					d.Log.Log("info", fmt.Sprintf("post-snapshot sync for %s: %v", gameID, err))
 				}
 			})
@@ -928,6 +932,9 @@ func (d *Daemon) trackGameAdmitted(ctx context.Context, game store.Game, admissi
 		}
 		game.ID = id
 	}
+	if err := d.checkHoldsNoSnapshots(abs, game.ID); err != nil {
+		return store.Game{}, err
+	}
 
 	// Never clear tombstones or notify peers until the ownership decision
 	// has committed. Rejected or ambiguous writes must have no effects.
@@ -935,20 +942,7 @@ func (d *Daemon) trackGameAdmitted(ctx context.Context, game store.Game, admissi
 	if game.ActiveBranch == "" {
 		game.ActiveBranch = "main"
 	}
-	if game.MaxSnapshots == 0 {
-		// Inherit the global default retention limit.
-		game.MaxSnapshots = 20
-		if s, err := d.Store.GetSettings(); err == nil && s.DefaultMaxSnapshots > 0 {
-			game.MaxSnapshots = s.DefaultMaxSnapshots
-		}
-	}
-	if game.MaxManualSnapshots == 0 {
-		// Manual snapshots default to being kept forever; a global default is
-		// only applied when the user has set one.
-		if s, err := d.Store.GetSettings(); err == nil && s.DefaultMaxManualSnapshots > 0 {
-			game.MaxManualSnapshots = s.DefaultMaxManualSnapshots
-		}
-	}
+	game = d.Store.WithNewGameLimits(game)
 	if game.CoverURL == "" {
 		game.CoverURL = SteamCoverURL(game.AppID)
 	}
@@ -1028,9 +1022,9 @@ func (d *Daemon) trackGameAdmitted(ctx context.Context, game store.Game, admissi
 		// periodic reconcile. Honors the auto-sync-on-track setting.
 		if settings, err := d.Store.GetSettings(); err != nil || settings.AutoSyncOnTrack {
 			d.P2P.GoSync(func(ctx context.Context) {
-				syncCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+				syncCtx, cancel := context.WithTimeout(syncengine.Automatic(ctx), 10*time.Minute)
 				defer cancel()
-				if _, err := d.P2P.SyncGame(syncCtx, game.ID); err != nil {
+				if _, err := d.P2P.SyncGame(syncCtx, game.ID); err != nil && !errors.Is(err, syncengine.ErrAutoSyncOff) {
 					d.Log.Log("info", fmt.Sprintf("initial peer sync for %q: %v", game.Name, err))
 				}
 			})
@@ -1206,7 +1200,7 @@ func (d *Daemon) checkSavePathShape(abs string) error {
 				logging.Quote(abs), d.Paths.HomeDir)
 		}
 	}
-	return nil
+	return d.checkHoldsNoSnapshots(abs, "")
 }
 
 // ImportArchive records a backup's archive for a game that is tracked here as
@@ -1418,7 +1412,7 @@ func (d *Daemon) UnlinkGame(aliasID string) error {
 	}
 	restored := store.Game{
 		ID: aliasID, Name: alias.Name, SavePath: alias.SavePath, AppID: alias.AppID,
-		ActiveBranch: "main", AutoSync: true, MaxSnapshots: 20,
+		ActiveBranch: "main", AutoSync: true,
 	}
 	if restored.Name == "" {
 		restored.Name = aliasID
@@ -1524,7 +1518,17 @@ func (d *Daemon) watchGame(gameID, savePath string) error {
 	if err != nil {
 		extra = nil // watch what we can rather than nothing
 	}
-	return d.Watcher.WatchWithLocations(gameID, savePath, extra)
+	if err := d.Watcher.WatchWithLocations(gameID, savePath, extra); err != nil {
+		return err
+	}
+	// Not for a game that is set not to sync by itself, as it is by now: a
+	// first watch waits for the first snapshot, and one of a large folder takes
+	// a while, and whoever turned the switch off meanwhile, here or on another
+	// device (autosync.go), found no watch to stop.
+	if game, err := d.Store.GetGame(gameID); err == nil && !game.AutoSync {
+		d.Watcher.Unwatch(gameID)
+	}
+	return nil
 }
 
 // RewatchGame restarts a game's watch, picking up any change to its set of

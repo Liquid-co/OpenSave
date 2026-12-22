@@ -114,6 +114,10 @@ func (s *Server) handleRestoreFile(w http.ResponseWriter, r *http.Request) {
 
 	safetyComment := fmt.Sprintf("Safety snapshot before restoring file %q from %s", body.RelPath, snapshotID)
 	if _, err := s.Daemon.Snapshots.CreateBeforeReplacing(gameID, safetyComment); err != nil {
+		if !errors.Is(err, snapshot.ErrUnreadable) { // as Restore
+			writeError(w, http.StatusInternalServerError, fmt.Sprintf("the save as it is now could not be kept first, so nothing was changed: %v", err))
+			return
+		}
 		s.Daemon.Log.Log("warn", "safety snapshot before file restore failed: "+err.Error())
 	}
 
@@ -260,7 +264,11 @@ func (s *Server) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(body.Games) == 0 {
-		count, err := s.exportAllSnapshots(outPath)
+		var count int
+		err := writeBackupFile(outPath, func(zw *zip.Writer) (err error) {
+			count, err = s.exportAllSnapshots(zw)
+			return err
+		})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -322,7 +330,13 @@ func (s *Server) handleBackupExport(w http.ResponseWriter, r *http.Request) {
 		games = append(games, entry)
 	}
 
-	exported, exportSkipped, fromSnapshot, err := s.exportSelectedSaves(outPath, games)
+	var exported []backupManifestGame
+	var exportSkipped []skippedGame
+	var fromSnapshot []fromSnapshotGame
+	err := writeBackupFile(outPath, func(zw *zip.Writer) (err error) {
+		exported, exportSkipped, fromSnapshot, err = s.exportSelectedSaves(zw, games)
+		return err
+	})
 	skipped = append(skipped, exportSkipped...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -350,8 +364,34 @@ func (s *Server) handleLastBackupFile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, b)
 }
 
-// exportSelectedSaves zips each game's live save and writes the v2
-// archive: saves/<gameID>.zip entries plus the manifest.
+// writeBackupFile makes the .sscb at path of what add puts in it: a ZIP
+// compressed with Brotli.
+//
+// It is written beside path and takes its place once all of it is there. On a
+// disk that filled up, the backup was left cut short where the one before it
+// had been, and mostly said to be made: nearly all of it is written as it is
+// closed, and that error was dropped.
+func writeBackupFile(path string, add func(zw *zip.Writer) error) error {
+	part := path + ".part"
+	out, err := os.Create(part)
+	if err != nil {
+		return fmt.Errorf("create export file: %w", err)
+	}
+	defer os.Remove(part) // no-op once renamed
+	bw := brotli.NewWriterLevel(out, 9)
+	zw := zip.NewWriter(bw)
+	err = add(zw)
+	for _, c := range []io.Closer{zw, bw, out} {
+		if closeErr := c.Close(); err == nil {
+			err = closeErr
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(part, path)
+}
+
 // fromSnapshotGame is a game exported from its newest snapshot, because its
 // save folder was empty or missing.
 type fromSnapshotGame struct {
@@ -370,18 +410,9 @@ func copySnapshotArchive(snap store.Snapshot, dest string) error {
 	return copyFile(archive, dest)
 }
 
-func (s *Server) exportSelectedSaves(outPath string, games []backupManifestGame) (exported []backupManifestGame, skipped []skippedGame, fromSnapshot []fromSnapshotGame, err error) {
-	out, err := os.Create(outPath)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("create export file: %w", err)
-	}
-	defer out.Close()
-
-	bw := brotli.NewWriterLevel(out, 9)
-	defer bw.Close()
-	zw := zip.NewWriter(bw)
-	defer zw.Close()
-
+// exportSelectedSaves zips each game's live save into the v2 archive:
+// saves/<gameID>.zip entries plus the manifest.
+func (s *Server) exportSelectedSaves(zw *zip.Writer, games []backupManifestGame) (exported []backupManifestGame, skipped []skippedGame, fromSnapshot []fromSnapshotGame, err error) {
 	for i, g := range games {
 		s.Hub.Broadcast("backup-progress", map[string]any{
 			"op": "export", "done": i, "total": len(games), "current": g.Name,
@@ -457,21 +488,9 @@ func (s *Server) exportSelectedSaves(outPath string, games []backupManifestGame)
 	return exported, skipped, fromSnapshot, nil
 }
 
-// exportAllSnapshots writes an inner ZIP (one entry per snapshot zip,
-// named gameId__branch__snapId.zip, mirroring the cloud naming scheme)
-// compressed with Brotli.
-func (s *Server) exportAllSnapshots(outPath string) (int, error) {
-	out, err := os.Create(outPath)
-	if err != nil {
-		return 0, fmt.Errorf("create export file: %w", err)
-	}
-	defer out.Close()
-
-	bw := brotli.NewWriterLevel(out, 9)
-	defer bw.Close()
-	zw := zip.NewWriter(bw)
-	defer zw.Close()
-
+// exportAllSnapshots writes one entry per snapshot zip, named
+// gameId__branch__snapId.zip, mirroring the cloud naming scheme.
+func (s *Server) exportAllSnapshots(zw *zip.Writer) (int, error) {
 	games, err := s.Daemon.Store.ListGames()
 	if err != nil {
 		return 0, err

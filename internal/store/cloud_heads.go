@@ -25,7 +25,13 @@ type CloudHead struct {
 	// history, rather than one played to or taken from another device. See
 	// migrations/0050_cloud_head_put_back.sql.
 	PutBack bool `db:"put_back"`
+
+	found *cloudHeadFound
 }
+
+// cloudHeadFound is what GetCloudHead found a record to be, by which
+// SetCloudHead knows it was not started again since.
+type cloudHeadFound struct{ snapshot, since string }
 
 // CarriesOnFrom reports whether the save this record describes carries on
 // from the given snapshot, or is it.
@@ -56,6 +62,7 @@ func (s *Store) GetCloudHead(gameID string) (CloudHead, bool, error) {
 			return CloudHead{}, false, fmt.Errorf("cloud head %s: chain: %w", gameID, err)
 		}
 	}
+	h.found = &cloudHeadFound{h.Snapshot, h.Since}
 	return h, true, nil
 }
 
@@ -65,6 +72,10 @@ func (s *Store) GetCloudHead(gameID string) (CloudHead, bool, error) {
 // snapshots and uploads finishing in the background, and one landing just
 // after an untrack would otherwise bring back a record from the game's
 // previous life — the shape of the bug that once cost a paired device a file.
+//
+// And refused for a record read (GetCloudHead) before the game was given
+// another folder: that started it again (restartCloudHeadTx), and written back
+// it would say the new folder carries on from the saves in the old one.
 func (s *Store) SetCloudHead(h CloudHead) error {
 	chain := h.Chain
 	if chain == nil {
@@ -75,10 +86,21 @@ func (s *Store) SetCloudHead(h CloudHead) error {
 		return err
 	}
 	h.ChainJSON = string(b)
+	row := struct {
+		CloudHead
+		Read         bool   `db:"read"`
+		ReadSnapshot string `db:"read_snapshot"`
+		ReadSince    string `db:"read_since"`
+	}{CloudHead: h}
+	if h.found != nil {
+		row.Read, row.ReadSnapshot, row.ReadSince = true, h.found.snapshot, h.found.since
+	}
 	_, err = s.db.NamedExec(`
 		INSERT INTO cloud_heads (game_id, snapshot, since, file, chain, published, dismissed, put_back)
 		SELECT :game_id, :snapshot, :since, :file, :chain, :published, :dismissed, :put_back
 		WHERE EXISTS (SELECT 1 FROM games WHERE id = :game_id)
+			AND (NOT :read OR EXISTS (SELECT 1 FROM cloud_heads WHERE game_id = :game_id
+				AND (snapshot != '' OR snapshot = :read_snapshot AND since = :read_since)))
 		ON CONFLICT(game_id) DO UPDATE SET
 			snapshot  = excluded.snapshot,
 			since     = excluded.since,
@@ -86,7 +108,7 @@ func (s *Store) SetCloudHead(h CloudHead) error {
 			chain     = excluded.chain,
 			published = excluded.published,
 			dismissed = excluded.dismissed,
-			put_back  = excluded.put_back`, h)
+			put_back  = excluded.put_back`, row)
 	if err != nil {
 		return fmt.Errorf("set cloud head %s: %w", h.GameID, err)
 	}

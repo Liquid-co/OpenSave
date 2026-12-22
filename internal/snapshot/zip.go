@@ -6,9 +6,9 @@ import (
 	"compress/flate"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,85 +43,48 @@ func ZipPathCapturing(sourcePath, outPath string) (skipped []string, captured []
 }
 
 func zipPathCapturing(sourcePath, outPath string, reuse *reuseSource) (skipped []string, captured []store.CapturedFile, err error) {
-	info, err := os.Stat(sourcePath)
-	if err != nil {
+	if _, err := os.Stat(sourcePath); err != nil {
 		return nil, nil, fmt.Errorf("source path does not exist: %w", err)
 	}
-
-	out, err := os.Create(outPath)
-	if err != nil {
+	if err := checkOutside(outPath, sourcePath, nil); err != nil {
 		return nil, nil, err
 	}
-	defer out.Close()
 
-	w := newSnapshotWriter(out)
-	defer w.Close()
-
-	if !info.IsDir() {
-		name := filepath.Base(sourcePath)
-		hash, addErr := reuse.addFileEntry(w, sourcePath, name, info)
-		if addErr != nil {
-			return nil, nil, addErr
+	err = writeArchive(outPath, func(w *zip.Writer) (err error) {
+		skipped, captured, err = archiveInto(w, sourcePath, "", "", reuse)
+		if err == nil && len(captured) == 0 && len(skipped) > 0 {
+			err = fmt.Errorf("%w (%d unreadable)", ErrUnreadable, len(skipped))
 		}
-		return nil, []store.CapturedFile{{Path: name, Hash: hash}}, nil
-	}
-
-	archived := 0
-	// WalkDir, not Walk: Walk's extra Lstat per entry opens every file on
-	// Windows, which on a save of a quarter-million files cost more than the
-	// archiving itself once unchanged files are copied (reuse.go).
-	sourcePath = delta.RealRoot(sourcePath) // a linked save folder is walked where it points (delta.RealRoot)
-	walkErr := filepath.WalkDir(sourcePath, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			// Unreadable subtree — record it and move on.
-			if path != sourcePath {
-				skipped = append(skipped, path)
-				return nil
-			}
-			return walkErr
-		}
-		if path == sourcePath {
-			return nil
-		}
-		rel, err := filepath.Rel(sourcePath, path)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-
-		if d.IsDir() {
-			// Explicit directory entries keep empty dirs restorable.
-			if _, err := w.CreateHeader(&zip.FileHeader{Name: rel + "/", Method: zip.Store}); err != nil {
-				return err
-			}
-			return nil
-		}
-		// OpenSave's own temporary file for a file being pulled: never part
-		// of the save, and gone by the time it is read.
-		if strings.HasSuffix(rel, delta.TmpSuffix) {
-			return nil
-		}
-		info, infoErr := d.Info()
-		if infoErr != nil {
-			skipped = append(skipped, path)
-			return nil
-		}
-		hash, addErr := reuse.addFileEntry(w, path, rel, info)
-		if addErr != nil {
-			skipped = append(skipped, path)
-			return nil
-		}
-		captured = append(captured, store.CapturedFile{Path: rel, Hash: hash})
-		archived++
-		return nil
+		return err
 	})
-	if walkErr != nil {
-		return skipped, captured, walkErr
+	return skipped, captured, err
+}
+
+// ErrUnreadable is why there is no archive of a save none of whose files could
+// be read.
+var ErrUnreadable = errors.New("no files could be read")
+
+// createArchive is os.Create; a test replaces it to have a disk fill up.
+var createArchive = func(path string) (io.WriteCloser, error) { return os.Create(path) }
+
+// writeArchive makes the archive at outPath of what add puts in it, and fails
+// unless all of it was written. On a full disk it was not, and nobody was told:
+// the snapshot was recorded as made, the safety copy before a sync among them,
+// and nothing could open it.
+func writeArchive(outPath string, add func(w *zip.Writer) error) error {
+	f, err := createArchive(outPath)
+	if err != nil {
+		return err
 	}
-	if archived == 0 && len(skipped) > 0 {
-		return skipped, captured, fmt.Errorf("no files could be read (%d unreadable)", len(skipped))
+	w := newSnapshotWriter(f)
+	err = add(w)
+	if closeErr := w.Close(); err == nil {
+		err = closeErr
 	}
-	return skipped, captured, nil
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	return err
 }
 
 // The returned hash is the sha256 of the file's contents, hex encoded —

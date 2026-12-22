@@ -37,8 +37,8 @@ func (s *Server) handleResolveRootConflict(w http.ResponseWriter, r *http.Reques
 	// Adopting the peer's copy can mean a long transfer, so the click returns
 	// immediately and the outcome arrives over the WebSocket, exactly as
 	// whole-game resolution does.
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	s.Daemon.P2P.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()
 		err := s.Daemon.P2P.Sync.ResolveRootConflict(ctx, gameID, body.PeerID, body.Root, body.Resolution)
 
@@ -49,7 +49,7 @@ func (s *Server) handleResolveRootConflict(w http.ResponseWriter, r *http.Reques
 		s.Hub.Broadcast("location-conflict-resolved", payload)
 		s.BroadcastPeersUpdate()
 		s.BroadcastGamesUpdate()
-	}()
+	})
 
 	writeJSON(w, http.StatusOK, map[string]any{"accepted": true})
 }

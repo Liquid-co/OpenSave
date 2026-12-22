@@ -73,10 +73,16 @@ func (e *Engine) GivenNewFolders(gameID, peerID string) (out []string) {
 }
 
 // fetchManifest asks a peer for its save, saying which folders of the game
-// this device has yet to settle with it.
+// this device has yet to settle with it, and whether the game syncs by itself
+// here. What the peer says of that is taken from its answer.
 func (e *Engine) fetchManifest(ctx context.Context, peer Peer, gameID string, q ManifestQuery) (ManifestResponse, error) {
 	q.NewFolders = e.Store.NewFolders(gameID, peer.ID)
-	return e.Transport.FetchManifest(ctx, peer, gameID, q)
+	q.AutoSync = e.AutoSyncOf(gameID)
+	answer, err := e.Transport.FetchManifest(ctx, peer, gameID, q)
+	if err == nil {
+		e.TakeAutoSync(gameID, peer.ID, answer.AutoSync)
+	}
+	return answer, err
 }
 
 // SaveFolderChanged drops what is remembered, outside the database, of the

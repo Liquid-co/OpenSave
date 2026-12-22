@@ -288,12 +288,17 @@ func (s *Server) handleSyncAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	results := map[string]any{}
+	skipped := map[string]string{"status": "skipped", "reason": "autoSync disabled"}
 	for _, g := range games {
 		if !g.AutoSync {
-			results[g.ID] = map[string]string{"status": "skipped", "reason": "autoSync disabled"}
+			results[g.ID] = skipped
 			continue
 		}
-		res, err := s.Daemon.P2P.SyncGame(r.Context(), g.ID)
+		res, err := s.Daemon.P2P.SyncGame(syncengine.Automatic(r.Context()), g.ID)
+		if autoSyncOff(res, err) {
+			results[g.ID] = skipped // turned off on another device, as it now turns out
+			continue
+		}
 		if errors.Is(err, syncengine.ErrSyncQueued) {
 			results[g.ID] = map[string]string{"status": "queued"}
 			continue
@@ -308,9 +313,35 @@ func (s *Server) handleSyncAll(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
 }
 
+// autoSyncOff reports whether a sync ended because the game is set not to sync
+// by itself (syncengine/autosync.go).
+func autoSyncOff(results map[string]syncengine.Result, err error) bool {
+	for _, res := range results {
+		if res.Status == "auto_sync_off" {
+			return true
+		}
+	}
+	return errors.Is(err, syncengine.ErrAutoSyncOff)
+}
+
 func (s *Server) handleSyncGame(w http.ResponseWriter, r *http.Request) {
 	gameID := chi.URLParam(r, "gameId")
-	results, err := s.Daemon.P2P.SyncGame(r.Context(), gameID)
+	// "automatic" is a sync nobody pressed anything for, as the Steam Deck
+	// plugin's when a game starts: it leaves alone a game that is set not to
+	// sync by itself.
+	var body struct {
+		Automatic bool `json:"automatic"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body) // the body is optional
+	ctx := r.Context()
+	if body.Automatic {
+		ctx = syncengine.Automatic(ctx)
+	}
+	results, err := s.Daemon.P2P.SyncGame(ctx, gameID)
+	if autoSyncOff(results, err) {
+		writeJSON(w, http.StatusOK, map[string]any{"skipped": true, "reason": "autoSync disabled"})
+		return
+	}
 	if errors.Is(err, syncengine.ErrSyncQueued) {
 		// Not a failure: the running sync finishes, then a queued pass
 		// picks up this request's changes automatically.
@@ -346,8 +377,9 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 	// minutes of transfer. Run it in the background and report the outcome
 	// via the "conflict-resolved" WS broadcast, so the modal's button click
 	// returns instantly instead of freezing the UI until the pull finishes.
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	// As a sync, which quitting the app stops and waits for (GoSync).
+	s.Daemon.P2P.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()
 		branchName, err := s.Daemon.P2P.Sync.ResolveConflict(ctx, gameID, body.PeerID, body.Resolution)
 
@@ -361,7 +393,7 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 		s.Hub.Broadcast("conflict-resolved", payload)
 		s.BroadcastGamesUpdate()
 		s.BroadcastPeersUpdate()
-	}()
+	})
 
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "status": "applying", "resolution": body.Resolution})
 }

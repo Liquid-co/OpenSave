@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -253,7 +254,20 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 		return store.Snapshot{}, err
 	}
 
+	// Every save location the game has, not just the main one. A game with
+	// none produces exactly the archive it always did.
+	src := game.SavePath
+	var extraRoots map[string]string
+	if from != "" {
+		src = from
+	} else if roots, err := m.Store.GameRootPaths(gameID); err == nil {
+		extraRoots = roots
+	}
+
 	backupDir := filepath.Join(settings.BackupsDir, gameID, branch)
+	if err := checkOutside(filepath.Join(backupDir, "a.zip"), src, extraRoots); err != nil {
+		return store.Snapshot{}, err
+	}
 	if err := os.MkdirAll(backupDir, 0o777); err != nil {
 		return store.Snapshot{}, fmt.Errorf("create backup dir: %w", err)
 	}
@@ -266,22 +280,12 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 	// and made them fight over one file. A counter cannot be frozen.
 	stagingPath := filepath.Join(backupDir,
 		fmt.Sprintf(".staging-%d-%d.zip", os.Getpid(), m.stagingSeq.Add(1)))
-	// Every save location the game has, not just the main one. A game with
-	// none produces exactly the archive it always did.
-	src := game.SavePath
-	var extraRoots map[string]string
 	if from == "" {
-		roots, rootsErr := m.Store.GameRootPaths(gameID)
-		if rootsErr == nil {
-			extraRoots = roots
-		}
 		// Refresh the registry capture before archiving it. The capture is a
 		// file in one of the game's locations, so the zip picks it up with
 		// everything else — but the file is only as current as the last time it
 		// was written, and the registry has changed since the game was played.
 		m.refreshRegistryCapture(game, settings, extraRoots)
-	} else {
-		src = from
 	}
 	// The game's own save, onto its branch: unchanged files are copied from
 	// the branch's previous snapshot rather than compressed again (reuse.go).
@@ -365,7 +369,9 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 	// Before the upload hook, so anything the upload does afterwards sees a
 	// record that already names this snapshot.
 	if m.OnCreated != nil {
-		m.OnCreated(snap, current)
+		// Not the game's save any more if a location was given another folder
+		// while this was being written: it is of the folder before.
+		m.OnCreated(snap, current && maps.Equal(folders, m.Store.FoldersSince(gameID)))
 	}
 
 	m.pruneRetention(game)
@@ -884,7 +890,7 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 	// archive is one already.
 	restoreZip := archive
 	var safety store.Snapshot
-	if savePathHasContent(game.SavePath) {
+	if m.hasContent(game) {
 		if archive == snap.ZipPath {
 			if tmp, err := copyToTempZip(archive); err == nil {
 				restoreZip = tmp
@@ -894,8 +900,15 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 		safetyComment := fmt.Sprintf("Pre-rollback safety restore point (before restoring %s)", snapshotID)
 		var err error
 		if safety, err = m.CreateBeforeReplacing(gameID, safetyComment); err != nil {
-			// Non-fatal, same as JS: warn and continue the restore.
-			fmt.Fprintf(os.Stderr, "[snapshot] safety snapshot before restore failed: %v\n", err)
+			// A save that cannot be read is what a restore is for: there is
+			// nothing of it to keep. Anything else — a full disk, a missing
+			// backups folder — would throw away a save this promised to keep.
+			if !errors.Is(err, ErrUnreadable) {
+				return store.Snapshot{}, fmt.Errorf("the save as it is now could not be kept first, so nothing was changed: %w", err)
+			}
+			if m.Log != nil {
+				m.Log("warn", fmt.Sprintf("restoring %q without a copy of the save as it was: %v", game.Name, err))
+			}
 		}
 	}
 
@@ -1158,23 +1171,8 @@ func (m *Manager) SwitchBranch(gameID, targetBranch string) error {
 	// disk, a locked file, a database error, and the save folder was emptied
 	// anyway with nothing to go back to. A switch that cannot be undone is not
 	// a switch worth making automatically.
-	hasContent := savePathHasContent(game.SavePath)
-	if !hasContent {
-		// A game whose main save is empty may still have a settings or mods
-		// folder full of work, and the switch below clears those too. Backing
-		// up only when the main folder has something in it would skip the
-		// backup in exactly the case where it is the only copy.
-		if paths, err := m.Store.GameRootPaths(gameID); err == nil {
-			for _, p := range paths {
-				if savePathHasContent(p) {
-					hasContent = true
-					break
-				}
-			}
-		}
-	}
 	var backup store.Snapshot
-	if hasContent {
+	if m.hasContent(game) {
 		comment := fmt.Sprintf("Auto backup before switching to branch %q", targetBranch)
 		if backup, err = m.CreateBeforeReplacing(gameID, comment); err != nil {
 			return fmt.Errorf("could not back up the current save before switching, so nothing was changed: %w", err)
@@ -1266,6 +1264,25 @@ func ensureSavePathExists(savePath string) error {
 		return os.MkdirAll(filepath.Dir(savePath), 0o777)
 	}
 	return os.MkdirAll(savePath, 0o777)
+}
+
+// hasContent reports whether any of a game's save folders holds something.
+//
+// A game whose main save is empty may still have a settings or mods folder
+// full of work, and a restore or a branch switch clears those too. Backing up
+// only when the main folder has something in it would skip the backup in
+// exactly the case where it is the only copy.
+func (m *Manager) hasContent(game store.Game) bool {
+	if savePathHasContent(game.SavePath) {
+		return true
+	}
+	paths, _ := m.Store.GameRootPaths(game.ID)
+	for _, p := range paths {
+		if savePathHasContent(p) {
+			return true
+		}
+	}
+	return false
 }
 
 // savePathHasContent reports whether there is anything at the save path

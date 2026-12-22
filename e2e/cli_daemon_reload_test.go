@@ -52,7 +52,8 @@ func TestCLIDaemonReload_AddingAGameReachesTheRunningDaemon(t *testing.T) {
 }
 
 // The reverse: switching auto-sync off must stop the running daemon watching
-// it, or the setting appears to apply and does nothing until a restart.
+// it, or the setting appears to apply and does nothing until a restart. And
+// switched on again, what changed meanwhile is noticed.
 func TestCLIDaemonReload_TurningAutoSyncOffStopsTheWatch(t *testing.T) {
 	c := newCLI(t)
 	c.startDaemon()
@@ -64,9 +65,16 @@ func TestCLIDaemonReload_TurningAutoSyncOffStopsTheWatch(t *testing.T) {
 	}
 
 	c.mustRun("game", "off-switch", "set", "auto-sync", "false")
-	if !waitForLog(t, c, "0 started, 1 stopped", 20*time.Second) {
-		raw, _ := os.ReadFile(filepath.Join(c.home, ".opensave", "opensave.log"))
-		t.Errorf("turning auto-sync off did not stop the running daemon's watch:\n%s", raw)
+	if err := os.WriteFile(filepath.Join(dir, "save.sav"), []byte("played while off"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	const kept = `auto-snapshot created for "off-switch"`
+	if waitForLog(t, c, kept, 8*time.Second) {
+		t.Fatal("turning auto-sync off did not stop the running daemon's watch: the change was snapshotted")
+	}
+	c.mustRun("game", "off-switch", "set", "auto-sync", "true")
+	if !waitForLog(t, c, kept, 30*time.Second) {
+		t.Error("turned on again, the running daemon does not watch the save")
 	}
 }
 

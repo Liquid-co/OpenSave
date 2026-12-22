@@ -44,3 +44,24 @@ func RealRoot(root string) string {
 	}
 	return p
 }
+
+// Within reports whether dir is the folder or is below it, whatever links
+// lead there. dir need not exist yet, and has to be a whole path.
+func Within(dir, folder string) bool {
+	at, err := os.Stat(folder)
+	if err != nil || !at.IsDir() {
+		return false
+	}
+	for i := 0; i < 255; i++ {
+		dir = RealRoot(dir)
+		if here, err := os.Stat(dir); err == nil && os.SameFile(here, at) {
+			return true
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return false
+		}
+		dir = up
+	}
+	return false
+}

@@ -54,11 +54,16 @@ type fakeTransport struct {
 	heldByPeer func(filesHash string) bool
 	// record is the peer's record of its save (saverecord.go), when it sends one.
 	record *SaveRecord
+	// autoSync is what the peer answers of its "Sync automatically" switch,
+	// nil as an older version does; asked is every request (autosync.go).
+	autoSync *store.AutoSync
+	asked    []ManifestQuery
 }
 
 func (f *fakeTransport) FetchManifest(ctx context.Context, peer Peer, gameID string, q ManifestQuery) (ManifestResponse, error) {
 	f.mu.Lock()
 	f.manifestCalls++
+	f.asked = append(f.asked, q)
 	busy := f.busyFor > 0
 	if busy {
 		f.busyFor--
@@ -81,7 +86,7 @@ func (f *fakeTransport) FetchManifest(ctx context.Context, peer Peer, gameID str
 	if branch == "" {
 		branch = "main"
 	}
-	return ManifestResponse{Manifest: m, ActiveBranch: branch, LatestSnapshot: f.latestSnap, SaveRecord: f.record, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
+	return ManifestResponse{Manifest: m, ActiveBranch: branch, LatestSnapshot: f.latestSnap, SaveRecord: f.record, AutoSync: f.autoSync, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
 }
 
 func (f *fakeTransport) FetchBlocks(ctx context.Context, peer Peer, ref FileRef, blockIndices []int, blockSize int) ([]BlockData, error) {
