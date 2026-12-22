@@ -220,6 +220,15 @@ func TestSyncedStamp_AnotherLocationStillDifferentIsNotSynced(t *testing.T) {
 			t.Error("both locations are the same now, and the game reads as never synced")
 		}
 	})
+	t.Run("offered while the save is taken", func(t *testing.T) {
+		env, here, _ := setup(t)
+		write(t, here, "config.ini", "mine")
+		write(t, env.remoteDir, "slot2.dat", "theirs")
+		syncGame(t, env, "updated")
+		if game, _ := stamps(t, env); game != "" {
+			t.Errorf("the peer lacks config.ini, and the game reads as synced at %s", game)
+		}
+	})
 	t.Run("waiting on a decision", func(t *testing.T) {
 		env, here, there := setup(t)
 		write(t, here, "config.ini", "mine")
