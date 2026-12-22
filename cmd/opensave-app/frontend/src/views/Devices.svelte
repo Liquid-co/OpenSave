@@ -94,17 +94,17 @@
   const pairNearby = (d) => run(() => askToPair(d.id, d.deviceName, { address: d.address, port: d.port }), $t('devices.pairingSentTo', { name: d.deviceName }));
   $: sentTo = (id) => waitingOn($sentPairings, id, $pairClock);
   async function unpair(peer) {
-    if (!(await askConfirm($t('devices.unpairConfirmBody', { name: peer.name }), { title: $t('devices.unpairConfirmTitle'), confirmText: $t('devices.unpairConfirmText'), danger: true }))) return;
+    if (!(await askConfirm($t('devices.unpairConfirmBody'), { title: $t('devices.unpairConfirmTitle', { name: peer.name }), confirmText: $t('devices.unpairConfirmText'), danger: true }))) return;
     run(() => api.del(`/api/peers/${peer.id}`), $t('devices.unpaired', { name: peer.name }));
   }
   async function repair(peer) {
-    if (!(await askConfirm($t('devices.repairConfirmBody', { name: peer.name }), { title: $t('devices.repairConfirmTitle'), confirmText: $t('devices.repairConfirmText') }))) return;
+    if (!(await askConfirm($t('devices.repairConfirmBody'), { title: $t('devices.repairConfirmTitle', { name: peer.name }), confirmText: $t('devices.repairConfirmText') }))) return;
     run(() => api.del(`/api/peers/${peer.id}`), $t('devices.repairedToast', { name: peer.name }));
   }
   async function trust(peer, box) {
     const allowed = box.checked;
     if (allowed) {
-      const ok = await askConfirm($t('devices.trustConfirmBody', { name: peer.name }), { title: $t('devices.trustConfirmTitle', { name: peer.name }), confirmText: $t('devices.trustConfirmText') });
+      const ok = await askConfirm($t('devices.trustConfirmBody'), { title: $t('devices.trustConfirmTitle', { name: peer.name }), confirmText: $t('devices.trustConfirmText') });
       if (!ok) {
         box.checked = false;
         return;
@@ -210,7 +210,6 @@
         <p class="cap">{$t('devices.page.nearbyNone')}</p>
       {/each}
       {#if nearby.length > 4}<button class="btn small ghost" on:click={() => (adding = 'nearby')}>{$t('devices.page.seeAll', { n: nearby.length })}</button>{/if}
-      <p class="cap">{$t('devices.page.nearbyHint')}</p>
     </section>
     <InternetSyncCard on:add={(e) => (adding = e.detail.way)} />
   </aside>
