@@ -186,15 +186,15 @@ describe('incompleteSnapshotsMessage', () => {
 
   it('names the game and the files it holds open', () => {
     expect(incompleteSnapshotsMessage({ gameName: 'Hades', files: ['save.lock'], count: 1 }, t)).toBe(
-      '"Hades": automatic snapshots keep missing save.lock, which the game holds open. Until those can be read, usually once the game is closed, its changes are not backed up or synced.'
+      "Hades isn't being backed up — Close the game: it keeps save.lock open"
     );
   });
 
   it('says how many more there are than it names', () => {
     const one = incompleteSnapshotsMessage({ gameName: 'Hades', files: ['a', 'b', 'c'], count: 4 }, t);
-    expect(one).toContain('missing a, b, c and one more file, which');
+    expect(one).toContain('keeps a, b, c and one more file open');
     const more = incompleteSnapshotsMessage({ gameName: 'Hades', files: ['a', 'b', 'c'], count: 9 }, t);
-    expect(more).toContain('missing a, b, c and 6 more files, which');
+    expect(more).toContain('keeps a, b, c and 6 more files open');
   });
 });
 

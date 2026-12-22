@@ -243,7 +243,7 @@
       <button class="btn" on:click={trackFolder}><FolderPlus size={16} />{$t('home.welcome.trackManually')}</button>
     </div>
     <p class="welcome-hint">
-      {#each segments($t('home.welcome.hint'), { devices: $t('home.devices'), cloud: $t('home.cloudBackup') }, ['devices', 'cloud']) as part}
+      {#each segments($t('home.welcome.hint'), { devices: $t('home.devices'), cloud: $t('sidebar.nav.backups') }, ['devices', 'cloud']) as part}
         {#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}
       {/each}
     </p>

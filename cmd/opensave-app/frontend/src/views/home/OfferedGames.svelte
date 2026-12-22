@@ -99,6 +99,7 @@
      folder guessed wrong. */
   .offers {
     border-color: var(--accent);
+    margin-bottom: 20px; /* as under Needs you */
   }
   .intro {
     color: var(--text-dim);
