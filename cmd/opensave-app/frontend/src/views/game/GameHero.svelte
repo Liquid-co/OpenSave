@@ -351,7 +351,6 @@
           {:else}
             {$t('game.header.putBackFromDevices')}
           {/if}
-          {$t('game.header.orDeleteThere')}
         </p>
         <div class="alert-actions">
           <button class="btn small primary" disabled={answering} on:click={() => answerEmptied('restore')}><RotateCcw size={13} />{$t('game.header.putBackBtn')}</button>
@@ -370,6 +369,7 @@
     <div>
       <strong>{$t('game.header.elsewhereTitle')}</strong>
       <p>{$t('game.header.elsewhereBody', { drive: game.savePath.slice(0, 2) })}</p>
+      <div class="alert-actions"><button class="btn small" on:click={() => dispatch('tab', 'settings')}>{$t('game.hero.changeFolder')}</button></div>
     </div>
   </div>
 {:else if game.savePathMissing}

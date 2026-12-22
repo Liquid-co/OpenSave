@@ -45,7 +45,7 @@
   $: originText = (o) => {
     if (o.kind === 'main') return o.ms ? $t('game.branches.originMain', { date: day(o.ms) }) : $t('game.branches.originMainNoDate');
     if (o.kind === 'copied') return $t('game.branches.originCopied', { from: o.from, date: day(o.ms) });
-    if (o.kind === 'kept') return $t('game.branches.originKept', { device: o.peer || $t('transfers.anotherDevice') });
+    if (o.kind === 'kept') return $t('game.branches.originKept');
     if (o.kind === 'made') return $t('game.branches.originMade', { date: day(o.ms) });
     return $t('game.branches.originEmpty');
   };
@@ -109,7 +109,7 @@
     </div>
   {/each}
 </div>
-<p class="footnote">{$t('game.branches.footnote')}</p>
+{#if branches.length > 1}<p class="footnote">{$t('game.branches.footnote')}</p>{/if}
 
 {#if dialogOpen}
   <NewBranchDialog activeBranch={game.activeBranch} taken={Object.keys(game.branches ?? {})} busy={$busy} on:create={(e) => createBranch(e.detail)} on:cancel={() => (dialogOpen = false)} />
@@ -252,7 +252,7 @@
   }
   .footnote {
     margin-top: 12px;
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     color: var(--text-faint);
   }
   /* Narrow: the facts go under the name. */

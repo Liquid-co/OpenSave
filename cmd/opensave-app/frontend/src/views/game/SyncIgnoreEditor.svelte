@@ -1,12 +1,13 @@
 <script>
-  // Files that shouldn't sync: a pattern box, and a list of what is actually
-  // in the game's folders to tick instead.
+  // Files that shouldn't sync: how many rules there are, and behind Edit, the
+  // files actually in the game's folders to tick, with the rules they come to
+  // underneath.
   //
-  // The pattern box on its own asks you to type a filename you have to
-  // already know, for a folder you cannot see, in a syntax you have to learn
-  // — and gives no answer until the file turns up on another machine days
-  // later. The list marks each file with the verdict the sync engine itself
-  // would reach, so the rule and its effect are on screen together.
+  // A rule box on its own asks you to type a filename you have to already
+  // know, for a folder you cannot see, in a syntax you have to learn — and
+  // gives no answer until the file turns up on another machine days later.
+  // The list marks each file with the verdict the sync engine itself would
+  // reach, so the rule and its effect are on screen together.
   //
   // The same editor edits the restore list (field="restore"): what a restore on
   // this device leaves alone, read after the sync list (baseRules), so its
@@ -20,14 +21,17 @@
     isOnlyChosen,
     setOnlyChosen,
     hasRules,
+    countRules,
     restoreRules
   } from '../../lib/ignorerules.js';
   import { askConfirm } from '../../lib/stores.js';
+  import { collapse } from '../../lib/motion.js';
   import { t } from '../../lib/i18n.js';
+  import SettingRow from '../../components/ui/SettingRow.svelte';
   import Spinner from '../../components/ui/Spinner.svelte';
   import Chevron from '../../components/ui/Chevron.svelte';
-  import MoreInfo from '../../components/ui/MoreInfo.svelte';
   import Switch from '../../components/ui/Switch.svelte';
+  import Info from 'lucide-svelte/icons/info';
 
   export let game;
   /** The rule text being edited; saved with the rest of the form. */
@@ -55,7 +59,12 @@
   $: rulesFor = (text) => (restoreList ? restoreRules(baseRules, text) : (text ?? ''));
   $: hasNegation = restoreList && /^\s*!/m.test(value ?? '');
 
-  let showFiles = false;
+  // What the list holds, beside Edit.
+  $: rules = countRules(value);
+  $: holds = isOnlyChosen(value) ? $t('game.ignore.chosen') : rules ? $t('game.ignore.rules', { n: rules }) : $t('game.ignore.none');
+
+  let open = false;
+  let legend = false;
   let saveFiles = null;
   let truncated = false;
   let filesError = '';
@@ -77,17 +86,12 @@
     }
   }
 
-  async function togglePicker() {
-    showFiles = !showFiles;
-    if (showFiles && saveFiles === null) await refresh(rulesFor(value));
-  }
-
-  // "Sync and restore only the files I choose". With it on, the count of what
-  // is excluded is the thing to watch — a list that excludes every file syncs
-  // nothing and makes every restore a no-op — so the files are read whenever
-  // it is on, picker open or not.
+  // "Sync only the files I choose". With it on, the count of what is excluded
+  // is the thing to watch — a list that excludes every file syncs nothing and
+  // makes every restore a no-op — so the files are read whenever it is on,
+  // editor open or not.
   $: onlyChosen = isOnlyChosen(value);
-  $: watching = showFiles || onlyChosen;
+  $: watching = open || onlyChosen;
   $: noneSync = onlyChosen && !!saveFiles?.length && !truncated && excludedCount === saveFiles.length;
 
   // The switch shows the list's state; it is set back when the question
@@ -117,9 +121,11 @@
   onDestroy(() => clearTimeout(previewTimer));
   $: if (watching && rulesFor(value) !== lastPreviewed) {
     const text = rulesFor(value);
+    // Opening it reads the files at once; typing waits for a pause.
+    const wait = lastPreviewed === null ? 0 : 250;
     lastPreviewed = text;
     clearTimeout(previewTimer);
-    previewTimer = setTimeout(() => refresh(text), 250);
+    previewTimer = setTimeout(() => refresh(text), wait);
   }
 
   // Ticking a file adds its pattern. Unticking removes the lines that name it
@@ -144,153 +150,136 @@
     lastPreviewed = rulesFor(text);
     await refresh(rulesFor(text));
   }
+
+  const LEGEND = [
+    ['Config.gs', 'game.ignore.legend.name'],
+    ['/Config.gs', 'game.ignore.legend.top'],
+    ['*.log', 'game.ignore.legend.ending'],
+    ['logs/', 'game.ignore.legend.folder'],
+    ['!keep.log', 'game.ignore.legend.except']
+  ];
 </script>
 
-<div class="section">
-  <h4>{tr('title')}</h4>
-  <!-- What it is, then how the patterns work one click away: printed in full
-       it was three paragraphs of grey around one box. -->
-  <p class="hint">
-    {tr('desc')}
-    <MoreInfo>
-      {$t('game.ignore.patterns1')}<code>.gitignore</code>{$t('game.ignore.patterns2')}<code>Config.gs</code>{$t('game.ignore.patterns3')}<code>/Config.gs</code>{$t('game.ignore.patterns4')}<code>*.log</code>{$t('game.ignore.patterns5')}<code>logs/</code>{$t('game.ignore.patterns6')}<code>!keep.log</code>{$t('game.ignore.patterns7')}
-      {#if restoreList}
-        {$t('game.restore.hint')}
-      {:else}
-        <strong>{$t('game.ignore.leftAlone1')}</strong>{$t('game.ignore.leftAlone2')}
-      {/if}
-    </MoreInfo>
-  </p>
-  {#if hasNegation}
-    <p class="hint warn">{$t('game.restore.negationWarning')}</p>
-  {/if}
-  <textarea
-    class="box"
-    rows="4"
-    spellcheck="false"
-    aria-label={tr('title')}
-    placeholder={'Config.gs\n*.log\nlogs/'}
-    bind:value
-  ></textarea>
+<SettingRow label={tr('title')} hint={tr('hint')} more={tr('more')}>
+  <span class="holds">{holds}</span>
+  <button class="btn small edit" aria-expanded={open} aria-label="{$t('game.ignore.edit')}: {tr('title')}" on:click={() => (open = !open)}>{$t('game.ignore.edit')}<Chevron {open} /></button>
+  <svelte:fragment slot="below">
+    {#if noneSync}<p class="warn" role="alert">{tr('onlyChosenNone')}</p>{/if}
+    {#if open}
+      <div class="editor" transition:collapse>
+        <div class="head">
+          <span class="cap">{tr('tick')}</span>
+          {#if saveFiles?.length}<span class="count">{$t('game.ignore.count', { n: excludedCount, total: saveFiles.length })}{#if truncated}{$t('game.ignore.truncated', { n: saveFiles.length })}{/if}</span>{/if}
+        </div>
+        {#if filesError}
+          <p class="state err">{filesError}</p>
+        {:else if !saveFiles}
+          <p class="state"><Spinner size={13} />{$t('game.ignore.reading')}</p>
+        {:else if saveFiles.length === 0}
+          <p class="state">{$t('game.ignore.empty')}</p>
+        {:else}
+          <div class="files">
+            {#each saveFiles as f (f.location + '/' + f.path)}
+              <label class="file" class:excluded={isExcluded(f)}>
+                <input type="checkbox" checked={isExcluded(f)} disabled={alwaysRestored(f)} on:change={() => toggleFile(f)} />
+                <span class="path">{#if f.location}<span class="loc">{f.location}</span>{/if}{f.path}</span>
+                {#if alwaysRestored(f)}<span class="tag">{$t('game.restore.alwaysRestored')}</span>{:else if f.excluded}<span class="tag">{tr('leftOut')}</span>{/if}
+              </label>
+            {/each}
+          </div>
+        {/if}
 
-  <div class="switch-row">
-    <span class="switch-text">
-      {tr('onlyChosen')}
-      {#if onlyChosen}
-        <span class="hint">{$t('game.ignore.onlyChosenHint1')}<code>!*.sav</code>{$t('game.ignore.onlyChosenHint2')}</span>
-      {/if}
-    </span>
-    <Switch bind:checked={switchOn} label={tr('onlyChosen')} on:change={toggleOnlyChosen} />
-  </div>
-  {#if noneSync}
-    <p class="hint warn">{tr('onlyChosenNone')}</p>
-  {/if}
+        <div class="only">
+          <div class="only-text">
+            <span>{tr('onlyChosen')}</span>
+            {#if onlyChosen}<span class="sub">{tr('onlyChosenHint')}</span>{/if}
+          </div>
+          <Switch bind:checked={switchOn} label={tr('onlyChosen')} on:change={toggleOnlyChosen} />
+        </div>
 
-  <div class="picker-head">
-    <button class="btn small" aria-expanded={showFiles} on:click={togglePicker}>
-      <Chevron open={showFiles} /> {$t('game.ignore.pick')}
-    </button>
-    {#if watching && saveFiles}
-      <span class="hint picker-count">
-        {tr(restoreList ? 'count' : 'excludedCount', { n: excludedCount, total: saveFiles.length })}
-        {#if truncated}{$t('game.ignore.truncated', { n: saveFiles.length })}{/if}
-        <MoreInfo>
-          {$t('game.ignore.tickHint1')}<code>!</code>{$t('game.ignore.tickHint2')}
-          {#if severalFolders}
-            {$t('game.ignore.multiFolder1')}<strong>{$t('game.ignore.multiFolderStrong')}</strong>{$t('game.ignore.multiFolder2')}
-          {/if}
-        </MoreInfo>
-      </span>
-    {/if}
-  </div>
-
-  {#if showFiles}
-    {#if filesError}
-      <p class="hint err">{filesError}</p>
-    {:else if !saveFiles}
-      <p class="hint"><Spinner size={13} /> {$t('game.ignore.reading')}</p>
-    {:else if saveFiles.length === 0}
-      <p class="hint">{$t('game.ignore.empty')}</p>
-    {:else}
-      <div class="picker">
-        {#each saveFiles as f (f.location + '/' + f.path)}
-          <label class="file-row" class:excluded={isExcluded(f)}>
-            <input
-              type="checkbox"
-              checked={isExcluded(f)}
-              disabled={alwaysRestored(f)}
-              on:change={() => toggleFile(f)}
-            />
-            <span class="file-name">
-              {#if f.location}<span class="file-loc">{f.location}</span>{/if}{f.path}
-            </span>
-            <span class="verdict">
-              {#if alwaysRestored(f)}{$t('game.restore.alwaysRestored')}
-              {:else if restoreList}{f.excluded ? $t('game.restore.leftAlone') : $t('game.restore.writtenBack')}
-              {:else}{f.excluded ? $t('game.ignore.wontSync') : $t('game.ignore.syncs')}{/if}
-            </span>
-          </label>
-        {/each}
+        <div class="head">
+          <label class="cap" for="rules-{field}">{$t('game.ignore.rulesLabel')}</label>
+          <button type="button" class="about" class:open={legend} aria-expanded={legend} aria-label={$t('settings.moreAbout', { name: $t('game.ignore.rulesLabel') })} title={$t('common.more')} on:click={() => (legend = !legend)}><Info size={15} /></button>
+        </div>
+        {#if legend}
+          <div class="legend" transition:collapse>
+            <dl>
+              {#each LEGEND as [rule, means]}<dt><code>{rule}</code></dt><dd>{$t(means)}</dd>{/each}
+            </dl>
+            {#if severalFolders}<p>{$t('game.ignore.allFolders')}</p>{/if}
+          </div>
+        {/if}
+        <textarea id="rules-{field}" class="box" rows="3" spellcheck="false" placeholder={'Config.gs\n*.log\nlogs/'} bind:value></textarea>
+        {#if hasNegation}<p class="warn">{$t('game.restore.negationWarning')}</p>{/if}
       </div>
     {/if}
-  {/if}
-</div>
+  </svelte:fragment>
+</SettingRow>
 
 <style>
-  .section {
-    margin-top: 18px;
-    padding-top: 16px;
-    border-top: 1px solid var(--border);
-  }
-  h4 {
+  .holds {
     font-size: var(--text-md);
-    font-weight: 600;
-    margin-bottom: 6px;
+    color: var(--text-dim);
+    white-space: nowrap;
   }
-  .box {
-    width: 100%;
-    margin-top: 10px;
-    padding: 10px 12px;
-    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-    font-size: var(--text-sm);
-    line-height: 1.6;
-    resize: vertical;
+  .edit {
+    gap: 5px;
   }
-  .picker-head {
+  .editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 0 8px;
+  }
+  .head {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-top: 12px;
-    flex-wrap: wrap;
+    min-height: 24px;
   }
-  .picker-count {
-    margin-top: 0;
+  .cap {
+    font-size: var(--text-md);
+    font-weight: 600;
+    color: var(--text-dim);
   }
-  .picker {
-    margin-top: 10px;
-    max-height: 300px;
+  .count {
+    margin-left: auto;
+    font-size: var(--text-md);
+    color: var(--text-faint);
+  }
+  .state {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-md);
+    color: var(--text-dim);
+  }
+  .err {
+    color: var(--danger-text);
+  }
+  .files {
+    max-height: 296px;
     overflow-y: auto;
     border: 1px solid var(--border);
     border-radius: calc(10px * var(--round, 1));
     background: var(--bg);
   }
-  .file-row {
+  .file {
     display: flex;
     align-items: center;
     gap: 10px;
     min-height: 36px;
     padding: 6px 12px;
-    border-bottom: 1px solid var(--border);
+    border-top: 1px solid var(--border);
     cursor: pointer;
     font-size: var(--text-sm);
   }
-  .file-row:last-child {
-    border-bottom: 0;
+  .file:first-child {
+    border-top: 0;
   }
-  .file-row:hover {
-    background: var(--bg-elev, rgba(127, 127, 127, 0.06));
+  .file:hover {
+    background: var(--bg-hover);
   }
-  .file-name {
+  .path {
     flex: 1;
     min-width: 0;
     font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
@@ -298,7 +287,7 @@
   }
   /* The location a file lives in, when the game has more than its save
      folder — the same filename can appear in two of them. */
-  .file-loc {
+  .loc {
     margin-right: 6px;
     padding: 0 6px;
     border-radius: 999px;
@@ -307,46 +296,90 @@
     font-family: var(--font-ui, inherit);
     font-size: var(--text-xs);
   }
-  /* The engine's verdict, as a tag: amber when it stays put. */
-  .verdict {
-    flex: 0 0 auto;
-    padding: 0 8px;
-    border: 1px solid var(--border-strong);
-    border-radius: 999px;
-    font-size: var(--text-xs);
-    line-height: 1.6;
+  /* Only on what is left out: said of every file, it says nothing. */
+  .tag {
+    flex: none;
+    font-size: var(--text-sm);
     color: var(--text-faint);
   }
-  .file-row.excluded .file-name {
+  .excluded .path {
     text-decoration: line-through;
     color: var(--text-faint);
   }
-  .file-row.excluded .verdict {
-    border-color: rgba(var(--warn-rgb), 0.45);
+  .excluded .tag {
     color: var(--warn);
   }
-  .err {
-    color: var(--danger, var(--danger));
-  }
-  .switch-row {
+  .only {
     display: flex;
     align-items: center;
     gap: 14px;
-    margin-top: 12px;
+    padding: 6px 0;
   }
-  .switch-text {
+  .only-text {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
     font-weight: 600;
-    font-size: var(--text-md);
   }
-  .switch-text .hint {
+  .sub {
+    font-size: var(--text-md);
     font-weight: 400;
+    color: var(--text-dim);
+  }
+  .about {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-left: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-faint);
+    cursor: pointer;
+  }
+  .about:hover,
+  .about.open {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+  :global(:root[data-deck='on']) .about {
+    width: 38px;
+    height: 38px;
+  }
+  .legend {
+    font-size: var(--text-md);
+    color: var(--text-dim);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 16px;
+    margin: 0;
+    padding: 2px 0 4px;
+  }
+  dd {
+    margin: 0;
+  }
+  dt code {
+    color: var(--text);
+  }
+  .legend p {
+    padding-bottom: 4px;
+  }
+  .box {
+    width: 100%;
+    padding: 10px 12px;
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+    font-size: var(--text-sm);
+    line-height: 1.6;
+    resize: vertical;
   }
   .warn {
-    color: var(--warn, var(--accent-text));
+    padding: 2px 0 4px;
+    font-size: var(--text-md);
+    color: var(--warn);
   }
 </style>

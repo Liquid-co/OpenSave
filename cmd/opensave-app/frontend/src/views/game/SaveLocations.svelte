@@ -1,13 +1,19 @@
 <script>
-  // ── Extra save locations ─────────────────────────────────────────
+  // More folders: the ones a game saves in besides its save folder, each under
+  // a name. The name is what travels between devices; the folder does not.
   //
-  // A location learned from a peer or a backup arrives named but not placed:
-  // the name travels between devices, the folder it lives in does not. Those
-  // show as needing a folder, because until one is chosen the location is
-  // silently skipped by every sync and every restore — and silence is exactly
+  // So a location learned from a peer or a backup arrives named but not
+  // placed. Those say they aren't syncing, because until a folder is chosen
+  // every sync and every restore silently skips them — and silence is exactly
   // what makes that dangerous.
+  import { tick } from 'svelte';
+  import SettingRow from '../../components/ui/SettingRow.svelte';
+  import FolderBrowser from '../../components/FolderBrowser.svelte';
+  import Plus from 'lucide-svelte/icons/plus';
+  import X from 'lucide-svelte/icons/x';
   import { api, native } from '../../lib/api.js';
   import { withUndo, hiddenKeys } from '../../lib/undo.js';
+  import { collapse, rise } from '../../lib/motion.js';
   import { t } from '../../lib/i18n.js';
 
   export let game;
@@ -15,8 +21,6 @@
   /** Read by the page: the locations besides the save folder. */
   export let locations = [];
   const { busy, run } = runner;
-
-  let newLocation = '';
 
   async function load() {
     try {
@@ -27,17 +31,42 @@
   }
   load();
 
+  // ── A new one: its name, then its folder ──
+  let adding = false;
+  let newName = '';
+  let field;
+  async function startAdding() {
+    adding = !adding;
+    if (!adding) {
+      browsing = '';
+      return;
+    }
+    await tick();
+    field?.focus();
+  }
+
+  // The system's own picker in the app; the folder navigator in the browser
+  // build, which has no other.
+  let browsing = ''; // the name a folder is being chosen for
+  $: browsingFrom = locations.find((l) => l.name === browsing)?.path || game.savePath;
   async function pick(name) {
     const label = String(name ?? '').trim();
     if (!label || $busy) return;
+    if (!native.isWails()) {
+      browsing = browsing === label ? '' : label;
+      return;
+    }
     const dir = await native.selectDirectory($t('game.locations.folderFor', { label, game: game.name }));
-    if (!dir) return;
-    await run($t('game.locations.nowCovered', { label }), async () => {
+    if (dir) place(label, dir);
+  }
+  const place = (label, dir) =>
+    run($t('game.locations.nowCovered', { label }), async () => {
       await api.post(`/api/games/${game.id}/roots`, { name: label, path: dir });
-      newLocation = '';
+      browsing = '';
+      newName = '';
+      adding = false;
       await load();
     });
-  }
 
   // Its files are left where they are either way; this only stops OpenSave
   // syncing and snapshotting them, and can be undone for a few seconds.
@@ -56,99 +85,104 @@
   $: shownLocations = locations.filter((l) => !$hiddenKeys.has(keyOf(l.name)));
 </script>
 
-<div class="section">
-  <h4>{$t('game.locations.title')}</h4>
-  <p class="hint">
-    {$t('game.locations.hint')}
-  </p>
-  <div class="row">
-    <span class="name">{$t('game.locations.mainSave')}</span>
-    <span class="path" title={game.savePath}>{game.savePath}</span>
-  </div>
-  {#each shownLocations as loc (loc.name)}
-    <div class="row" class:unmapped={!loc.mapped}>
-      <span class="name">{loc.name}</span>
-      {#if loc.mapped}
-        <span class="path" title={loc.path}>{loc.path}</span>
-      {:else}
-        <span class="path missing">
-          {$t('game.locations.noFolder')}
-        </span>
-      {/if}
-      <button class="btn small" disabled={$busy} on:click={() => pick(loc.name)}>
-        {loc.mapped ? $t('game.locations.change') : $t('game.locations.chooseFolder')}
-      </button>
-      <button class="btn small danger" disabled={$busy} on:click={() => remove(loc.name)}>
-        {$t('game.locations.remove')}
-      </button>
-    </div>
-  {/each}
-  <div class="add">
-    <input placeholder={$t('game.locations.namePlaceholder')} aria-label={$t('game.locations.namePlaceholder')} bind:value={newLocation} />
-    <button class="btn" disabled={!newLocation || $busy} on:click={() => pick(newLocation)}>
-      {$t('game.locations.addFolder')}
-    </button>
-  </div>
-  <span class="hint">
-    {$t('game.locations.matchHint1')}<strong>{$t('game.locations.name')}</strong>{$t('game.locations.matchHint2')}
-  </span>
-</div>
+<SettingRow label={$t('game.locations.title')} hint={$t('game.locations.hint')}>
+  <button class="btn small" class:on={adding} aria-expanded={adding} on:click={startAdding}><Plus size={14} />{$t('settings.storage.addFolder')}</button>
+  <svelte:fragment slot="below">
+    {#if shownLocations.length}
+      <div class="list">
+        {#each shownLocations as loc (loc.name)}
+          <div class="item" in:rise={{ y: 4 }}>
+            <span class="name">{loc.name}</span>
+            {#if loc.mapped}
+              <code title={loc.path}><bdi>{loc.path}</bdi></code>
+            {:else}
+              <span class="missing">{$t('game.locations.noFolder')}</span>
+            {/if}
+            <button class="btn small" class:on={browsing === loc.name} disabled={$busy} on:click={() => pick(loc.name)}>{$t(loc.mapped ? 'game.locations.change' : 'game.locations.chooseFolder')}</button>
+            <button class="icon-btn" title={$t('game.locations.remove')} aria-label="{$t('game.locations.remove')}: {loc.name}" disabled={$busy} on:click={() => remove(loc.name)}><X size={15} /></button>
+          </div>
+        {/each}
+      </div>
+    {/if}
+    {#if adding}
+      <form class="add" transition:collapse on:submit|preventDefault={() => pick(newName)}>
+        <div class="item">
+          <input bind:this={field} bind:value={newName} placeholder={$t('game.locations.namePlaceholder')} aria-label={$t('game.locations.namePlaceholder')} spellcheck="false" />
+          <button class="btn small primary" disabled={!newName.trim() || $busy}>{$t('game.locations.chooseFolder')}</button>
+        </div>
+      </form>
+    {/if}
+    {#if browsing}
+      <div transition:collapse>{#key browsing}<FolderBrowser start={browsingFrom} on:pick={(e) => place(browsing, e.detail)} />{/key}</div>
+    {/if}
+  </svelte:fragment>
+</SettingRow>
 
 <style>
-  .section {
-    margin-top: 18px;
-    padding-top: 16px;
-    border-top: 1px solid var(--border);
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 0 6px;
   }
-  h4 {
-    font-size: var(--text-md);
-    font-weight: 600;
-    margin-bottom: 6px;
+  .add {
+    padding: 8px 0 6px;
   }
-  .row {
+  .item {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    margin-top: 8px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    font-size: var(--text-sm);
+    gap: 8px;
   }
-  .row.unmapped {
-    border-color: rgba(var(--warn-rgb), 0.4);
+  .item input {
+    flex: 1;
+    min-width: 0;
   }
   .name {
     flex: none;
     min-width: 90px;
-    font-weight: 600;
-  }
-  .path {
-    flex: 1;
-    min-width: 0;
-    color: var(--text-dim);
-    font-size: var(--text-xs);
-    white-space: nowrap;
+    max-width: 180px;
     overflow: hidden;
     text-overflow: ellipsis;
+    font-weight: 600;
   }
-  .path.missing {
+  .item code,
+  .missing {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 11px;
+    border-radius: calc(8px * var(--round, 1));
+    background: var(--bg);
+    font-size: var(--text-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Cut at the front: the end of a path is the part that tells. */
+  .item code {
+    direction: rtl;
+    text-align: left;
+  }
+  .missing {
     color: var(--warn);
   }
-  .add {
-    display: flex;
-    gap: 8px;
-    margin-top: 10px;
+  .btn.on:not(.primary) {
+    border-color: var(--accent);
+    color: var(--accent-text);
   }
-  .add input {
-    flex: 1;
-    padding: 8px 12px;
-    background: var(--bg);
-    border: 1px solid var(--border-strong);
+  .icon-btn {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border: 0;
     border-radius: calc(8px * var(--round, 1));
+    background: transparent;
+    color: var(--text-faint);
+    cursor: pointer;
+  }
+  .icon-btn:hover {
+    background: var(--bg-hover);
     color: var(--text);
-    font-size: var(--text-sm);
-    outline: none;
   }
 </style>

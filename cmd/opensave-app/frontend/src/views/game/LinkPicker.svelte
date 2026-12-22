@@ -81,11 +81,14 @@
   .search input {
     flex: 1;
     min-width: 0;
+    height: auto;
+    padding: 0;
     border: none;
+    box-shadow: none;
     background: transparent;
     color: var(--text);
     font: inherit;
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     outline: none;
   }
   .group-head {
