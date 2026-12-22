@@ -72,7 +72,7 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		// can always be undone from the Snapshots tab. (merge-branch never
 		// replaces this device's save, so needs no such copy.)
 		if _, err := e.Snapshots.CreateBeforeReplacing(gameID, fmt.Sprintf("This device's version (before keeping %s's)", peer.Name)); err != nil {
-			e.Log("warn", fmt.Sprintf("safety snapshot before keep-remote failed: %v", err))
+			return "", fmt.Errorf("this device's version could not be kept first, so nothing was changed: %w", err)
 		}
 		// The record of the version given up goes before it does: closed
 		// part-way, or snapshotted before this is done, the next save made here

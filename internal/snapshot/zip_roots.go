@@ -72,35 +72,27 @@ func zipRootsCapturing(primary string, extra map[string]string, outPath string, 
 		return nil, nil, err
 	}
 
-	f, err := os.Create(outPath)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer f.Close()
-	w := newSnapshotWriter(f)
-
-	primarySkipped, primaryFiles, err := archiveInto(w, primary, "", "", reuse)
-	skipped = append(skipped, primarySkipped...)
-	captured = append(captured, primaryFiles...)
-	if err != nil {
-		w.Close()
-		return skipped, captured, fmt.Errorf("archive save folder: %w", err)
-	}
-
-	for _, name := range names {
-		path := extra[name]
-		if strings.TrimSpace(path) == "" {
-			continue
+	err = writeArchive(outPath, func(w *zip.Writer) error {
+		var err error
+		if skipped, captured, err = archiveInto(w, primary, "", "", reuse); err != nil {
+			return fmt.Errorf("archive save folder: %w", err)
 		}
-		sub, subFiles, subErr := archiveInto(w, path, RootPrefix+name+"/", name, reuse)
-		skipped = append(skipped, sub...)
-		captured = append(captured, subFiles...)
-		if subErr != nil {
-			// One unreadable location must not cost the snapshot of the save.
-			skipped = append(skipped, path)
+		for _, name := range names {
+			path := extra[name]
+			if strings.TrimSpace(path) == "" {
+				continue
+			}
+			sub, subFiles, subErr := archiveInto(w, path, RootPrefix+name+"/", name, reuse)
+			skipped = append(skipped, sub...)
+			captured = append(captured, subFiles...)
+			if subErr != nil {
+				// One unreadable location must not cost the snapshot of the save.
+				skipped = append(skipped, path)
+			}
 		}
-	}
-	return skipped, captured, w.Close()
+		return nil
+	})
+	return skipped, captured, err
 }
 
 // archiveInto writes one directory tree into an open zip under prefix.
@@ -127,9 +119,13 @@ func archiveInto(w *zip.Writer, sourcePath, prefix, root string, reuse *reuseSou
 		}
 	}
 
+	// WalkDir, not Walk: Walk's extra Lstat per entry opens every file on
+	// Windows, which on a save of a quarter-million files cost more than the
+	// archiving itself once unchanged files are copied (reuse.go).
 	sourcePath = delta.RealRoot(sourcePath) // a linked save folder is walked where it points (delta.RealRoot)
 	walkErr := filepath.WalkDir(sourcePath, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
+			// Unreadable subtree — record it and move on.
 			if path != sourcePath {
 				skipped = append(skipped, path)
 				return nil
@@ -145,10 +141,12 @@ func archiveInto(w *zip.Writer, sourcePath, prefix, root string, reuse *reuseSou
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
+			// Explicit directory entries keep empty dirs restorable.
 			_, err := w.CreateHeader(&zip.FileHeader{Name: prefix + rel + "/", Method: zip.Store})
 			return err
 		}
-		// OpenSave's own temporary file for a file being pulled (zip.go).
+		// OpenSave's own temporary file for a file being pulled: never part
+		// of the save, and gone by the time it is read.
 		if strings.HasSuffix(rel, delta.TmpSuffix) {
 			return nil
 		}
@@ -159,6 +157,10 @@ func archiveInto(w *zip.Writer, sourcePath, prefix, root string, reuse *reuseSou
 		}
 		hash, addErr := reuse.addFileEntry(w, path, prefix+rel, info)
 		if addErr != nil {
+			// The file, or the archive: a full disk is no file's fault.
+			if err := w.Flush(); err != nil {
+				return err
+			}
 			skipped = append(skipped, path)
 			return nil
 		}

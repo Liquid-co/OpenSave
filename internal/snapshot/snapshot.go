@@ -890,7 +890,7 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 	// archive is one already.
 	restoreZip := archive
 	var safety store.Snapshot
-	if savePathHasContent(game.SavePath) {
+	if m.hasContent(game) {
 		if archive == snap.ZipPath {
 			if tmp, err := copyToTempZip(archive); err == nil {
 				restoreZip = tmp
@@ -900,8 +900,15 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 		safetyComment := fmt.Sprintf("Pre-rollback safety restore point (before restoring %s)", snapshotID)
 		var err error
 		if safety, err = m.CreateBeforeReplacing(gameID, safetyComment); err != nil {
-			// Non-fatal, same as JS: warn and continue the restore.
-			fmt.Fprintf(os.Stderr, "[snapshot] safety snapshot before restore failed: %v\n", err)
+			// A save that cannot be read is what a restore is for: there is
+			// nothing of it to keep. Anything else — a full disk, a missing
+			// backups folder — would throw away a save this promised to keep.
+			if !errors.Is(err, ErrUnreadable) {
+				return store.Snapshot{}, fmt.Errorf("the save as it is now could not be kept first, so nothing was changed: %w", err)
+			}
+			if m.Log != nil {
+				m.Log("warn", fmt.Sprintf("restoring %q without a copy of the save as it was: %v", game.Name, err))
+			}
 		}
 	}
 
@@ -1164,23 +1171,8 @@ func (m *Manager) SwitchBranch(gameID, targetBranch string) error {
 	// disk, a locked file, a database error, and the save folder was emptied
 	// anyway with nothing to go back to. A switch that cannot be undone is not
 	// a switch worth making automatically.
-	hasContent := savePathHasContent(game.SavePath)
-	if !hasContent {
-		// A game whose main save is empty may still have a settings or mods
-		// folder full of work, and the switch below clears those too. Backing
-		// up only when the main folder has something in it would skip the
-		// backup in exactly the case where it is the only copy.
-		if paths, err := m.Store.GameRootPaths(gameID); err == nil {
-			for _, p := range paths {
-				if savePathHasContent(p) {
-					hasContent = true
-					break
-				}
-			}
-		}
-	}
 	var backup store.Snapshot
-	if hasContent {
+	if m.hasContent(game) {
 		comment := fmt.Sprintf("Auto backup before switching to branch %q", targetBranch)
 		if backup, err = m.CreateBeforeReplacing(gameID, comment); err != nil {
 			return fmt.Errorf("could not back up the current save before switching, so nothing was changed: %w", err)
@@ -1272,6 +1264,25 @@ func ensureSavePathExists(savePath string) error {
 		return os.MkdirAll(filepath.Dir(savePath), 0o777)
 	}
 	return os.MkdirAll(savePath, 0o777)
+}
+
+// hasContent reports whether any of a game's save folders holds something.
+//
+// A game whose main save is empty may still have a settings or mods folder
+// full of work, and a restore or a branch switch clears those too. Backing up
+// only when the main folder has something in it would skip the backup in
+// exactly the case where it is the only copy.
+func (m *Manager) hasContent(game store.Game) bool {
+	if savePathHasContent(game.SavePath) {
+		return true
+	}
+	paths, _ := m.Store.GameRootPaths(game.ID)
+	for _, p := range paths {
+		if savePathHasContent(p) {
+			return true
+		}
+	}
+	return false
 }
 
 // savePathHasContent reports whether there is anything at the save path
