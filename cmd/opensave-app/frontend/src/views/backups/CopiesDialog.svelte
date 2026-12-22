@@ -98,7 +98,7 @@
     {/if}
   </div>
   <ModalFoot>
-    <span class="foot-note">{$t('cloud.browser.deleteFootnote')}</span>
+    <span></span>
     <button class="btn" on:click={close}>{$t('common.close')}</button>
   </ModalFoot>
 </Modal>
@@ -247,9 +247,5 @@
   .empty {
     color: var(--text-dim);
     padding: 18px 0;
-  }
-  .foot-note {
-    font-size: var(--text-sm);
-    color: var(--text-faint);
   }
 </style>
