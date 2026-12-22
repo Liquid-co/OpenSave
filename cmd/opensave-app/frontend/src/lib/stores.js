@@ -1,7 +1,7 @@
 // Central app state, fed by the daemon's init dump + live WS updates.
 import { writable, derived, get } from 'svelte/store';
 import { notifyPrefs } from './notifyprefs.js';
-import { arrivalMessage, arrivalNote, incompleteSnapshotsMessage, newGamesNote } from './notifications.js';
+import { arrivalMessage, arrivalNote, autoSyncNote, incompleteSnapshotsMessage, newGamesNote } from './notifications.js';
 import { toDesktop } from './notify.js';
 import { t } from './i18n.js';
 import { createToasts, restoreKey } from './toasts.js';
@@ -15,6 +15,8 @@ const say = (key, params) => get(t)(key, params);
 const nameOf = (id) => get(games)[id]?.name ?? say('toast.aGame');
 // When each game's arrival was last said (lib/notifications.js).
 const arrivalShown = {};
+// The switches turned on other devices that a note is up about.
+const switchesSaid = {};
 // New games already told about, by folder, so a list that shrinks or comes
 // round again is not announced twice.
 const newGamesSeen = new Set();
@@ -267,6 +269,8 @@ export function applyMessage(msg) {
     case 'activity': {
       lastActivity.set(data);
       activityTick.update((n) => n + 1);
+      const switched = autoSyncNote(data, get(games), switchesSaid, get(t));
+      if (switched) toast(null, 'info', switched);
       const said = get(notifyPrefs).arrivals ? arrivalMessage(data, get(games), arrivalShown, get(t)) : null;
       if (said) {
         const note = arrivalNote(data, get(games), get(t));

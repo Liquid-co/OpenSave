@@ -59,10 +59,24 @@
     cfg = JSON.parse(saved);
     appIdError = '';
   }
+
+  // "Sync automatically" is one switch for all your devices, so another can
+  // turn it while this is open. That is followed here, unless it was turned
+  // here too and waits for Save.
+  let autoSyncWas = cfg.autoSync;
+  $: followAutoSync(game.autoSync ?? true);
+  function followAutoSync(on) {
+    if (on === autoSyncWas) return;
+    if (cfg.autoSync === autoSyncWas) cfg.autoSync = on;
+    saved = JSON.stringify({ ...JSON.parse(saved), autoSync: on });
+    autoSyncWas = on;
+  }
+
   // Changes left unsaved last time this game's page was open: back, still
   // unsaved, with the bar that saves them.
   if (drafts.has(game.id)) {
-    cfg = drafts.get(game.id);
+    const { cfg: left, autoSyncTurned } = drafts.get(game.id);
+    cfg = { ...left, autoSync: autoSyncTurned ? left.autoSync : cfg.autoSync };
     drafts.delete(game.id);
   }
   // Leaving with changes not saved: they are kept for coming back to, and the
@@ -70,7 +84,7 @@
   onDestroy(() => {
     if (!dirty || !get(games)[game.id]) return;
     const id = game.id;
-    drafts.set(id, cfg);
+    drafts.set(id, { cfg, autoSyncTurned: cfg.autoSync !== autoSyncWas });
     toast($t('game.settings.keptUnsaved', { name: game.name }), 'info', {
       ttl: 10000,
       action: { label: $t('game.settings.goBack'), run: () => navigate('game', { gameId: id, tab: 'settings' }) }
@@ -123,7 +137,9 @@
         ...(savePath ? { savePath } : {}),
         exePath: cfg.exePath,
         coverUrl: cfg.coverUrl,
-        autoSync: cfg.autoSync,
+        // Only if it was turned here: it holds for every device, and saving
+        // something else is not a reason to turn it back on all of them.
+        ...(cfg.autoSync === autoSyncWas ? {} : { autoSync: cfg.autoSync }),
         maxSnapshots: Number(cfg.maxSnapshots),
         maxManualSnapshots: Number(cfg.maxManualSnapshots),
         syncIgnore: cfg.syncIgnore ?? '',

@@ -15,7 +15,11 @@ import { whenLabel } from './snapshots.js';
 import { fmtSize } from './format.js';
 
 /** Activity kinds worth a notification; the rest stay on the timeline. */
-export const NOTIFY_KINDS = ['received', 'cloud-pulled', 'deleted', 'restored', 'emptied', 'conflict'];
+export const NOTIFY_KINDS = ['received', 'cloud-pulled', 'deleted', 'restored', 'emptied', 'conflict', 'auto-sync-off', 'auto-sync-on'];
+
+/** A game's "Sync automatically" switch turned on another device. Turned
+ *  here, it is no news. */
+const turnedElsewhere = (ev) => (ev?.kind === 'auto-sync-off' || ev?.kind === 'auto-sync-on') && !!ev.device;
 
 /** How far back "Earlier" reaches. */
 export const NOTIFY_DAYS = 14;
@@ -176,7 +180,7 @@ export function updateNews(update, t) {
 export function happened(items, games = {}, seenAt = 0, now = Date.now()) {
   const since = now - NOTIFY_DAYS * 86_400_000;
   return items
-    .filter((it) => NOTIFY_KINDS.includes(it.kind) && it.atMs >= since && games[it.gameId])
+    .filter((it) => NOTIFY_KINDS.includes(it.kind) && it.atMs >= since && games[it.gameId] && (!it.kind.startsWith('auto-sync') || turnedElsewhere(it)))
     .map((it) => ({
       ...it,
       id: `${it.kind}:${it.gameId}:${it.atMs}`,
@@ -232,6 +236,10 @@ function newsTitle(e, files, t, now) {
       const at = (e.detail ?? '').split('|')[1];
       return at ? t('notifications.event.restoredWhen', { ...params, when: whenLabel(at, new Date(now)) }) : t('notifications.event.restored', params);
     }
+    case 'auto-sync-off':
+      return t('notifications.event.autoSyncOff', params);
+    case 'auto-sync-on':
+      return t('notifications.event.autoSyncOn', params);
     default:
       return t('notifications.event.conflict', params);
   }
@@ -240,6 +248,8 @@ function newsTitle(e, files, t, now) {
 function newsDetail(e, t) {
   if (e.kind === 'received') return e.bytes ? fmtSize(e.bytes) : '';
   if (e.kind === 'cloud-pulled') return t('notifications.event.fromCloud');
+  if (e.kind === 'auto-sync-off') return t('notifications.event.turnedOffBy', { device: e.device });
+  if (e.kind === 'auto-sync-on') return t('notifications.event.turnedOnBy', { device: e.device });
   return e.kind === 'emptied' && e.files ? t('notifications.event.keptElsewhere') : '';
 }
 
@@ -336,6 +346,38 @@ export function arrivalNote(ev, games, t) {
   const game = games?.[ev.gameId];
   if (!game) return null;
   return { title: game.name, body: t('arrival.note', { files: t('arrival.files', { n: ev.files || 1 }), device: ev.device }), game };
+}
+
+// A switch that moves by itself is said in the corner. Several within this
+// long are one note, counting: two devices that meet again can have a list of
+// them for each other.
+export const SWITCH_NOTE_MS = 8000;
+
+/** The note for a "Sync automatically" switch turned on another device, as
+ *  toast() takes it, or null when the event is something else. `said` keeps
+ *  what is on show, and is updated. */
+export function autoSyncNote(ev, games, said, t, now = Date.now()) {
+  if (!turnedElsewhere(ev) || !games?.[ev.gameId]) return null;
+  const off = ev.kind === 'auto-sync-off';
+  const key = `${ev.kind}:${ev.device}`;
+  const ids = new Set(now - (said[key]?.at ?? 0) < SWITCH_NOTE_MS ? said[key].ids : []).add(ev.gameId);
+  said[key] = { at: now, ids };
+  const n = ids.size;
+  const { name } = games[ev.gameId];
+  return {
+    key,
+    ttl: SWITCH_NOTE_MS,
+    game: n > 1 ? null : ev.gameId,
+    title:
+      n > 1
+        ? off
+          ? t('toast.autoSyncOffMany', { n })
+          : t('toast.autoSyncOnMany', { n })
+        : off
+          ? t('toast.autoSyncOff', { name })
+          : t('toast.autoSyncOn', { name }),
+    detail: off ? t('toast.autoSyncOffBy', { device: ev.device }) : t('toast.autoSyncOnBy', { device: ev.device })
+  };
 }
 
 /** A game whose automatic snapshots keep missing files it holds open

@@ -65,6 +65,17 @@ describe('toasts from the daemon', () => {
     expect(byKey('sync-error:tunic')).toMatchObject({ id: failed.id, kind: 'success', title: 'Tunic synced', retry: null });
   });
 
+  it('says automatic sync turned off on another device once, however many games', () => {
+    applyMessage({ type: 'games-update', data: { hk: { id: 'hk', name: 'Hollow Knight' }, tunic: { id: 'tunic', name: 'Tunic' } } });
+    applyMessage({ type: 'activity', data: { kind: 'auto-sync-off', gameId: 'hk' } }); // turned here
+    expect(shown()).toHaveLength(0);
+    applyMessage({ type: 'activity', data: { kind: 'auto-sync-off', gameId: 'hk', device: 'Steam Deck' } });
+    expect(shown().at(-1)).toMatchObject({ title: 'Automatic sync is off for Hollow Knight', detail: 'Steam Deck turned it off for all your devices', game: 'hk' });
+    applyMessage({ type: 'activity', data: { kind: 'auto-sync-off', gameId: 'tunic', device: 'Steam Deck' } });
+    expect(shown()).toHaveLength(1);
+    expect(shown()[0]).toMatchObject({ title: 'Automatic sync is off for 2 games', game: null });
+  });
+
   it('shows files that came in as what came, over the game', () => {
     applyMessage({ type: 'games-update', data: { hk: { id: 'hk', name: 'Hollow Knight' } } });
     applyMessage({ type: 'activity', data: { kind: 'received', gameId: 'hk', files: 3, device: 'Steam Deck' } });

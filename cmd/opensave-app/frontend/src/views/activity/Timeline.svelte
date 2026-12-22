@@ -13,6 +13,8 @@
   import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
   import Camera from 'lucide-svelte/icons/camera';
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
+  import RefreshCw from 'lucide-svelte/icons/refresh-cw';
+  import RefreshCwOff from 'lucide-svelte/icons/refresh-cw-off';
   import Dot from 'lucide-svelte/icons/dot';
   import CoverImage from '../../components/CoverImage.svelte';
   import FilterTabs from '../../components/ui/FilterTabs.svelte';
@@ -90,6 +92,16 @@
         };
       case 'conflict':
         return { title: { key: 'activity.event.conflict', params: { device, where } }, detail: { key: 'activity.event.neededDecision', params: {} } };
+      case 'auto-sync-off':
+        return {
+          title: device ? { key: 'activity.event.autoSyncOff', params: { device } } : { key: 'activity.event.autoSyncOffHere', params: {} },
+          detail: { key: 'activity.event.onAllDevices', params: {} }
+        };
+      case 'auto-sync-on':
+        return {
+          title: device ? { key: 'activity.event.autoSyncOn', params: { device } } : { key: 'activity.event.autoSyncOnHere', params: {} },
+          detail: { key: 'activity.event.onAllDevices', params: {} }
+        };
       case 'played':
         return {
           title: item.durationMs ? { key: 'activity.event.playedFor', params: { length: playLength(item.durationMs) } } : { key: 'activity.event.played', params: {} },
@@ -123,6 +135,8 @@
     alert: TriangleAlert,
     camera: Camera,
     play: Gamepad2,
+    sync: RefreshCw,
+    syncOff: RefreshCwOff,
     dot: Dot
   };
   const initials = (name = '') => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();

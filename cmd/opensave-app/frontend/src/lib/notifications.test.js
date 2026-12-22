@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   arrivalMessage,
+  autoSyncNote,
   canDismiss,
   clearAllHappened,
   dismissOne,
@@ -16,7 +17,8 @@ import {
   updateNews,
   waitingOnYou,
   ARRIVAL_QUIET_MS,
-  NOTIFY_KINDS
+  NOTIFY_KINDS,
+  SWITCH_NOTE_MS
 } from './notifications.js';
 import { translate } from './i18n.js';
 import en from '../locales/en.json';
@@ -165,6 +167,49 @@ describe('a save arriving', () => {
     expect(arrivalMessage({ ...ev, gameId: 'celeste' }, games, shown, say, t0 + 60_000)).toBe('Celeste: got 2 files from Steam Deck');
     expect(arrivalMessage(ev, games, shown, say, t0 + ARRIVAL_QUIET_MS + 1)).not.toBeNull();
     expect(arrivalMessage({ ...ev, kind: 'sent' }, games, {}, say, t0)).toBeNull();
+  });
+});
+
+describe('automatic sync turned on another device', () => {
+  const off = { kind: 'auto-sync-off', gameId: 'hades', device: 'Steam Deck', atMs: now - 60_000 };
+
+  it('is said in the corner, with who did it', () => {
+    const said = {};
+    expect(autoSyncNote(off, games, said, say, now)).toMatchObject({
+      title: 'Automatic sync is off for Hades',
+      detail: 'Steam Deck turned it off for all your devices',
+      game: 'hades'
+    });
+    expect(autoSyncNote({ ...off, kind: 'auto-sync-on' }, games, said, say, now)).toMatchObject({
+      title: 'Automatic sync is back on for Hades',
+      detail: 'Steam Deck turned it back on'
+    });
+  });
+
+  it('is one note for several at once, counting the games', () => {
+    const said = {};
+    const first = autoSyncNote(off, games, said, say, now);
+    const both = autoSyncNote({ ...off, gameId: 'celeste' }, games, said, say, now + 200);
+    expect(both).toMatchObject({ key: first.key, title: 'Automatic sync is off for 2 games', game: null });
+    // The same game again is not another one.
+    expect(autoSyncNote(off, games, said, say, now + 400).title).toBe('Automatic sync is off for 2 games');
+    // Another device's, and one much later, are notes of their own.
+    expect(autoSyncNote({ ...off, device: 'Laptop' }, games, said, say, now + 400)).toMatchObject({ game: 'hades' });
+    expect(autoSyncNote(off, games, said, say, now + 400 + SWITCH_NOTE_MS).title).toBe('Automatic sync is off for Hades');
+  });
+
+  it('is nothing to say on the device it was turned on, nor for a game not here', () => {
+    expect(autoSyncNote({ ...off, device: undefined }, games, {}, say, now)).toBeNull();
+    expect(autoSyncNote({ ...off, gameId: 'gone' }, games, {}, say, now)).toBeNull();
+    expect(autoSyncNote({ ...off, kind: 'received' }, games, {}, say, now)).toBeNull();
+    expect(happened([{ ...off, device: undefined }], games, 0, now)).toEqual([]);
+  });
+
+  it('is in the bell, and in the timeline under syncs', () => {
+    const [line] = newsLines(happened([off], games, 0, now), say, ago, now);
+    expect(line).toMatchObject({ title: 'Hades: automatic sync off', detail: 'Steam Deck turned it off, 1 min ago', unread: true });
+    const [back] = newsLines(happened([{ ...off, kind: 'auto-sync-on' }], games, 0, now), say, ago, now);
+    expect(back).toMatchObject({ title: 'Hades: automatic sync on', detail: 'Steam Deck turned it back on, 1 min ago' });
   });
 });
 
