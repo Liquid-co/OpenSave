@@ -3,7 +3,7 @@
   import { initApi, connectWS, native, api } from './lib/api.js';
   import { startSharedLook } from './lib/sharedlook.js';
   import { runGameAction } from './lib/gameactions.js';
-  import { applyMessage, wsConnected, view, toast, showAbout, cloudOffers, newGames, navigate, settings, games, availableUpdate, lookEvent } from './lib/stores.js';
+  import { applyMessage, wsConnected, view, toast, showAbout, cloudOffers, navigate, settings, games, availableUpdate, lookEvent } from './lib/stores.js';
   import { justUpdated, updateNotice } from './lib/update.js';
   import { startController, controllerOn, padUsed, pageStep } from './lib/controller.js';
   import { deckLayoutOn, deckOn, deckTabStep, gameTabStep, needsYouOpen, sectionStep, typing, isTextField, scrollerOf } from './lib/decklayout.js';
@@ -28,7 +28,6 @@
   import ConflictDialog from './components/ConflictDialog.svelte';
   import PairingBanner from './components/PairingBanner.svelte';
   import CloudOfferBanner from './components/CloudOfferBanner.svelte';
-  import NewGamesBanner from './components/NewGamesBanner.svelte';
   import UpdateNotice from './components/UpdateNotice.svelte';
   import ConfirmDialog from './components/ConfirmDialog.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
@@ -248,7 +247,10 @@
   // Library and a game's header (LibraryBackdrop) to reach up behind them —
   // otherwise it began below them, with a hard edge under the card.
   let noticesHeight = 0;
-  $: noticesShown = !!$updateNotice || $cloudOffers.length > 0 || $newGames.length > 0;
+  // The Library lists the saves on offer with everything else that needs you
+  // (NeedsYou); its Steam Deck layout has no such list.
+  $: offersShown = $cloudOffers.length > 0 && (deck || $view.name !== 'home');
+  $: noticesShown = !!$updateNotice || offersShown;
   $: noticesSpace = noticesShown ? noticesHeight + 18 : 0;
   $: if (mainEl && $view.name !== shownPage) {
     if (shownPage) mainEl.scrollTop = 0;
@@ -284,8 +286,7 @@
         {#if noticesShown}
           <div class="notices" bind:offsetHeight={noticesHeight}>
             <UpdateNotice />
-            <CloudOfferBanner />
-            <NewGamesBanner />
+            {#if offersShown}<CloudOfferBanner />{/if}
           </div>
         {/if}
         <!-- Keyed by page, so arriving somewhere new plays the short rise in

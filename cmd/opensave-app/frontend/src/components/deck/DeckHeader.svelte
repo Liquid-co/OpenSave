@@ -2,9 +2,9 @@
   // The top of the Steam Deck layout (DeckHomeV3): the pages as tabs that L1
   // and R1 step through, how syncing stands, and one pill for what needs you,
   // which the Menu button opens. Nothing else lives up here.
-  import { view, navigate, peers, syncActivity, syncPause, games, conflicts, locationConflicts, pairingRequests, cloudOffers, newGames } from '../../lib/stores.js';
+  import { view, navigate, peers, syncActivity, syncPause, conflicts, locationConflicts } from '../../lib/stores.js';
   import { settingsMenu } from '../../lib/settingsmenu.js';
-  import { waitingOnYou } from '../../lib/notifications.js';
+  import { needsYou } from '../../lib/needsyou.js';
   import { syncState } from '../../lib/libraryhome.js';
   import { conflictedIds } from '../../lib/gamestatus.js';
   import { DECK_TABS, needsYouOpen } from '../../lib/decklayout.js';
@@ -24,7 +24,6 @@
   $: syncText = $t('shell.sync.button.' + state.kind, { n: state.kind === 'choose' ? state.undecided : state.running });
   // The same marks as the desktop's title bar (SyncPanel).
   const ICONS = { synced: CircleCheck, syncing: RefreshCw, paused: CirclePause, alone: Unplug, offline: CloudOff, choose: TriangleAlert };
-  $: waiting = waitingOnYou({ games: $games, conflicts: $conflicts, locationConflicts: $locationConflicts, pairingRequests: $pairingRequests, cloudOffers: $cloudOffers, newGames: $newGames });
 </script>
 
 <header class="deck-head" data-spatial-skip>
@@ -41,9 +40,9 @@
     <svelte:component this={ICONS[state.kind]} size={18} />
     {syncText}
   </span>
-  {#if waiting.length}
+  {#if $needsYou.length}
     <button class="pill" tabindex="-1" on:click={() => needsYouOpen.set(true)}>
-      <Bell size={17} />{$t('deck.needYou', { n: waiting.length })}<span class="glyph small" aria-hidden="true">☰</span>
+      <Bell size={17} />{$t('deck.needYou', { n: $needsYou.length })}<span class="glyph small" aria-hidden="true">☰</span>
     </button>
   {/if}
 </header>

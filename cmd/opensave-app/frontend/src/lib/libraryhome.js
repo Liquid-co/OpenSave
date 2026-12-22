@@ -1,6 +1,6 @@
 // What the Library page and the frame around it say about the library as a
-// whole: the games played lately, whose cover the page is lit by, where
-// syncing stands (the button at the top right), and what is waiting on you.
+// whole: the games played lately, whose cover the page is lit by, and where
+// syncing stands (the button at the top right).
 // Plain functions of the stores' values, so each can be tested on its own.
 
 const ms = (v) => {
@@ -86,23 +86,4 @@ export function syncState({ peers = {}, activity = {}, paused = false, undecided
   if (online === 0) return { kind: 'offline', ...base };
   if (undecided > 0) return { kind: 'choose', ...base };
   return { kind: 'synced', ...base };
-}
-
-/**
- * What is waiting on you, by kind, for the strip at the top of the Library:
- * the bell's own list (notifications.js waitingOnYou) counted up, so the two
- * never disagree. An update on offer is not counted: it waits on nobody.
- * Kinds come from each item's id ("conflict:…", "missing:…").
- * @returns {{kind: string, n: number}[]} in the order the bell lists them
- */
-export function waitingSummary(items) {
-  const counts = new Map();
-  for (const item of items ?? []) {
-    const kind = String(item?.id ?? '').split(':')[0];
-    if (!kind || kind === 'update') continue;
-    // "new:A,B,C" is one entry for several games.
-    const n = kind === 'new' ? String(item.id).slice(4).split(',').filter(Boolean).length || 1 : 1;
-    counts.set(kind, (counts.get(kind) ?? 0) + n);
-  }
-  return [...counts].map(([kind, n]) => ({ kind, n }));
 }

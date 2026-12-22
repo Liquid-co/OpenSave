@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   arrivalMessage,
-  badgeCount,
   canDismiss,
   clearAllHappened,
   dismissOne,
@@ -12,12 +11,14 @@ import {
   notCleared,
   saveCleared,
   saveSeenAt,
+  updateNews,
   waitingOnYou,
-  waitingText,
   ARRIVAL_QUIET_MS
 } from './notifications.js';
 import { translate } from './i18n.js';
 import en from '../locales/en.json';
+import zhHans from '../locales/zh-Hans.json';
+import zhHant from '../locales/zh-Hant.json';
 
 const say = (key, params) => translate(en, key, params, new Intl.PluralRules('en'));
 
@@ -33,17 +34,52 @@ describe('notifications', () => {
       games,
       conflicts: { hades: {} },
       pairingRequests: [{ peerId: 'p', deviceName: 'Steam Deck' }],
-      newGames: [{ name: 'Balatro' }],
-      update: { latest: '2.5.0', current: '2.4.0' }
-    });
-    expect(w.map((x) => x.id.split(':')[0])).toEqual(['conflict', 'emptied', 'pair', 'missing', 'damaged', 'new', 'update']);
+      newGames: [{ name: 'Balatro' }]
+    }, say);
+    expect(w.map((x) => x.kind)).toEqual(['conflict', 'emptied', 'pair', 'missing', 'damaged', 'new']);
+    expect(w.map((x) => x.id.split(':')[0])).toEqual(w.map((x) => x.kind));
     // Review opens the conflict itself, over whatever page is showing.
-    expect(w[0]).toMatchObject({ title: 'Hades needs a decision', go: { view: 'conflict', params: { gameId: 'hades' } } });
-    expect(w.find((x) => x.id.startsWith('damaged')).title).toBe("1 snapshot of Hades can't be restored");
+    expect(w[0]).toMatchObject({ title: 'Hades: choose a save', go: { view: 'conflict', params: { gameId: 'hades' } } });
+    expect(w.find((x) => x.kind === 'damaged').title).toBe("Hades: 1 snapshot can't be restored");
+  });
+
+  it('names the device the other save is on', () => {
+    const [c, l] = waitingOnYou({
+      games,
+      conflicts: { hades: { peer: { name: 'Steam Deck' } } },
+      locationConflicts: [{ gameId: 'hades', root: 'config', peer: { name: 'Laptop' } }]
+    }, say);
+    expect(c.detail).toBe('Different here and on Steam Deck');
+    expect(c.line).toBe('Its saves here and on Steam Deck are different. Neither one is deleted.');
+    expect(l.detail).toBe('“config” is different here and on Laptop');
+  });
+
+  it('lists new games as one thing, by name', () => {
+    const one = waitingOnYou({ newGames: [{ name: 'Balatro' }] }, say);
+    expect(one[0]).toMatchObject({ title: '1 new game found', detail: 'Balatro' });
+    expect(one[0].line).toBe("Balatro has saves OpenSave isn't keeping yet. Nothing is tracked until you choose.");
+    const many = waitingOnYou({ newGames: ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name })) }, say);
+    expect(many).toHaveLength(1);
+    expect(many[0]).toMatchObject({ title: '5 new games found', detail: 'A, B, C and 2 more' });
+  });
+
+  it('warns that a save on offer would replace what was played here', () => {
+    const offer = { gameId: 'celeste', snapshotId: 's9', gameName: 'Celeste', deviceName: 'Laptop', savedAt: '2026-12-01T10:00:00Z', provider: 'dropbox' };
+    const said = (o) => waitingOnYou({ games, cloudOffers: [o] }, say, () => '2 days ago').find((x) => x.kind === 'offer');
+    expect(said(offer)).toMatchObject({ tone: 'info', title: 'Celeste: newer save from Laptop', line: 'Saved 2 days ago, in Dropbox' });
+    expect(said({ ...offer, provider: 'local' }).line).toBe('Saved 2 days ago, in your backup folder');
+    expect(said({ ...offer, provider: 'webhook' }).line).toBe('Saved 2 days ago, in your cloud backup');
+    expect(said({ ...offer, diverged: true })).toMatchObject({ tone: 'warn', line: say('cloudOffer.diverged', { device: 'Laptop' }) });
+  });
+
+  it('counts no update: nothing waits on one', () => {
+    expect(updateNews({ latest: '2.5.0', current: '2.4.0' }, say)).toMatchObject({ id: 'update:2.5.0', title: 'OpenSave 2.5.0 is available', detail: "You're on 2.4.0" });
+    expect(updateNews(null, say)).toBeNull();
+    expect(updateNews({ current: '2.4.0' }, say)).toBeNull();
   });
 
   it('does not ask about a game whose drive this device does not have', () => {
-    const w = waitingOnYou({ games: { ark: { id: 'ark', name: 'ARK', savePathMissing: true, saveDriveMissing: true, branches: {} } } });
+    const w = waitingOnYou({ games: { ark: { id: 'ark', name: 'ARK', savePathMissing: true, saveDriveMissing: true, branches: {} } } }, say);
     expect(w).toEqual([]);
   });
 
@@ -59,7 +95,6 @@ describe('notifications', () => {
     const ev = happened(items, games, now - 600_000, now);
     expect(ev.map((e) => e.title)).toEqual(['Hades: got 2 files from Steam Deck', "Celeste: brought Laptop's newer save from the cloud"]);
     expect(ev.map((e) => e.unread)).toEqual([true, false]);
-    expect(badgeCount([{}, {}], ev)).toBe(3);
   });
 
   it('remembers when the bell was opened', () => {
@@ -86,10 +121,14 @@ describe('a save arriving', () => {
 
 describe('a missing save folder found on another drive', () => {
   it('waits for a yes, whether or not the drive it was on exists', () => {
-    const w = waitingOnYou({ games: { ark: { id: 'ark', name: 'ARK', savePathMissing: true, saveDriveMissing: true, relocateSuggestion: 'E:\SteamLibrary\ARK', branches: {} } } });
+    const w = waitingOnYou({ games: { ark: { id: 'ark', name: 'ARK', savePathMissing: true, saveDriveMissing: true, relocateSuggestion: 'E:\SteamLibrary\ARK', branches: {} } } }, say);
     const r = w.find((x) => x.id.startsWith('relocate:'));
     expect(r?.title).toContain('E:\SteamLibrary\ARK');
     expect(r?.go).toEqual({ view: 'game', params: { gameId: 'ark' } });
+  });
+  it('is one thing to answer, not also a missing folder', () => {
+    const w = waitingOnYou({ games: { ark: { id: 'ark', name: 'ARK', savePathMissing: true, relocateSuggestion: 'E:/SteamLibrary/ARK', branches: {} } } }, say);
+    expect(w.map((x) => x.kind)).toEqual(['relocate']);
   });
 });
 
@@ -157,55 +196,36 @@ describe('clearing the bell', () => {
   });
 });
 
-// waitingOnYou and waitingText build the same cases twice: once in English
-// words, once as catalog keys. The bell reads them by position, so the two
-// must agree case for case and in the same order. A case added to one, dropped
-// from the other, or listed in a different order fails here.
-describe('the bell says what waits on you', () => {
-  const t = (key, params) => translate(en, key, params, new Intl.PluralRules('en'));
-
-  // One of every case at once, so the full order is exercised.
+describe('the words for what needs you', () => {
+  // One of every case at once.
   const everything = {
     games: {
       hades: { id: 'hades', name: 'Hades', emptied: { state: 'held' }, branches: { main: { snapshots: [{ id: 's1', problem: 'damaged' }] } } },
-      tunic: { id: 'tunic', name: 'Tunic', savePathMissing: true, saveDriveMissing: true, relocateSuggestion: 'E:\SteamLibrary\Tunic', branches: {} },
+      tunic: { id: 'tunic', name: 'Tunic', savePathMissing: true, saveDriveMissing: true, relocateSuggestion: 'E:/SteamLibrary/Tunic', branches: {} },
       celeste: { id: 'celeste', name: 'Celeste', savePathMissing: true, branches: {} }
     },
     conflicts: { hades: {} },
     locationConflicts: [{ gameId: 'hades', root: 'Saves' }],
-    pairingRequests: [{ peerId: 'p', deviceName: 'Steam Deck' }],
-    cloudOffers: [{ gameId: 'celeste', snapshotId: 's9', gameName: 'Celeste', deviceName: 'Laptop' }],
-    newGames: [{ name: 'Balatro' }],
-    update: { latest: '2.5.0', current: '2.4.0' }
+    pairingRequests: [{ peerId: 'p', deviceName: 'Steam Deck', address: '10.0.0.2' }],
+    cloudOffers: [{ gameId: 'celeste', snapshotId: 's9', gameName: 'Celeste', deviceName: 'Laptop', savedAt: '2026-12-01T10:00:00Z' }],
+    newGames: [{ name: 'Balatro' }]
   };
 
-  // Which case a waitingText piece speaks for, read back from its keys.
-  const caseOfSaid = (piece) => {
-    if (piece.title.key === 'notifications.waiting.conflict') {
-      return piece.detail.key === 'notifications.waiting.locationDetail' ? 'location' : 'conflict';
-    }
-    return piece.title.key.slice('notifications.waiting.'.length);
-  };
-
-  it('lists the same cases, in the same order, as waitingOnYou', () => {
-    const listed = waitingOnYou(everything);
-    const said = waitingText(everything, t);
-    expect(said).toHaveLength(listed.length);
-    expect(said.map(caseOfSaid)).toEqual(listed.map((x) => x.id.split(':')[0]));
-    expect(listed.map((x) => x.id.split(':')[0])).toEqual([
-      'conflict', 'location', 'emptied', 'pair', 'offer', 'relocate', 'missing', 'damaged', 'new', 'update'
-    ]);
-  });
-
-  it('names every piece with a key the catalog has', () => {
-    for (const piece of waitingText(everything, t)) {
-      expect(en[piece.title.key], piece.title.key).toBeTruthy();
-      if (piece.detail.key) expect(en[piece.detail.key], piece.detail.key).toBeTruthy();
+  it.each([['en', en], ['zh-Hans', zhHans], ['zh-Hant', zhHant]])('are whole in %s: every title, short line and full line', (lang, catalog) => {
+    const t = (key, params) => translate(catalog, key, params, new Intl.PluralRules(lang));
+    const listed = waitingOnYou(everything, t, () => 'then');
+    expect(listed.map((x) => x.kind)).toEqual(['conflict', 'location', 'emptied', 'pair', 'offer', 'relocate', 'missing', 'damaged', 'new']);
+    for (const item of listed) {
+      for (const text of [item.title, item.detail, item.line]) {
+        expect(text, `${item.kind} says "${text}"`).toBeTruthy();
+        // A key the catalog lacks comes back as itself; a value nobody gave stays in braces.
+        expect(text, item.kind).not.toMatch(/^[a-zA-Z]+\.[a-zA-Z.]+$|[{}]|undefined/);
+      }
     }
   });
 
-  it('says nothing when nothing waits', () => {
-    expect(waitingText({}, t)).toEqual([]);
-    expect(waitingOnYou({})).toEqual([]);
+  it('are none when nothing waits', () => {
+    expect(waitingOnYou({}, say)).toEqual([]);
+    expect(waitingOnYou(undefined, say)).toEqual([]);
   });
 });

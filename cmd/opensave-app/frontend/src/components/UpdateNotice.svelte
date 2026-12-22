@@ -68,7 +68,7 @@
 {/if}
 
 <style>
-  /* The same card as the other notices (NewGamesBanner): raised, in the
+  /* The same card as the other notice (CloudOfferBanner): raised, in the
      accent's outline, an icon in a tinted square, the words, the buttons. */
   .notice {
     display: flex;

@@ -373,11 +373,10 @@
   },
   "collections.deleteConfirmEmpty": "It is empty.",
   "notifications.title": "Notifications",
-  "notifications.countTitle": {
-    "one": "{n} notification",
-    "other": "{n} notifications"
+  "notifications.needYou": {
+    "one": "Notifications, {n} needs you",
+    "other": "Notifications, {n} need you"
   },
-  "notifications.countAria": "Notifications, {n} new",
   "notifications.markAllRead": "Mark all as read",
   "notifications.needsYou": "Needs you",
   "notifications.earlier": "Earlier",
@@ -405,10 +404,6 @@
   "newGames.listAnd": " and ",
   "newGames.listSep": ", ",
   "newGames.more": "{n} more",
-  "newGames.review": "Review",
-  "newGames.subNothing": "Nothing is tracked until you choose.",
-  "newGames.titleMany": "{count} games have saves OpenSave isn't keeping yet",
-  "newGames.titleOne": "{name} has saves OpenSave isn't keeping yet",
   "sidebar.inSession": "In session",
   "sidebar.nav.activity": "Activity",
   "sidebar.nav.settings": "Settings",
@@ -1161,24 +1156,19 @@
   "settings.appearance.removeColour": "Remove {hex}",
   "settings.appearance.remove": "Remove",
   "settings.appearance.pickAnyColour": "Pick any colour",
-  "home.summaryLine.missingOne": "{name}'s save folder is missing",
-  "home.summaryLine.missingMany": "{count} games' save folders are missing",
-  "home.summaryLine.emptiedOne": "{name}'s save files were all deleted here",
-  "home.summaryLine.emptiedMany": "{count} games' save files were all deleted here",
-  "home.summaryLine.conflictOne": "{name} needs a decision",
-  "home.summaryLine.conflictMany": "{count} games need a decision",
   "home.summaryLine.syncingOne": "Syncing {name}…",
   "home.summaryLine.syncingMany": "Syncing {count} games…",
   "home.summaryLine.failedOne": "The last sync of {name} failed — it will try again",
   "home.summaryLine.failedMany": "{count} syncs failed — they will try again",
-  "home.summaryLine.damagedOne": "A snapshot of {name} can't be restored",
-  "home.summaryLine.damagedMany": "{count} snapshots can't be restored",
   "home.summaryLine.emptyOne": "{count} game has no snapshot yet",
   "home.summaryLine.emptyMany": "{count} games have no snapshot yet",
   "home.summaryLine.pausedOne": "Auto-sync is off for {count} game",
   "home.summaryLine.pausedMany": "Auto-sync is off for {count} games",
   "home.summaryLine.backedUpOne": "Your game is backed up",
   "home.summaryLine.backedUpMany": "All {count} games are backed up",
+  "home.summaryLine.restBackedUp": "Everything else is backed up",
+  "home.summaryLine.two": "{first}. {second}.",
+  "home.summaryLine.twoGoing": "{first}. {second}",
   "libraryView.cover.wide": "Wide banners",
   "libraryView.cover.tall": "Tall box art",
   "libraryView.tile.small": "Small",
@@ -1201,12 +1191,13 @@
   "game.sort.recent": "Recently changed",
   "game.sort.played": "Recently played",
   "game.sort.synced": "Recently synced",
-  "game.sort.attention": "Needs attention first",
+  "game.sort.attention": "Needs you first",
   "game.sort.snapshots": "Most snapshots",
   "game.sort.size": "Most space",
   "game.sort.added": "Recently added",
   "game.statusFilter.all": "All",
-  "game.statusFilter.attention": "Needs attention",
+  "game.statusFilter.attention": "Needs you",
+  "game.statusFilter.error": "Last sync failed",
   "game.statusFilter.syncing": "Syncing",
   "game.statusFilter.synced": "Synced",
   "game.statusFilter.unsynced": "Not synced yet",
@@ -1276,7 +1267,7 @@
   "gameStatus.missing": "Save folder missing",
   "gameStatus.emptied": "Files deleted — needs a decision",
   "gameStatus.restoring": "Putting files back",
-  "gameStatus.conflict": "Needs a decision",
+  "gameStatus.conflict": "Needs you",
   "gameStatus.inSession": "In session",
   "gameStatus.inSessionFor": "In session for {length}",
   "gameStatus.syncing": "Syncing {pct}%",
@@ -1306,22 +1297,22 @@
   "timeAgo.never": "never",
   "notifications.event.gameLine": "{game}: {what}",
   "notifications.example.detail": "An example — this is how a save arriving from another device shows",
-  "notifications.waiting.conflict": "{game} needs a decision",
-  "notifications.waiting.conflictDetail": "Its save is different here and on another device",
-  "notifications.waiting.locationDetail": "Its “{root}” location changed on two devices",
-  "notifications.waiting.emptied": "Every save file of {game} was deleted here",
+  "notifications.waiting.conflict": "{game}: choose a save",
+  "notifications.waiting.conflictDetail": "Different here and on {device}",
+  "notifications.waiting.locationDetail": "“{root}” is different here and on {device}",
+  "notifications.waiting.emptied": "{game}: every save file deleted here",
   "notifications.waiting.emptiedDetail": "Your other devices keep theirs until you choose",
   "notifications.waiting.pair": "{device} wants to pair",
-  "notifications.waiting.pairDetail": "Approve it on Home to sync with it",
-  "notifications.waiting.offer": "A newer save for {game}",
-  "notifications.waiting.offerDetail": "From {device}, through the cloud",
-  "notifications.waiting.relocate": "{game}'s save folder may be at {path}",
+  "notifications.waiting.pairDetail": "Approve it to start syncing",
+  "notifications.waiting.offer": "{game}: newer save from {device}",
+  "notifications.waiting.offerDetail": "Saved {when}",
+  "notifications.waiting.relocate": "{game}: save folder may be at {path}",
   "notifications.waiting.relocateDetail": "Confirm it before it is used",
-  "notifications.waiting.missing": "{game}'s save folder is missing",
+  "notifications.waiting.missing": "{game}: save folder missing",
   "notifications.waiting.missingDetail": "Nothing is synced for it until it is back",
   "notifications.waiting.damaged": {
-    "one": "1 snapshot of {game} can't be restored",
-    "other": "{n} snapshots of {game} can't be restored"
+    "one": "{game}: 1 snapshot can't be restored",
+    "other": "{game}: {n} snapshots can't be restored"
   },
   "notifications.waiting.damagedDetail": "Found damaged when read back",
   "notifications.waiting.new": {
@@ -1329,7 +1320,7 @@
     "other": "{n} new games found"
   },
   "notifications.waiting.update": "OpenSave {version} is available",
-  "notifications.waiting.updateDetail": "You're on {current} — install it from the banner at the top",
+  "notifications.waiting.updateDetail": "You're on {current}",
   "notifications.waiting.aDevice": "A device",
   "notifications.waiting.anotherDevice": "another device",
   "notifications.waiting.anOlderVersion": "an older version",
@@ -1442,36 +1433,24 @@
   "home.recent.where": "{device}, {when}",
   "home.recent.remove": "Remove from Recently played",
   "home.recent.removed": "{game} removed from Recently played",
-  "home.needs.label": "Waiting on you",
   "home.needs.title": {
     "one": "1 thing needs you",
     "other": "{n} things need you"
   },
   "home.needs.review": "Review",
+  "home.needs.sameList": "The same list as the bell, in one place",
+  "home.needs.showAll": "Show all {n}",
   "home.needs.spaceLabel": "Storage",
-  "home.needs.kind.conflict": {
-    "one": "save to choose",
-    "other": "saves to choose"
+  "home.needs.line.conflict": "Its saves here and on {device} are different. Neither one is deleted.",
+  "home.needs.line.location": "Its “{root}” location is different here and on {device}. Neither one is deleted.",
+  "home.needs.line.missing": "Nothing is backed up or synced for it until the folder is back.",
+  "home.needs.line.damaged": {
+    "one": "It was found damaged when read back. The save itself isn't affected.",
+    "other": "They were found damaged when read back. The save itself isn't affected."
   },
-  "home.needs.kind.location": {
-    "one": "location to choose",
-    "other": "locations to choose"
-  },
-  "home.needs.kind.emptied": {
-    "one": "emptied save",
-    "other": "emptied saves"
-  },
-  "home.needs.kind.relocate": {
-    "one": "folder to confirm",
-    "other": "folders to confirm"
-  },
-  "home.needs.kind.missing": {
-    "one": "missing folder",
-    "other": "missing folders"
-  },
-  "home.needs.kind.damaged": {
-    "one": "game with damaged snapshots",
-    "other": "games with damaged snapshots"
+  "home.needs.line.new": {
+    "one": "{names} has saves OpenSave isn't keeping yet. Nothing is tracked until you choose.",
+    "other": "{names} have saves OpenSave isn't keeping yet. Nothing is tracked until you choose."
   },
   "home.library.allGames": "All games",
   "settings.appearance.backdrop": "Library background",

@@ -1,26 +1,26 @@
 <script>
-  // The bell in the title bar, and what is behind it: everything waiting on
-  // you, and what happened lately, with a count of both on the bell. See
-  // lib/notifications.js for what goes in and when it counts as read.
+  // The bell in the title bar, and what is behind it: everything that needs
+  // you (lib/needsyou.js), and what happened lately. The number on the bell is
+  // how many things need you, the same one the Library says; what happened is
+  // there to read, and asks for nothing. See lib/notifications.js for what
+  // goes in and when it counts as read.
   import { onDestroy } from 'svelte';
   import Bell from 'lucide-svelte/icons/bell';
-  import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
   import Info from 'lucide-svelte/icons/info';
+  import Sparkles from 'lucide-svelte/icons/sparkles';
   import X from 'lucide-svelte/icons/x';
   import CoverImage from './CoverImage.svelte';
+  import WaitingCover from './WaitingCover.svelte';
   import { unfold } from '../lib/motion.js';
   import { api, gameCover } from '../lib/api.js';
-  import { stateLoaded, games, conflicts, locationConflicts, pairingRequests, cloudOffers, newGames, navigate, activityTick, availableUpdate } from '../lib/stores.js';
+  import { stateLoaded, games, navigate, activityTick, availableUpdate } from '../lib/stores.js';
+  import { needsYou, waiting as everyWaiting, cleared, setCleared, answer, putOff } from '../lib/needsyou.js';
   import {
-    waitingOnYou,
-    waitingText,
+    updateNews,
     happened,
-    badgeCount,
     loadSeenAt,
     saveSeenAt,
     exampleEvents,
-    loadCleared,
-    saveCleared,
     canDismiss,
     notCleared,
     dismissOne,
@@ -84,7 +84,6 @@
   let open = false;
   let items = [];
   let seenAt = loadSeenAt();
-  let cleared = loadCleared();
   let bell;
   let panel;
 
@@ -113,39 +112,16 @@
     clearInterval(tick);
   });
 
-  $: allWaiting = waitingOnYou({
-    games: $games,
-    conflicts: $conflicts,
-    locationConflicts: $locationConflicts,
-    pairingRequests: $pairingRequests,
-    cloudOffers: $cloudOffers,
-    newGames: $newGames,
-    update: $availableUpdate
-  });
-  $: allEvents = [...$exampleEvents, ...happened(items, $games, seenAt, now)];
-  // The same cases, said in the reader's language (lib/notifications.js's
-  // waitingText returns them in waitingOnYou's order). Bind each item's words
-  // BEFORE filtering, so clearing one cannot shift the pairs out of step.
-  $: waitingWords = waitingText(
-    {
-      games: $games,
-      conflicts: $conflicts,
-      locationConflicts: $locationConflicts,
-      pairingRequests: $pairingRequests,
-      cloudOffers: $cloudOffers,
-      newGames: $newGames,
-      update: $availableUpdate
-    },
-    $t
-  );
-  $: waitingAll = allWaiting.map((w, i) => ({ ...w, line: said(waitingWords[i]?.title), dline: said(waitingWords[i]?.detail) }));
-  // What is shown, and counted on the bell: what has not been cleared.
-  $: waiting = notCleared(waitingAll, cleared);
-  $: events = notCleared(allEvents, cleared);
+  // An update heads what happened: it is news, and waits on nobody.
+  $: update = updateNews($availableUpdate, $t);
+  $: allEvents = [...(update ? [update] : []), ...$exampleEvents, ...happened(items, $games, seenAt, now)];
+  $: waiting = $needsYou;
+  $: events = notCleared(allEvents, $cleared);
   // The raw activity items the bell's entries were built from, by their id
   // (kind:gameId:atMs), so each entry's words can be said again localized.
   $: rawById = new Map(items.map((it) => [`${it.kind}:${it.gameId}:${it.atMs}`, it]));
   $: eventsShown = events.map((e) => {
+    if (e.kind === 'update') return { ...e, line: e.title };
     if (e.example) {
       const what = lead($t('activity.event.received', { n: 3, device: 'Steam Deck', where: '' }), 'Steam Deck');
       return { ...e, line: $t('notifications.event.gameLine', { game: 'Hades', what }), detail: $t('notifications.example.detail') };
@@ -159,24 +135,22 @@
       detail: s ? (s.detail ? said(s.detail) : '') : e.detail
     };
   });
-  $: count = badgeCount(waiting, events);
-  // The bell swings when something new comes in — not when the count drops,
-  // nor when the page first learns what was already there.
+  $: count = waiting.length;
+  // The bell swings when something new comes in, to do or to read — not when
+  // there is less, nor when the page first learns what was already there.
   let rang = 0;
-  let lastCount = null;
+  let lastNew = null;
+  $: fresh = count + events.filter((e) => e.unread).length;
   $: {
-    if (lastCount !== null && count > lastCount) rang++;
-    lastCount = count;
+    if (lastNew !== null && fresh > lastNew) rang++;
+    lastNew = fresh;
   }
-  $: listed = new Set([...allWaiting, ...allEvents].map((it) => it.id));
+  $: listed = new Set([...$everyWaiting, ...allEvents].map((it) => it.id));
 
-  function dismiss(item) {
-    cleared = dismissOne(cleared, item.id, listed);
-    saveCleared(cleared);
-  }
+  const dismiss = (item) => setCleared(dismissOne($cleared, item.id, listed));
   function clearAll() {
-    cleared = clearAllHappened(cleared, Date.now(), listed);
-    saveCleared(cleared);
+    const next = clearAllHappened($cleared, Date.now(), listed);
+    setCleared(update ? dismissOne(next, update.id, listed) : next);
     exampleEvents.set([]);
   }
 
@@ -205,6 +179,10 @@
     close();
     if (item.go) navigate(item.go.view, item.go.params ?? {});
   }
+  function deal(item) {
+    close();
+    answer(item);
+  }
   function outside(e) {
     if (open && !panel?.contains(e.target) && !bell?.contains(e.target)) close();
   }
@@ -220,8 +198,8 @@
     class="bell"
     class:has={count > 0}
     on:click={toggle}
-    title={count ? $t('notifications.countTitle', { n: count }) : $t('notifications.title')}
-    aria-label={count ? $t('notifications.countAria', { n: count }) : $t('notifications.title')}
+    title={count ? $t('notifications.needYou', { n: count }) : $t('notifications.title')}
+    aria-label={count ? $t('notifications.needYou', { n: count }) : $t('notifications.title')}
     aria-expanded={open}
   >
     {#key rang}<span class="clapper" class:swing={rang > 0}><Bell size={14} /></span>{/key}
@@ -242,16 +220,12 @@
           <div class="section">{$t('notifications.needsYou')}</div>
           {#each waiting as w, i (w.id)}
             <div class="row">
-            <button class="item tone-{w.tone}" class:dismissable={canDismiss(w)} style="--i: {i}" on:click={() => go(w)}>
-              {#if w.gameId && $games[w.gameId]}
-                <span class="thumb"><span class="initials">{initials($games[w.gameId].name)}</span><CoverImage src={gameCover($games[w.gameId])} alt="" /></span>
-              {:else}
-                <span class="thumb icon"><svelte:component this={w.tone === 'warn' ? TriangleAlert : Info} size={15} /></span>
-              {/if}
-              <span class="text"><span class="t">{w.line}</span><span class="d">{w.dline}</span></span>
+            <button class="item tone-{w.tone}" class:dismissable={canDismiss(w)} style="--i: {i}" on:click={() => deal(w)}>
+              <WaitingCover item={w} />
+              <span class="text"><span class="t">{w.title}</span><span class="d">{w.detail}</span></span>
             </button>
             {#if canDismiss(w)}
-              <button class="dismiss" title={$t('common.dismiss')} aria-label="{$t('common.dismiss')}: {w.title}" on:click={() => dismiss(w)}><X size={13} /></button>
+              <button class="dismiss" title={$t('common.dismiss')} aria-label="{$t('common.dismiss')}: {w.title}" on:click={() => putOff(w)}><X size={13} /></button>
             {/if}
             </div>
           {/each}
@@ -262,17 +236,17 @@
             <button class="linklike" on:click={clearAll} title={$t('notifications.clearAllTitle')}>{$t('notifications.clearAll')}</button>
           </div>
           {#each eventsShown as e, i (e.id)}
-            {@const w = agoKey(iso(e.atMs), now)}
+            {@const w = e.atMs ? agoKey(iso(e.atMs), now) : null}
             <div class="row">
             <button class="item dismissable" class:unread={e.unread} style="--i: {Math.min(waiting.length + i, 10)}" on:click={() => go(e)}>
-              {#if e.example}
-                <span class="thumb icon"><Info size={15} /></span>
+              {#if e.example || e.kind === 'update'}
+                <span class="thumb icon"><svelte:component this={e.example ? Info : Sparkles} size={15} /></span>
               {:else}
                 <span class="thumb"><span class="initials">{initials($games[e.gameId]?.name)}</span><CoverImage src={gameCover($games[e.gameId])} alt="" /></span>
               {/if}
               <span class="text">
                 <span class="t">{e.line}</span>
-                <span class="d">{e.detail ? `${e.detail}, ` : ''}{w.text ?? $t(w.key, w.params)}</span>
+                <span class="d">{[e.detail, w && (w.text ?? $t(w.key, w.params))].filter(Boolean).join(', ')}</span>
               </span>
               {#if e.unread}<span class="dot" aria-label={$t('notifications.unread')}></span>{/if}
             </button>
@@ -327,16 +301,16 @@
   .badge {
     position: absolute;
     top: 1px;
-    right: 3px;
-    min-width: 15px;
-    height: 15px;
+    right: 2px;
+    min-width: 16px;
+    height: 16px;
     padding: 0 4px;
-    border-radius: calc(8px * var(--round, 1));
+    border-radius: 999px;
     background: var(--accent-fill);
     color: var(--on-accent);
-    font-size: 0.62rem;
+    font-size: 10px;
     font-weight: 700;
-    line-height: 15px;
+    line-height: 16px;
     text-align: center;
     /* Keyed on the count, so it pops each time the number changes. */
     animation: badge-pop 0.3s cubic-bezier(0.2, 0.7, 0.2, 1.5) backwards;
@@ -435,9 +409,6 @@
   }
   .thumb.icon {
     color: var(--text-dim);
-  }
-  .tone-warn .thumb.icon {
-    color: var(--warn);
   }
   .initials {
     font-size: 0.66rem;

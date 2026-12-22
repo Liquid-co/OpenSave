@@ -4,31 +4,24 @@
   // it. Nothing here pops up by itself: a new item shows for a moment as one
   // line at the top (the toasts), then waits here.
   import { onDestroy, onMount, tick } from 'svelte';
-  import { games, conflicts, locationConflicts, pairingRequests, cloudOffers, newGames, navigate } from '../../lib/stores.js';
-  import { waitingOnYou, waitingText } from '../../lib/notifications.js';
+  import { needsYou, answer } from '../../lib/needsyou.js';
   import { needsYouOpen } from '../../lib/decklayout.js';
   import { giveFocusBack } from '../../lib/focusback.js';
   import { holdsDialog } from '../../lib/dialogs.js';
   import { dialogOut } from '../../lib/motion.js';
   import { backdropClose } from '../../lib/backdrop.js';
-  import { gameCover } from '../../lib/api.js';
   import { t } from '../../lib/i18n.js';
-  import CoverImage from '../CoverImage.svelte';
-  import DefaultCover from '../ui/DefaultCover.svelte';
+  import WaitingCover from '../WaitingCover.svelte';
   import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
   import Info from 'lucide-svelte/icons/info';
 
-  $: input = { games: $games, conflicts: $conflicts, locationConflicts: $locationConflicts, pairingRequests: $pairingRequests, cloudOffers: $cloudOffers, newGames: $newGames };
-  $: items = waitingOnYou(input);
-  $: words = waitingText(input, $t);
-  $: said = (s) => (s ? $t(s.key, s.params) : '');
   // Gone the moment there is nothing left to answer.
-  $: if (!items.length) needsYouOpen.set(false);
+  $: if (!$needsYou.length) needsYouOpen.set(false);
 
   const close = () => needsYouOpen.set(false);
   function open(item) {
     close();
-    if (item.go) navigate(item.go.view, item.go.params ?? {});
+    answer(item);
   }
 
   // In on the first item; out, back to where you were.
@@ -47,23 +40,20 @@
   <section class="panel" bind:this={panelEl} role="dialog" aria-modal="true" aria-labelledby="deck-ny" use:holdsDialog>
     <div class="head">
       <h2 id="deck-ny">{$t('deck.needsYou')}</h2>
-      <span class="count">{items.length}</span>
+      <span class="count">{$needsYou.length}</span>
     </div>
     <div class="list" bind:this={list}>
-      {#each items as item, i (item.id)}
-        {@const game = item.gameId ? $games[item.gameId] : null}
+      {#each $needsYou as item (item.id)}
         <button class="item" on:click={() => open(item)}>
-          <span class="cover" aria-hidden="true">
-            {#if game}<DefaultCover name={game.name} /><CoverImage src={gameCover(game, true)} alt="" />{/if}
-          </span>
+          <WaitingCover {item} />
           <span class="text">
             <span class="title">
               {#if item.tone === 'warn'}<TriangleAlert size={18} />{:else}<Info size={18} />{/if}
-              {said(words[i]?.title) || item.title}
+              {item.title}
             </span>
-            <span class="detail">{said(words[i]?.detail) || item.detail}</span>
+            <span class="detail">{item.detail}</span>
           </span>
-          <span class="act"><span class="glyph" aria-hidden="true">A</span>{$t(/^(conflict|location|emptied):/.test(item.id) ? 'deck.hint.choose' : 'deck.hint.open')}</span>
+          <span class="act"><span class="glyph" aria-hidden="true">A</span>{$t(['conflict', 'location', 'emptied'].includes(item.kind) ? 'deck.hint.choose' : 'deck.hint.open')}</span>
         </button>
       {/each}
     </div>
@@ -123,6 +113,8 @@
     overflow-y: auto;
   }
   .item {
+    --w: 40px;
+    --h: 56px;
     display: flex;
     align-items: center;
     gap: 16px;
@@ -139,22 +131,6 @@
   .item:focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 3px;
-  }
-  .cover {
-    position: relative;
-    width: 40px;
-    height: 56px;
-    flex: none;
-    overflow: hidden;
-    border-radius: calc(5px * var(--round, 1));
-    background: var(--bg-active);
-  }
-  .cover :global(img) {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
   .text {
     flex: 1;

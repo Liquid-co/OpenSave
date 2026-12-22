@@ -81,9 +81,12 @@ libraryView.subscribe((v) => saveView(v));
 // ── Filters ──────────────────────────────────────────────────────────
 
 // What a game's status line says, gathered into what someone would look for.
+// "Needs you" is the games in the list of that name (lib/needsyou.js), marked
+// on the row; a sync that failed is not one, since it is tried again anyway.
 export const STATUS_FILTERS = [
   { id: 'all', label: 'All', states: null },
-  { id: 'attention', label: 'Needs attention', states: ['missing', 'conflict', 'error'] },
+  { id: 'attention', label: 'Needs you', states: null },
+  { id: 'error', label: 'Last sync failed', states: ['error'] },
   { id: 'syncing', label: 'Syncing', states: ['syncing'] },
   { id: 'synced', label: 'Synced', states: ['synced'] },
   { id: 'unsynced', label: 'Not synced yet', states: ['unsynced'] },
@@ -92,14 +95,12 @@ export const STATUS_FILTERS = [
 ];
 
 const byId = Object.fromEntries(STATUS_FILTERS.map((f) => [f.id, f]));
+const fits = (f, r) => (f?.id === 'attention' ? !!r.needsYou : !f?.states || f.states.includes(r.status.state));
 
 /** Rows ({game, status}) matching a name search and a status filter. */
 export function filterRows(rows, { query = '', status = 'all' } = {}) {
   const q = query.trim().toLowerCase();
-  const states = byId[status]?.states ?? null;
-  return (rows ?? []).filter(
-    (r) => (!q || (r.game.name ?? '').toLowerCase().includes(q)) && (!states || states.includes(r.status.state))
-  );
+  return (rows ?? []).filter((r) => (!q || (r.game.name ?? '').toLowerCase().includes(q)) && fits(byId[status], r));
 }
 
 /**
@@ -111,6 +112,6 @@ export function offeredFilters(rows) {
   const total = (rows ?? []).length;
   return STATUS_FILTERS.map((f) => ({
     ...f,
-    count: f.states ? rows.filter((r) => f.states.includes(r.status.state)).length : total
+    count: (rows ?? []).filter((r) => fits(f, r)).length
   })).filter((f) => f.id === 'all' || (f.count > 0 && f.count < total));
 }

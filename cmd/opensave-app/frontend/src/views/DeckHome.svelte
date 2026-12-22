@@ -30,6 +30,13 @@
   let scanner;
   let scanning = false;
   let showTrack = false;
+  // Asked for from what needs you: new games found, looked at in the scan. A
+  // token, as in Home: a flag still set would start it again and again.
+  let handledScan = null;
+  $: if (scanner && params.scan && params.scan !== handledScan) {
+    handledScan = params.scan;
+    scanner.start();
+  }
 
   let played = {};
   onMount(async () => {
