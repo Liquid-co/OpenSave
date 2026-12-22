@@ -78,9 +78,26 @@ const plainTitles = [
   [/^after playing \((.+)\)$/i, (m) => `After playing (${m[1]})`, 'afterPlaying', (m) => ({ length: m[1] })],
   // The copy a sync keeps of the other device's snapshot (syncengine,
   // recordMirrorSnapshot): "Synced from peer: Steam Deck (Auto backup)".
-  [/^synced from peer: (.+?)(?: \(.*\))?$/i, (m) => `Synced from ${m[1]}`, 'mirror', (m) => ({ device: m[1] })],
+  [/^synced from peer: (.+)$/i, (m) => `Synced from ${beforeLastBrackets(m[1])}`, 'mirror', (m) => ({ device: beforeLastBrackets(m[1]) })],
   [/^branch "(.+)" created from "(.+)"$/i, (m) => `Start of ${m[1]}, copied from ${m[2]}`, 'branchStart', (m) => ({ branch: m[1], from: m[2] })]
 ];
+
+/** `s` without the brackets it ends in: what the snapshot was called on the
+ *  other device. A device can have brackets in its name too ("Steam Deck
+ *  (docked)"), and keeps them. As mirrorDevice says it (daemon/activity.go). */
+function beforeLastBrackets(s) {
+  if (s.endsWith(')')) {
+    let depth = 0;
+    for (let i = s.length - 1; i > 0; i--) {
+      if (s[i] === ')') depth++;
+      if (s[i] === '(') depth--;
+      if (depth > 0) continue;
+      if (s[i - 1] === ' ') return s.slice(0, i - 1);
+      break;
+    }
+  }
+  return s.split(' (')[0];
+}
 
 function plainTitle(comment) {
   for (const [re, say] of plainTitles) {

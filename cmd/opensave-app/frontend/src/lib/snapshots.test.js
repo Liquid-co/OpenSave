@@ -53,6 +53,10 @@ describe('snapshotKind', () => {
   it('names the copy a sync keeps by the device it came from', () => {
     expect(snapshotKind(auto('Synced from peer: Steam Deck (Auto backup)'))).toMatchObject({ kind: 'other', title: 'Synced from Steam Deck' });
     expect(snapshotKind(auto('Synced from peer: Living Room PC')).title).toBe('Synced from Living Room PC');
+    // A device's own brackets are part of its name.
+    expect(snapshotKind(auto('Synced from peer: Steam Deck (docked) (Auto backup)')).title).toBe('Synced from Steam Deck (docked)');
+    expect(snapshotKind(auto('Synced from peer: Steam Deck (docked) (boss (hard mode))')).title).toBe('Synced from Steam Deck (docked)');
+    expect(snapshotKind(auto('Synced from peer: Steam Deck (lost :()')).title).toBe('Synced from Steam Deck');
   });
 
   it('calls one the person took theirs, titled by their comment', () => {
