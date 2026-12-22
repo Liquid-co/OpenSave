@@ -2,7 +2,6 @@ package snapshot
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/opensave/opensave/internal/delta"
@@ -20,31 +19,10 @@ func checkOutside(outPath, primary string, extra map[string]string) error {
 		folders = append(folders, folder)
 	}
 	for _, folder := range folders {
-		info, err := os.Stat(folder)
-		if err != nil || !info.IsDir() {
-			continue
-		}
-		if isWithin(filepath.Dir(outPath), info) {
+		if delta.Within(filepath.Dir(outPath), folder) {
 			return fmt.Errorf("snapshots would be kept inside the save itself, in %s: choose another folder for them in Settings",
 				logging.Quote(filepath.Dir(outPath)))
 		}
 	}
 	return nil
-}
-
-// isWithin reports whether dir is the given folder or is below it, whatever
-// links lead there. dir need not exist yet.
-func isWithin(dir string, folder os.FileInfo) bool {
-	for i := 0; i < 255; i++ {
-		dir = delta.RealRoot(dir)
-		if at, err := os.Stat(dir); err == nil && os.SameFile(at, folder) {
-			return true
-		}
-		up := filepath.Dir(dir)
-		if up == dir {
-			return false
-		}
-		dir = up
-	}
-	return false
 }
