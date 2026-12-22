@@ -103,6 +103,17 @@ class SyncAnswers(unittest.TestCase):
             stub.close()
         self.assertEqual(res, {"success": True, "outcome": "changed"})
 
+    def test_a_sync_nobody_asked_for_says_so_and_can_be_skipped(self):
+        stub = StubDaemon({"POST /api/games/hades/sync": (200, {"skipped": True, "reason": "autoSync disabled"})})
+        try:
+            by_a_hook = run(main.Plugin().sync_game("hades", True))
+            pressed = run(main.Plugin().sync_game("hades", False))
+        finally:
+            stub.close()
+        self.assertEqual(by_a_hook, {"success": True, "outcome": "skipped"})
+        self.assertEqual(pressed["outcome"], "skipped")
+        self.assertEqual([body for _, _, body in stub.seen], [{"automatic": True}, {}])
+
     def test_sync_all_no_longer_says_started_when_nothing_could_sync(self):
         offline = {"status": "error", "error": "no online peers available", "reason": "offline"}
         paused = {"status": "error", "error": "syncing is paused", "reason": "paused"}

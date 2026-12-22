@@ -80,7 +80,7 @@ interface DaemonStatus {
 /** A sync of one game: what it did, or why it did not happen. */
 interface SyncResult {
   success: boolean;
-  outcome?: "changed" | "in-sync" | "conflict" | "queued" | "waiting" | "timeout";
+  outcome?: "changed" | "in-sync" | "conflict" | "queued" | "skipped" | "waiting" | "timeout";
   reason?: "paused" | "held" | "offline" | "error";
   error?: string;
   /** For "waiting": what it waits on, said for the person. */
@@ -92,7 +92,9 @@ type Done = { success: boolean; error?: string };
 const getDaemonStatus = callable<[], DaemonStatus>("get_daemon_status");
 const getGames = callable<[], Record<string, Game>>("get_games");
 const syncAll = callable<[], { success: boolean; message: string }>("sync_all");
-const syncGame = callable<[game_id: string], SyncResult>("sync_game");
+/** automatic: nobody pressed anything for it, so a game that is set not to
+ *  sync by itself is left alone ("skipped"). */
+const syncGame = callable<[game_id: string, automatic: boolean], SyncResult>("sync_game");
 const startDaemon =
   callable<[], { success: boolean; alreadyRunning?: boolean; error?: string }>("start_daemon");
 const findGameByAppId =
@@ -330,7 +332,7 @@ function Content() {
   const onSyncOne = async (game: Game) => {
     setBusy(true);
     try {
-      toaster.toast({ title: game.name, body: syncSaid(await syncGame(game.id)) });
+      toaster.toast({ title: game.name, body: syncSaid(await syncGame(game.id, false)) });
       await refresh();
     } finally {
       setBusy(false);
@@ -657,6 +659,7 @@ function lifecycleSaid(res: SyncResult, when: "launch" | "exit"): string {
     // Not "in sync": at a launch, most often the game is being played on
     // another device, and this one is about to start on the save it has.
     if (res.outcome === "waiting") return res.detail || "Not synced yet";
+    if (res.outcome === "skipped") return "";
     return when === "exit" ? "Save synced" : "";
   }
   switch (res.reason) {
@@ -720,7 +723,7 @@ async function syncBeforeStart(game: Game): Promise<SyncResult> {
   const began = Date.now();
   const left = () => Math.max(0, LAUNCH_HOLD_MS - (Date.now() - began));
   const sync = (async () => {
-    const res = await syncGame(game.id);
+    const res = await syncGame(game.id, true);
     return res.success && res.outcome === "queued" ? queuedSyncDone(game.id, left()) : res;
   })();
   const timeout = new Promise<SyncResult>((resolve) =>
@@ -870,7 +873,7 @@ function registerLifecycleHooks(): () => void {
     // alongside the game starting.
     inFlight.add(appId);
     try {
-      const said = lifecycleSaid(await syncGame(game.id), "launch");
+      const said = lifecycleSaid(await syncGame(game.id, true), "launch");
       if (said) toaster.toast({ title: game.name, body: said });
     } finally {
       inFlight.delete(appId);
@@ -894,7 +897,7 @@ function registerLifecycleHooks(): () => void {
     // snapshot and syncs nothing, and this says how it went.
     inFlight.add(appId);
     try {
-      const said = lifecycleSaid(await syncGame(match.game.id), "exit");
+      const said = lifecycleSaid(await syncGame(match.game.id, true), "exit");
       if (said) toaster.toast({ title: match.game.name, body: said });
     } finally {
       inFlight.delete(appId);
