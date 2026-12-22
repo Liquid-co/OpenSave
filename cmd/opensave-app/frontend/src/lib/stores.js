@@ -8,6 +8,7 @@ import { createToasts, restoreKey } from './toasts.js';
 import { openSettings, closeSettings, settingsMenu } from './settingsmenu.js';
 import { restoreProgressText } from './restoreprogress.js';
 import { api } from './api.js';
+import { shownName, withShownNames } from './gamename.js';
 
 // In the reader's language, as of when it is said.
 const say = (key, params) => get(t)(key, params);
@@ -191,17 +192,22 @@ export function onCollections(fn) {
   collectionsIn = fn;
 }
 
+// Games under the names they are shown by (lib/gamename.js).
+const foundFromWire = (list) => (list ?? []).map((g) => ({ ...g, name: shownName(g.name) }));
+const calledHere = (id, name) => get(games)[id]?.name ?? shownName(name);
+const offersFromWire = (list) => (list ?? []).map((o) => ({ ...o, gameName: calledHere(o.gameId, o.gameName) }));
+
 /** Apply one WS message to the stores. */
 export function applyMessage(msg) {
   const { type, data } = msg;
   switch (type) {
     case 'init':
       settings.set(data.settings ?? null);
-      games.set(data.games ?? {});
+      games.set(withShownNames(data.games));
       applyPeersPayload(data, true);
       logEntries.set(data.logHistory ?? []);
-      cloudOffers.set(data.cloudOffers ?? []);
-      newGames.set(data.newGames ?? []);
+      cloudOffers.set(offersFromWire(data.cloudOffers));
+      newGames.set(foundFromWire(data.newGames));
       for (const g of data.newGames ?? []) newGamesSeen.add(g.savePath);
       syncPause.set(pauseFromWire(data.syncPause));
       collectionsIn(data.collections ?? []);
@@ -214,7 +220,7 @@ export function applyMessage(msg) {
       syncPause.set(pauseFromWire(data));
       break;
     case 'new-games': {
-      const found = data ?? [];
+      const found = foundFromWire(data);
       const fresh = found.filter((g) => !newGamesSeen.has(g.savePath));
       for (const g of found) newGamesSeen.add(g.savePath);
       newGames.set(found);
@@ -222,11 +228,11 @@ export function applyMessage(msg) {
       break;
     }
     case 'cloud-offers':
-      cloudOffers.set(data ?? []);
+      cloudOffers.set(offersFromWire(data));
       break;
     case 'snapshots-incomplete':
       // Sent once per run of discarded automatic snapshots, so no rate limit.
-      toast(incompleteSnapshotsMessage(data, get(t)), 'error', {
+      toast(incompleteSnapshotsMessage({ ...data, gameName: calledHere(data.gameId, data.gameName) }, get(t)), 'error', {
         game: data.gameId,
         action: { label: get(t)('common.open'), run: () => navigate('game', { gameId: data.gameId }) }
       });
@@ -239,19 +245,21 @@ export function applyMessage(msg) {
         toast('', 'success', {
           game: data.gameId,
           title: say('toast.cloudPulled'),
-          detail: say('toast.cloudPulledFrom', { name: data.gameName, device: data.deviceName })
+          detail: say('toast.cloudPulledFrom', { name: calledHere(data.gameId, data.gameName), device: data.deviceName })
         });
         toDesktop('cloudPulled', {
-          title: data.gameName,
+          title: calledHere(data.gameId, data.gameName),
           body: say('toast.cloudPulledBody', { device: data.deviceName }),
           game: get(games)[data.gameId]
         });
       }
       break;
-    case 'games-update':
-      games.set(data ?? {});
-      followRestores(data ?? {});
+    case 'games-update': {
+      const all = withShownNames(data);
+      games.set(all);
+      followRestores(all);
       break;
+    }
     case 'look':
       // Another device's look, taken here (lib/sharedlook.js uses it).
       lookEvent.set(data ?? null);

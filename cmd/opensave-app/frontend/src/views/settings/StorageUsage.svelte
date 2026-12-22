@@ -9,6 +9,7 @@
   import { api, coverURL } from '../../lib/api.js';
   import { askConfirm, navigate, toast, gameList } from '../../lib/stores.js';
   import { fmtSize } from '../../lib/format.js';
+  import { shownName, shownNames } from '../../lib/gamename.js';
   import { whenLabel } from '../../lib/snapshots.js';
   import { t } from '../../lib/i18n.js';
 
@@ -19,7 +20,15 @@
 
   async function load() {
     try {
-      report = await api.get('/api/storage');
+      const r = await api.get('/api/storage');
+      const kept = r.games ?? [];
+      const names = shownNames(kept.map((g) => g.name));
+      const named = (id, name) => $gameList.find((g) => g.id === id)?.name ?? names[kept.findIndex((g) => g.gameId === id)] ?? shownName(name);
+      report = {
+        ...r,
+        games: kept.map((g) => ({ ...g, name: named(g.gameId, g.name) })),
+        biggest: (r.biggest ?? []).map((s) => ({ ...s, gameName: named(s.gameId, s.gameName) }))
+      };
       error = '';
     } catch (e) {
       error = e.message;

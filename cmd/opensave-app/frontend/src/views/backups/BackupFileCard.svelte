@@ -85,7 +85,8 @@
 
 <style>
   .file {
-    --gold: #c9a24a;
+    /* The button's gold, light enough for dark words on it in either theme. */
+    --gold: #d8b052;
     --on-gold: #1d1608;
     padding: 24px 20px 20px;
     display: flex;
@@ -96,10 +97,6 @@
     background:
       radial-gradient(120% 70% at 50% 0%, rgba(201, 162, 74, 0.14), rgba(201, 162, 74, 0) 70%),
       var(--bg-raised);
-  }
-  :global([data-theme='light']) .file {
-    --gold: #a27a22;
-    --on-gold: #fff;
   }
   /* The cartridge: a shell, a grip, a label of your covers, gold pins. */
   .cart {

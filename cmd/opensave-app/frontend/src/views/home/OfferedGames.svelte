@@ -9,13 +9,16 @@
   // moved afterwards.
   import { gameList, toast } from '../../lib/stores.js';
   import { withUndo, hiddenKeys } from '../../lib/undo.js';
+  import { shownNames } from '../../lib/gamename.js';
   import { api, native } from '../../lib/api.js';
   import { t, segments } from '../../lib/i18n.js';
 
   let offeredGames = [];
   async function load() {
     try {
-      offeredGames = (await api.get('/api/offered-games')) ?? [];
+      const offered = (await api.get('/api/offered-games')) ?? [];
+      const names = shownNames(offered.map((o) => o.name));
+      offeredGames = offered.map((o, i) => ({ ...o, name: names[i] }));
     } catch {
       offeredGames = [];
     }

@@ -332,7 +332,7 @@
     height: 15px;
     padding: 0 4px;
     border-radius: calc(8px * var(--round, 1));
-    background: var(--accent);
+    background: var(--accent-fill);
     color: var(--on-accent);
     font-size: 0.62rem;
     font-weight: 700;
@@ -384,11 +384,9 @@
   }
   .section {
     margin: 10px 8px 4px;
-    font-size: var(--text-xs);
+    font-size: var(--text-md);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--text-faint);
+    color: var(--text-dim);
   }
   .item {
     position: relative;
@@ -499,8 +497,6 @@
     justify-content: space-between;
   }
   .section-row .linklike {
-    text-transform: none;
-    letter-spacing: normal;
     font-weight: normal;
   }
   .row {

@@ -251,7 +251,7 @@
     color: var(--text-dim);
   }
   .dayhead.today {
-    color: var(--game-text, var(--accent-text));
+    color: var(--game-label, var(--accent-label));
     font-weight: 700;
     overflow: visible;
   }

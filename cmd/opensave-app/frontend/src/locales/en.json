@@ -406,7 +406,7 @@
   "newGames.listSep": ", ",
   "newGames.more": "{n} more",
   "newGames.review": "Review",
-  "newGames.subNothing": "nothing is tracked until you choose it",
+  "newGames.subNothing": "Nothing is tracked until you choose.",
   "newGames.titleMany": "{count} games have saves OpenSave isn't keeping yet",
   "newGames.titleOne": "{name} has saves OpenSave isn't keeping yet",
   "sidebar.inSession": "In session",
@@ -1302,7 +1302,7 @@
     "one": "1 day ago",
     "other": "{n} days ago"
   },
-  "timeAgo.onDate": "on {date}",
+  "timeAgo.onDate": "{date}",
   "timeAgo.never": "never",
   "notifications.event.gameLine": "{game}: {what}",
   "notifications.example.detail": "An example — this is how a save arriving from another device shows",

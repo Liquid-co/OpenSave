@@ -7,7 +7,11 @@
 // with one bright figure is that figure's colour, not brown. A cover with
 // next to no colour in it (black and white, grey) gives none, and the page
 // keeps the accent.
+//
+// And how light a cover is, for the picture behind the page (LibraryBackdrop).
 import { hsvToHex, accentFill, accentText, onAccent, hexToRgb, darken, lighten } from './appearance.js';
+import { LABEL_CONTRAST } from './colour.js';
+import { isDaemonURL } from './api.js';
 
 /**
  * The colour in RGBA pixels, or null when there is too little of it.
@@ -51,6 +55,30 @@ export function tintFromPixels(data) {
   return hsvToHex(hue, s, v);
 }
 
+// How light a cover may be behind a dark page, as the mean relative luminance
+// of its own pixels. Most covers are under it; a yellow or a snow-white one is
+// two or three times over, and lit the whole page rather than the top of it.
+const BACKDROP_LIGHT = 0.18;
+
+/**
+ * How far to hold a cover back when it is the page's backdrop: 1 for one dark
+ * enough as it is, less for a bright one, to multiply its brightness by. The
+ * colour stays; only the light goes.
+ */
+export function holdFromPixels(data) {
+  const linear = (v) => (v <= 10 ? v / 3294 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  let light = 0;
+  let pixels = 0;
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    light += 0.2126 * linear(data[i]) + 0.7152 * linear(data[i + 1]) + 0.0722 * linear(data[i + 2]);
+    pixels++;
+  }
+  const mean = pixels ? light / pixels : 0;
+  // Light goes roughly as brightness to the power of 2.2.
+  return mean > BACKDROP_LIGHT ? (BACKDROP_LIGHT / mean) ** (1 / 2.2) : 1;
+}
+
 /** The page's CSS variables for a colour, readable in the theme. */
 export function tintVars(hex, theme = 'dark') {
   const fill = accentFill(hex);
@@ -61,36 +89,53 @@ export function tintVars(hex, theme = 'dark') {
     '--game-fill': fill,
     '--game-on-fill': on,
     '--game-fill-hover': on === '#ffffff' ? darken(fill, 0.1) : lighten(fill, 0.1),
-    '--game-text': accentText(hex, theme)
+    '--game-text': accentText(hex, theme),
+    '--game-label': accentText(hex, theme, undefined, LABEL_CONTRAST)
   };
 }
 
-const cache = new Map();
-
-/**
- * A cover's colour (a hex), or null: read once per cover from a few dozen
- * pixels of it. The bytes are fetched, so the canvas is never tainted by an
- * image from another origin.
- */
-export function coverTint(url) {
-  if (!url) return Promise.resolve(null);
-  if (!cache.has(url)) cache.set(url, read(url));
-  return cache.get(url);
-}
-
-async function read(url) {
+// Each cover is read once: a few hundred pixels of it. The bytes are fetched,
+// so the canvas is never tainted by an image from another origin; null when
+// they cannot be.
+async function pixelsOf(url, w, h) {
   try {
     const res = await fetch(url);
     if (!res.ok) return null;
     const bitmap = await createImageBitmap(await res.blob());
     const canvas = document.createElement('canvas');
-    canvas.width = 24;
-    canvas.height = 36;
+    canvas.width = w;
+    canvas.height = h;
     const c = canvas.getContext('2d', { willReadFrequently: true });
-    c.drawImage(bitmap, 0, 0, 24, 36);
+    c.drawImage(bitmap, 0, 0, w, h);
     bitmap.close?.();
-    return tintFromPixels(c.getImageData(0, 0, 24, 36).data);
+    return c.getImageData(0, 0, w, h).data;
   } catch {
     return null;
   }
+}
+
+const once = (cache, url, read) => {
+  if (!cache.has(url)) cache.set(url, read());
+  return cache.get(url);
+};
+const tints = new Map();
+const holds = new Map();
+
+/** A cover's colour (a hex), or null. */
+export function coverTint(url) {
+  if (!url) return Promise.resolve(null);
+  return once(tints, url, async () => {
+    const data = await pixelsOf(url, 24, 36);
+    return data ? tintFromPixels(data) : null;
+  });
+}
+
+/** How far to hold a cover back as a backdrop (holdFromPixels), 1 when it
+ *  cannot be read: one of the reader's own from another site. */
+export function coverHold(url) {
+  if (!isDaemonURL(url)) return Promise.resolve(1);
+  return once(holds, url, async () => {
+    const data = await pixelsOf(url, 48, 22);
+    return data ? holdFromPixels(data) : 1;
+  });
 }

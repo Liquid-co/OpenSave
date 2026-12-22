@@ -9,6 +9,7 @@
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import { toast, backupProgressEvent } from '../../lib/stores.js';
   import { api, native, coverURL } from '../../lib/api.js';
+  import { shownName, shownNames } from '../../lib/gamename.js';
   import { t } from '../../lib/i18n.js';
   import Modal from '../../components/ui/Modal.svelte';
   import FileDown from 'lucide-svelte/icons/file-down';
@@ -23,7 +24,7 @@
   const dispatch = createEventDispatcher();
   const close = () => dispatch('close');
 
-  let items = null; // [{id,name,savePath,appId,cover,tracked}], null while loading
+  let items = null; // [{id,name,shown,savePath,appId,cover,tracked}], null while loading
   let sel = {};
   let exporting = false;
 
@@ -80,10 +81,12 @@
         .filter((d) => !(d.measured && d.fileCount === 0))
         .map((d) => ({
           id: d.id, name: d.name, savePath: d.savePath, appId: d.appId,
-          cover: portraitUrl(d.appId, d.name), tracked: false
+          cover: portraitUrl(d.appId, shownName(d.name)), tracked: false
         }));
       for (const g of tracked) sel[g.id] = true; // tracked pre-selected
-      items = [...tracked, ...detected];
+      const all = [...tracked, ...detected];
+      const names = shownNames(all.map((it) => it.name));
+      items = all.map((it, i) => ({ ...it, shown: names[i] }));
     } catch (e) {
       toast(e.message, 'error');
       close();
@@ -118,7 +121,7 @@
       let msg = $t('cloud.export.result', { n: res.exported });
       if (fromSnap) {
         msg += $t('cloud.export.fromSnap', {
-          games: fromSnap === 1 ? res.fromSnapshot[0].name : $t('cloud.export.gamesCount', { n: fromSnap })
+          games: fromSnap === 1 ? shownName(res.fromSnapshot[0].name) : $t('cloud.export.gamesCount', { n: fromSnap })
         });
       }
       if (skipped) msg += $t('cloud.export.skippedNote', { n: skipped });
@@ -161,7 +164,7 @@
           {#each items as it, i (it.id)}
             <div class="cell" style="--i: {Math.min(i, 16)}">
               <CoverTile
-                name={it.name}
+                name={it.shown}
                 title={it.savePath}
                 src={it.cover}
                 selected={!!sel[it.id]}

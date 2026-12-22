@@ -361,7 +361,7 @@
   "newGames.listSep": "、",
   "newGames.more": "還有 {n} 個",
   "newGames.review": "檢查",
-  "newGames.subNothing": "在你選擇之前不會追蹤任何內容",
+  "newGames.subNothing": "在你選擇之前不會追蹤任何內容。",
   "newGames.titleMany": "{count} 個遊戲有 OpenSave 尚未接管的存檔",
   "newGames.titleOne": "{name} 有 OpenSave 尚未接管的存檔",
   "sidebar.inSession": "遊戲中",

@@ -134,6 +134,11 @@ export function onAccent(hex) {
 // or a tick is not enough for the words on a primary button.
 export const TEXT_CONTRAST = 4.5;
 
+// What a coloured label at the smallest size needs against a plain card, when
+// it is drawn on the glass over a game's art: the art lightens the glass, and
+// this leaves the label TEXT_CONTRAST there.
+export const LABEL_CONTRAST = 6;
+
 /** The fill of a primary button: the accent itself where its label reads at
  *  4.5:1, and otherwise darkened (white label) or lightened (dark label) just
  *  enough. The violet's white label was 4.1:1 on it; this makes it 4.5:1. */

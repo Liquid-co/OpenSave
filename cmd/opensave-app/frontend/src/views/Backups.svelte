@@ -16,6 +16,7 @@
   import { api } from '../lib/api.js';
   import { restoreKey } from '../lib/toasts.js';
   import { providerConfigured } from '../lib/cloudproviders.js';
+  import { shownNames } from '../lib/gamename.js';
   import { gameState, SHELF_FILTERS, inFilter } from '../lib/backupsview.js';
   import { t } from '../lib/i18n.js';
   import Skeleton from '../components/ui/Skeleton.svelte';
@@ -59,7 +60,9 @@
     if (!configured || !on || !listable) return;
     reading = true;
     try {
-      overview = await api.get('/api/cloud/overview');
+      const found = (await api.get('/api/cloud/overview')) ?? [];
+      const names = shownNames(found.map((g) => g.gameName));
+      overview = found.map((g, i) => ({ ...g, gameName: $gameList.find((x) => x.id === g.gameId)?.name ?? names[i] }));
       readError = '';
     } catch (e) {
       readError = e.message;
