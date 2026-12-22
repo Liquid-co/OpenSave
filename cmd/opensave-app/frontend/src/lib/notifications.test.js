@@ -4,16 +4,19 @@ import {
   canDismiss,
   clearAllHappened,
   dismissOne,
+  exampleEvent,
   happened,
   incompleteSnapshotsMessage,
   loadCleared,
   loadSeenAt,
+  newsLines,
   notCleared,
   saveCleared,
   saveSeenAt,
   updateNews,
   waitingOnYou,
-  ARRIVAL_QUIET_MS
+  ARRIVAL_QUIET_MS,
+  NOTIFY_KINDS
 } from './notifications.js';
 import { translate } from './i18n.js';
 import en from '../locales/en.json';
@@ -21,6 +24,8 @@ import zhHans from '../locales/zh-Hans.json';
 import zhHant from '../locales/zh-Hant.json';
 
 const say = (key, params) => translate(en, key, params, new Intl.PluralRules('en'));
+const now = Date.UTC(2026, 8, 25, 12);
+const ago = (ms) => `${Math.round((now - ms) / 60_000)} min ago`;
 
 const games = {
   hades: { id: 'hades', name: 'Hades', branches: { main: { snapshots: [{ id: 's1', problem: 'damaged' }] } } },
@@ -84,7 +89,6 @@ describe('notifications', () => {
   });
 
   it('turns activity into events, unread since the bell was last opened', () => {
-    const now = Date.UTC(2026, 8, 25, 12);
     const items = [
       { kind: 'received', gameId: 'hades', device: 'Steam Deck', files: 2, atMs: now - 60_000 },
       { kind: 'sent', gameId: 'hades', device: 'Steam Deck', files: 2, atMs: now - 50_000 },
@@ -93,8 +97,53 @@ describe('notifications', () => {
       { kind: 'received', gameId: 'hades', device: 'Deck', files: 1, atMs: now - 30 * 86_400_000 }
     ];
     const ev = happened(items, games, now - 600_000, now);
-    expect(ev.map((e) => e.title)).toEqual(['Hades: got 2 files from Steam Deck', "Celeste: brought Laptop's newer save from the cloud"]);
+    expect(ev.map((e) => e.id)).toEqual([`received:hades:${now - 60_000}`, `cloud-pulled:celeste:${now - 3_600_000}`]);
     expect(ev.map((e) => e.unread)).toEqual([true, false]);
+    expect(newsLines(ev, say, ago, now).map((l) => [l.title, l.detail])).toEqual([
+      ['Hades got 2 files from Steam Deck', '1 min ago'],
+      ['Celeste came over from Laptop', 'From the cloud, 60 min ago']
+    ]);
+  });
+
+  it('says the same thing happening again once, with how often and since when', () => {
+    const at = (min, more) => ({ kind: 'conflict', gameId: 'hades', device: 'Steam Deck', atMs: now - min * 60_000, ...more });
+    const lines = (items, seenAt = 0) => newsLines(happened(items, games, seenAt, now), say, ago, now);
+    // Whichever device it was about, and with other things in between.
+    const [hades, celeste, ...rest] = lines([at(1), at(5, { gameId: 'celeste' }), at(20, { device: 'Laptop' }), at(90)], now - 10 * 60_000);
+    expect(rest).toEqual([]);
+    expect(hades).toMatchObject({ title: 'Hades needed a decision', times: '3 times', detail: 'Latest 1 min ago, first 90 min ago', unread: true });
+    expect(hades.ids).toEqual([`conflict:hades:${now - 60_000}`, `conflict:hades:${now - 20 * 60_000}`, `conflict:hades:${now - 90 * 60_000}`]);
+    expect(celeste).toMatchObject({ title: 'Celeste needed a decision', times: '', detail: '5 min ago', unread: true });
+    // Read once all of it is.
+    expect(lines([at(1), at(20)], now).map((l) => l.unread)).toEqual([false]);
+    // The same moment, twice: no need to say it twice.
+    expect(lines([at(20), at(20.1)])[0].detail).toBe('20 min ago');
+  });
+
+  it('keeps apart what came from different devices, and counts files only when they agree', () => {
+    const got = (device, files, more) => ({ kind: 'received', gameId: 'hades', device, files, bytes: 19_968, atMs: now - 60_000, ...more });
+    const titles = (...items) => newsLines(happened(items, games, 0, now), say, ago, now).map((l) => l.title);
+    expect(titles(got('Steam Deck', 1), got('Laptop', 1))).toEqual(['Hades got 1 file from Steam Deck', 'Hades got 1 file from Laptop']);
+    expect(titles(got('Steam Deck', 2), got('Steam Deck', 2))).toEqual(['Hades got 2 files from Steam Deck']);
+    expect(titles(got('Steam Deck', 2), got('Steam Deck', 5))).toEqual(['Hades got files from Steam Deck']);
+    expect(titles(got('Steam Deck', 2, { detail: 'in its "config" location' }), got('Steam Deck', 2))).toEqual(['Hades (config) got 2 files from Steam Deck', 'Hades got 2 files from Steam Deck']);
+    expect(newsLines(happened([got('Steam Deck', 1)], games, 0, now), say, ago, now)[0].detail).toBe('19.5 KB, 1 min ago');
+  });
+
+  it('says every kind of news in every language, with nothing left out', () => {
+    const items = NOTIFY_KINDS.flatMap((kind) => [
+      { kind, gameId: 'hades', device: 'Laptop', files: 2, bytes: 10, atMs: now - 1000, ...(kind === 'restored' ? { detail: 's1|2026-09-20T10:00:00Z' } : {}) },
+      { kind, gameId: 'celeste', device: 'Laptop', atMs: now - 2000 }
+    ]);
+    for (const [lang, catalog] of [['en', en], ['zh-Hans', zhHans], ['zh-Hant', zhHant]]) {
+      const tr = (key, params) => translate(catalog, key, params, new Intl.PluralRules(lang));
+      const lines = newsLines([exampleEvent(now), ...happened(items, games, 0, now)], tr, ago, now);
+      expect(lines).toHaveLength(items.length + 1);
+      for (const l of lines) {
+        expect(l.title).toMatch(/Hades|Celeste/);
+        expect(l.title + l.detail).not.toMatch(/[{}]|notifications\.|activity\.|undefined/);
+      }
+    }
   });
 
   it('remembers when the bell was opened', () => {

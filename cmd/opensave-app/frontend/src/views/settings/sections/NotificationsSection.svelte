@@ -22,7 +22,7 @@
   function showMe() {
     showing = true;
     toast($t('settings.notifications.demoToast'), 'info', { action: { label: $t('settings.notifications.demoAction'), run: () => {} } });
-    exampleEvents.update((list) => [exampleEvent($t), ...list]);
+    exampleEvents.update((list) => [exampleEvent(), ...list]);
     setTimeout(() => {
       playChime();
       toast($t('settings.notifications.chimeToast'), 'warning', { ttl: 9000 });

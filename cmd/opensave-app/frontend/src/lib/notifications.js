@@ -11,7 +11,8 @@
 // elsewhere, a restore — come from the activity history (lib/timeline.js)
 // and are unread until the bell has been opened since.
 import { writable } from 'svelte/store';
-import { describe } from './timeline.js';
+import { whenLabel } from './snapshots.js';
+import { fmtSize } from './format.js';
 
 /** Activity kinds worth a notification; the rest stay on the timeline. */
 export const NOTIFY_KINDS = ['received', 'cloud-pulled', 'deleted', 'restored', 'emptied', 'conflict'];
@@ -166,7 +167,8 @@ export function updateNews(update, t) {
 }
 
 /**
- * The things that happened, newest first, from the activity history.
+ * The things that happened, newest first, from the activity history: each
+ * its own, to be put into words by newsLines.
  * @param {object[]} items GET /api/activity items
  * @param {Record<string, object>} games
  * @param {number} seenAt when the bell was last opened (ms)
@@ -175,21 +177,70 @@ export function happened(items, games = {}, seenAt = 0, now = Date.now()) {
   const since = now - NOTIFY_DAYS * 86_400_000;
   return items
     .filter((it) => NOTIFY_KINDS.includes(it.kind) && it.atMs >= since && games[it.gameId])
-    .map((it) => {
-      const said = describe(it, new Date(now));
-      return {
-        id: `${it.kind}:${it.gameId}:${it.atMs}`,
-        gameId: it.gameId,
-        atMs: it.atMs,
-        tone: said.tone === 'warn' ? 'warn' : 'info',
-        // "Hades: got 3 files from Steam Deck" — but a sentence that opens
-        // with a device's name keeps it as it is.
-        title: `${games[it.gameId].name}: ${it.device && said.title.startsWith(it.device) ? said.title : said.title[0].toLowerCase() + said.title.slice(1)}`,
-        detail: said.detail,
-        unread: it.atMs > seenAt,
-        go: { view: 'game', params: { gameId: it.gameId } }
-      };
-    });
+    .map((it) => ({
+      ...it,
+      id: `${it.kind}:${it.gameId}:${it.atMs}`,
+      game: games[it.gameId].name,
+      unread: it.atMs > seenAt,
+      go: { view: 'game', params: { gameId: it.gameId } }
+    }));
+}
+
+/**
+ * What happened as the bell lists it, in the reader's words. The same thing
+ * happening to a game again is one line, with how many times and when it was
+ * first: a game played on the other device saves every few minutes, and would
+ * otherwise push out everything else. Take out what was cleared first
+ * (notCleared), or it is still counted.
+ * @param {(ms: number) => string} ago how long ago, in words
+ * @returns {{id: string, ids: string[], title: string, detail: string, times: string, unread: boolean, atMs: number, gameId?: string, go: object|null}[]}
+ */
+export function newsLines(events, t, ago, now = Date.now()) {
+  const same = new Map();
+  for (const e of events) {
+    // Which device it was about does not matter once it was decided.
+    const key = e.example ? 'example' : [e.kind, e.gameId, ...(e.kind === 'conflict' ? [] : [e.device, e.detail])].join('|');
+    same.set(key, [...(same.get(key) ?? []), e]);
+  }
+  return [...same.values()].map((all) => {
+    const [e] = all;
+    const line = { ...e, ids: all.map((x) => x.id), title: newsTitle(e, all.every((x) => x.files === e.files) ? e.files : 0, t, now), times: '', unread: all.some((x) => x.unread) };
+    if (e.example) return { ...line, detail: t('notifications.example.detail') };
+    const latest = ago(e.atMs);
+    if (all.length === 1) return { ...line, detail: [newsDetail(e, t), latest].filter(Boolean).join(', ') };
+    const first = ago(all[all.length - 1].atMs);
+    return { ...line, times: t('notifications.event.times', { n: all.length }), detail: first === latest ? latest : t('notifications.event.span', { latest, first }) };
+  });
+}
+
+function newsTitle(e, files, t, now) {
+  // One of the game's other save folders (internal/p2p/syncengine
+  // locationDetail) is named after the game: "Hades (config)".
+  const root = /^in its "(.+)" location$/.exec(e.detail ?? '')?.[1];
+  const params = { game: root ? `${e.game} (${root})` : e.game, device: e.device ?? t('notifications.waiting.anotherDevice'), n: files };
+  switch (e.kind) {
+    case 'received':
+      return t(files ? 'notifications.event.received' : 'notifications.event.receivedAny', params);
+    case 'deleted':
+      return t(files ? 'notifications.event.deleted' : 'notifications.event.deletedAny', params);
+    case 'cloud-pulled':
+      return t('notifications.event.cloudPulled', params);
+    case 'emptied':
+      return t('notifications.waiting.emptied', params);
+    case 'restored': {
+      // Its detail is the snapshot: its id, and when it was taken.
+      const at = (e.detail ?? '').split('|')[1];
+      return at ? t('notifications.event.restoredWhen', { ...params, when: whenLabel(at, new Date(now)) }) : t('notifications.event.restored', params);
+    }
+    default:
+      return t('notifications.event.conflict', params);
+  }
+}
+
+function newsDetail(e, t) {
+  if (e.kind === 'received') return e.bytes ? fmtSize(e.bytes) : '';
+  if (e.kind === 'cloud-pulled') return t('notifications.event.fromCloud');
+  return e.kind === 'emptied' && e.files ? t('notifications.event.keptElsewhere') : '';
 }
 
 const SEEN_KEY = 'opensave.notificationsSeenAt';
@@ -309,19 +360,10 @@ export function newGamesNote(found, t) {
   };
 }
 
-// Examples, from "Show me" in Settings → Notifications: entries in the bell
-// that look like the real thing, gone once the bell has been looked at.
+// Examples, from "Show me" in Settings → Notifications: a line in the bell
+// that looks like the real thing, gone once the bell has been looked at.
 export const exampleEvents = writable([]);
 
-export function exampleEvent(t, now = Date.now()) {
-  return {
-    id: `example:${now}`,
-    example: true,
-    atMs: now,
-    tone: 'info',
-    title: t('notifications.exampleTitle'),
-    detail: t('notifications.exampleDetail'),
-    unread: true,
-    go: null
-  };
+export function exampleEvent(now = Date.now()) {
+  return { id: `example:${now}`, example: true, kind: 'received', game: 'Hades', device: 'Steam Deck', files: 3, atMs: now, unread: true, go: null };
 }

@@ -1,7 +1,7 @@
 <script>
-  // The picture beside something that needs you: the game's cover, two newly
-  // found games' covers cut on a slant, or the device that is asking. Sized
-  // by --w and --h where it is used.
+  // The picture beside something that needs you, or that happened: the game's
+  // cover, two newly found games' covers cut on a slant, or the device that is
+  // asking. Sized by --w and --h where it is used.
   import Monitor from 'lucide-svelte/icons/monitor';
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
   import { games, newGames } from '../lib/stores.js';
@@ -10,8 +10,10 @@
   import CoverImage from './CoverImage.svelte';
   import DefaultCover from './ui/DefaultCover.svelte';
 
-  /** One of the things that need you (lib/needsyou.js). */
+  /** One of the things that need you (lib/needsyou.js), or of the news. */
   export let item;
+  /** Shown where there is no game to show. */
+  export let icon = null;
 
   $: game = item.gameId ? $games[item.gameId] : null;
   $: pictures = game
@@ -27,7 +29,7 @@
   {#each pictures as p, i (i)}
     <span class="art"><DefaultCover name={p.name} /><CoverImage src={p.src} alt="" /></span>
   {:else}
-    <svelte:component this={isHandheld(item.device) ? Gamepad2 : Monitor} size={18} />
+    <svelte:component this={icon ?? (isHandheld(item.device) ? Gamepad2 : Monitor)} size={18} />
   {/each}
 </span>
 

@@ -1295,13 +1295,33 @@
   },
   "timeAgo.onDate": "{date}",
   "timeAgo.never": "never",
-  "notifications.event.gameLine": "{game}: {what}",
-  "notifications.example.detail": "An example — this is how a save arriving from another device shows",
+  "notifications.event.received": {
+    "one": "{game} got 1 file from {device}",
+    "other": "{game} got {n} files from {device}"
+  },
+  "notifications.event.receivedAny": "{game} got files from {device}",
+  "notifications.event.cloudPulled": "{game} came over from {device}",
+  "notifications.event.fromCloud": "From the cloud",
+  "notifications.event.deleted": {
+    "one": "{game}: 1 file deleted, as on {device}",
+    "other": "{game}: {n} files deleted, as on {device}"
+  },
+  "notifications.event.deletedAny": "{game}: files deleted, as on {device}",
+  "notifications.event.restoredWhen": "{game} restored to {when}",
+  "notifications.event.restored": "{game} restored to a snapshot",
+  "notifications.event.keptElsewhere": "Kept on your other devices",
+  "notifications.event.conflict": "{game} needed a decision",
+  "notifications.event.span": "Latest {latest}, first {first}",
+  "notifications.event.times": {
+    "one": "{n} time",
+    "other": "{n} times"
+  },
+  "notifications.example.detail": "An example of a save arriving",
   "notifications.waiting.conflict": "{game}: choose a save",
   "notifications.waiting.conflictDetail": "Different here and on {device}",
   "notifications.waiting.locationDetail": "“{root}” is different here and on {device}",
   "notifications.waiting.emptied": "{game}: every save file deleted here",
-  "notifications.waiting.emptiedDetail": "Your other devices keep theirs until you choose",
+  "notifications.waiting.emptiedDetail": "Your other devices keep theirs for now",
   "notifications.waiting.pair": "{device} wants to pair",
   "notifications.waiting.pairDetail": "Approve it to start syncing",
   "notifications.waiting.offer": "{game}: newer save from {device}",
@@ -2250,8 +2270,6 @@
     "other": "{names} — track them to keep their saves in sync"
   },
   "newGames.noteMore": "{names} and {n} more",
-  "notifications.exampleTitle": "Hades: got 3 files from Steam Deck",
-  "notifications.exampleDetail": "An example — this is how a save arriving from another device shows",
   "restore.sum.changed": {
     "one": "1 file changes",
     "other": "{n} files change"
