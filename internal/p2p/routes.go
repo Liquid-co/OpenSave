@@ -688,7 +688,7 @@ func (e *Engine) ensureManifestGame(gameID string, q manifestGameQuery, peerID, 
 		if !e.alreadyOffered(gameID, peerID) {
 			e.Log("warn", fmt.Sprintf(
 				"a paired device asked to sync %q at %s, which this device does not know as a save folder — "+
-					"it is offered on Home instead, for you to place", q.Name, logging.Quote(localPath)))
+					"it is offered in the app instead, for you to place", q.Name, logging.Quote(localPath)))
 		}
 		return e.offerGame(gameID, peerID, q)
 	}

@@ -1089,7 +1089,7 @@ const relayUsage = `usage:
 // cmdPeerTrust lets a paired device choose the folders of games it syncs to
 // this one, or stops it — the Devices page's "Trust it to choose folders".
 // Off, such a game is tracked by itself only at a folder this device
-// recognises as its save, and waits on Home otherwise.
+// recognises as its save, and waits in the app otherwise.
 func cmdPeerTrust(args []string) int {
 	asJSON, args := jsonFlag(args)
 	if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
