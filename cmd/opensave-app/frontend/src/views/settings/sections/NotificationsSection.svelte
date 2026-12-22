@@ -42,37 +42,30 @@
   }
 
   const setPref = (key) => (e) => notifyPrefs.update((p) => ({ ...p, [key]: e.detail }));
-  const attention = Object.keys(NOTIFY_EVENTS).filter((k) => NOTIFY_EVENTS[k].kind === 'attention');
-  const messages = Object.keys(NOTIFY_EVENTS).filter((k) => NOTIFY_EVENTS[k].kind === 'message');
+  const kinds = ['attention', 'message'].map((kind) => ({
+    title: { attention: 'settings.notifications.attention', message: 'settings.notifications.message' }[kind],
+    events: Object.keys(NOTIFY_EVENTS).filter((k) => NOTIFY_EVENTS[k].kind === kind)
+  }));
 </script>
 
-<SettingGroup>
-  <SettingRow id="notifications" label={$t('settings.general.notifications')} hint={$t('settings.notifications.bellHint')}>
+{#each kinds as { title, events }}
+  <SettingGroup title={$t(title)}>
+    {#each events as key}
+      <SettingRow id="notify-{key}" label={$t('notifyPrefs.event.' + key)}>
+        <Switch checked={$notifyPrefs[key]} label={$t('notifyPrefs.event.' + key)} on:change={setPref(key)} />
+      </SettingRow>
+    {/each}
+  </SettingGroup>
+{/each}
+
+<SettingGroup title={$t('settings.notifications.outside')}>
+  <SettingRow id="desktopNotes" label={$t('settings.notifications.desktop')} hint={$t('settings.notifications.desktopHint')}>
+    <Switch checked={$notifyPrefs.desktop} label={$t('settings.notifications.desktop')} on:change={setPref('desktop')} />
+  </SettingRow>
+  <SettingRow id="quietWhilePlaying" label={$t('settings.notifications.quiet')} hint={$t('settings.notifications.quietHint')}>
+    <Switch checked={$notifyPrefs.quietWhilePlaying} label={$t('settings.notifications.quiet')} on:change={setPref('quietWhilePlaying')} />
+  </SettingRow>
+  <SettingRow id="notifications" label={$t('settings.notifications.example')}>
     <button class="btn small" disabled={showing} on:click={showMe}><BellRing size={14} />{$t('settings.notifications.showMe')}</button>
-  </SettingRow>
-</SettingGroup>
-
-<SettingGroup title={$t('settings.notifications.chimeLead')}>
-  {#each attention as key}
-    <SettingRow label={$t('notifyPrefs.event.' + key)}>
-      <Switch checked={$notifyPrefs[key]} label={$t('notifyPrefs.event.' + key)} on:change={setPref(key)} />
-    </SettingRow>
-  {/each}
-</SettingGroup>
-
-<SettingGroup title={$t('settings.notifications.messageLead')}>
-  {#each messages as key}
-    <SettingRow label={$t('notifyPrefs.event.' + key)}>
-      <Switch checked={$notifyPrefs[key]} label={$t('notifyPrefs.event.' + key)} on:change={setPref(key)} />
-    </SettingRow>
-  {/each}
-</SettingGroup>
-
-<SettingGroup>
-  <SettingRow id="desktopNotes" label={$t('settings.notifications.desktopCheckbox')} hint={$t('settings.notifications.desktopHint')}>
-    <Switch checked={$notifyPrefs.desktop} label={$t('settings.notifications.desktopCheckbox')} on:change={setPref('desktop')} />
-  </SettingRow>
-  <SettingRow id="quietWhilePlaying" label={$t('settings.notifications.quietCheckbox')} hint={$t('settings.notifications.quietHint')}>
-    <Switch checked={$notifyPrefs.quietWhilePlaying} label={$t('settings.notifications.quietCheckbox')} on:change={setPref('quietWhilePlaying')} />
   </SettingRow>
 </SettingGroup>

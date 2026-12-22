@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { get } from 'svelte/store';
 import { sectionFor, searchSettings, SETTINGS_INDEX, SECTIONS, settingsMenu, openSettings, closeSettings } from './settingsmenu.js';
 import en from '../locales/en.json';
+import hans from '../locales/zh-Hans.json';
+import hant from '../locales/zh-Hant.json';
 
 const t = (key) => en[key] ?? key;
 
@@ -25,16 +27,18 @@ describe('the menu', () => {
 });
 
 describe('SETTINGS_INDEX', () => {
-  it('names a section that exists and words the catalog has, for every setting', () => {
-    for (const e of SETTINGS_INDEX) {
-      expect(SECTIONS).toContain(e.section);
-      expect(en[e.label], e.label).toBeTruthy();
-      if (e.hint) expect(en[e.hint], e.hint).toBeTruthy();
+  it('names a section that exists and words every language has, for every setting', () => {
+    for (const catalog of [en, hans, hant]) {
+      for (const e of SETTINGS_INDEX) {
+        expect(SECTIONS).toContain(e.section);
+        for (const key of [e.label, e.words, e.hint, e.group].filter(Boolean)) expect(catalog[key], key).toBeTruthy();
+      }
+      for (const s of SECTIONS) expect(catalog[`settings.section.${s}`], s).toBeTruthy();
     }
-    for (const s of SECTIONS) {
-      expect(en[`settings.section.${s}`], s).toBeTruthy();
-      expect(en[`settings.section.${s}Hint`], s).toBeTruthy();
-    }
+  });
+  it('has no words for a setting that is not there', () => {
+    const known = new Set(SETTINGS_INDEX.map((e) => e.words));
+    expect(Object.keys(en).filter((k) => k.startsWith('settings.words.') && !known.has(k))).toEqual([]);
   });
   it('gives every setting its own id', () => {
     const ids = SETTINGS_INDEX.map((e) => e.id);
@@ -63,6 +67,41 @@ describe('searchSettings', () => {
     const zh = { 'settings.advanced.daemonPort': '守护进程端口' };
     const tz = (k) => zh[k] ?? t(k);
     expect(searchSettings('端口', tz).map((e) => e.id)).toContain('port');
+  });
+  // The rows say little; what they used to say, and what other apps call the
+  // same thing, still finds them.
+  it.each([
+    ['bandwidth', 'speedLimit'],
+    ['throttle', 'speedLimit'],
+    ['daemon', 'port'],
+    ['WebSocket', 'relayUrl'],
+    ['WAN', 'hostRelay'],
+    ['router', 'hostRelay'],
+    ['retention', 'maxAuto'],
+    ['prune', 'autoDelete'],
+    ['auto-delete', 'autoDelete'],
+    ['manual', 'maxManual'],
+    ['snapshots folder', 'snapshotsFolder'],
+    ['pre-sync', 'safetyFolder'],
+    ['checksum', 'canRestore'],
+    ['deduplicate', 'shareFiles'],
+    ['boot', 'startOnBoot'],
+    ['tray', 'startOnBoot'],
+    ['zoom', 'size'],
+    ['columns', 'tilesPerRow'],
+    ['exclude', 'excludePaths'],
+    ['scanner', 'scanPaths'],
+    ['translation', 'pathTranslation'],
+    ['pattern', 'pathTranslation'],
+    ['untrack', 'reset'],
+    ['reset tracking', 'reset'],
+    ['app id', 'matchByAppId'],
+    ['gamepad', 'controller'],
+    ['mute', 'quietWhilePlaying'],
+    ['conflict', 'notify-conflicts'],
+    ['donate', 'support']
+  ])('still finds a setting by an older or another name: %s', (asked, id) => {
+    expect(searchSettings(asked, t).map((e) => e.id)).toContain(id);
   });
   it('finds a setting by its section too, and nothing for nothing', () => {
     expect(searchSettings('controller', t).some((e) => e.section === 'controller')).toBe(true);

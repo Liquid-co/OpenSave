@@ -2,6 +2,7 @@
 // on top of wherever you are, and closed back to it. Its sections, which one
 // is open, and finding a setting by what it is called.
 import { writable } from 'svelte/store';
+import { NOTIFY_EVENTS } from './notifyprefs.js';
 
 /** The sections, in the order the menu lists them. */
 export const SECTIONS = ['general', 'appearance', 'sync', 'devices', 'cloud', 'notifications', 'storage', 'controller', 'advanced', 'about'];
@@ -29,69 +30,116 @@ export function closeSettings() {
 }
 
 /**
- * Every setting, by section, as the catalog names it: what search looks
- * through. Each id is also the row's anchor (`set-<id>`), so a result can
- * take you to it.
+ * Every setting, by section and by the group it sits in there, as the
+ * catalog names it — its label, and its line where it has one: what search
+ * looks through. Each id is the row's anchor too (`set-<id>`), so a result
+ * can take you to it.
+ *
+ * The rows say little, so each setting also has other words for itself in
+ * the catalog (`settings.words.<id>`), read only by search: what it used to
+ * be called, what other apps call it, what a row no longer spells out.
  */
+const eventsOf = (kind) => Object.fromEntries(Object.keys(NOTIFY_EVENTS).filter((k) => NOTIFY_EVENTS[k].kind === kind).map((k) => ['notify-' + k, ['notifyPrefs.event.' + k]]));
 export const SETTINGS_INDEX = [
-  ['general', 'language', 'settings.language'],
-  ['general', 'deviceName', 'settings.general.deviceName'],
-  ['general', 'deviceType', 'settings.general.deviceType', 'settings.general.typeHint'],
-  ['general', 'deviceId', 'settings.general.deviceId', 'settings.general.deviceIdHint'],
-  ['general', 'startOnBoot', 'settings.general.startOnBoot', 'settings.general.startOnBootHint'],
-  ['general', 'betas', 'settings.general.offerBetas', 'settings.general.betasStable'],
-  ['general', 'setupGuide', 'settings.general.setupGuide', 'settings.general.setupGuideHint'],
+  ['general', 'settings.general.thisDevice', {
+    deviceName: ['settings.general.deviceName'],
+    deviceType: ['settings.general.deviceType'],
+    deviceId: ['settings.general.deviceId']
+  }],
+  ['general', '', {
+    language: ['settings.language'],
+    startOnBoot: ['settings.general.startOnBoot', 'settings.general.startOnBootHint'],
+    betas: ['settings.general.offerBetas', 'settings.general.betasStable'],
+    setupGuide: ['settings.general.setupGuide']
+  }],
 
-  ['appearance', 'interface', 'settings.interface.classic', 'settings.interface.classicHint'],
-  ['appearance', 'theme', 'settings.appearance.themes', 'settings.appearance.themesHint'],
-  ['appearance', 'sameLook', 'settings.appearance.sameLook', 'settings.appearance.sameLookHint'],
-  ['appearance', 'lightDark', 'settings.appearance.lightDark', 'settings.appearance.lightDarkHint'],
-  ['appearance', 'accent', 'settings.appearance.accent'],
-  ['appearance', 'coverColours', 'settings.appearance.coverColours', 'settings.appearance.coverColoursHint'],
-  ['appearance', 'backdrop', 'settings.appearance.backdrop'],
-  ['appearance', 'backdropCycle', 'settings.appearance.backdropCycle', 'settings.appearance.backdropCycleHint'],
-  ['appearance', 'sidebar', 'settings.appearance.sidebar'],
-  ['appearance', 'size', 'settings.appearance.size'],
-  ['appearance', 'animations', 'settings.appearance.animations', 'settings.appearance.animationsHint'],
-  ['appearance', 'library', 'settings.general.library', 'settings.general.libraryHint'],
+  ['appearance', '', { interface: ['settings.interface.classic', 'settings.interface.classicHint'] }],
+  ['appearance', 'settings.appearance.themes', {
+    theme: ['settings.appearance.themes'],
+    lightDark: ['settings.appearance.lightDark'],
+    accent: ['settings.appearance.accent'],
+    coverColours: ['settings.appearance.coverColours', 'settings.appearance.coverColoursHint'],
+    sameLook: ['settings.appearance.sameLook', 'settings.appearance.sameLookHint']
+  }],
+  ['appearance', 'settings.appearance.layout', {
+    backdrop: ['settings.appearance.backdrop'],
+    backdropCycle: ['settings.appearance.backdropCycle', 'settings.appearance.backdropCycleHint'],
+    sidebar: ['settings.appearance.sidebar'],
+    size: ['settings.appearance.size'],
+    animations: ['settings.appearance.animations']
+  }],
+  ['appearance', 'settings.general.library', {
+    library: ['home.viewOptions.covers'],
+    tilesPerRow: ['home.viewOptions.tilesPerRow'],
+    tileSize: ['home.viewOptions.tileSize'],
+    recentRow: ['home.viewOptions.overview']
+  }],
 
-  ['sync', 'autoSyncOnTrack', 'settings.sync.autoSyncOnTrack'],
-  ['sync', 'detectNewGames', 'settings.sync.detectNewGames', 'settings.sync.detectNewGamesHint'],
-  ['sync', 'matchByAppId', 'settings.sync.matchByAppId', 'settings.sync.matchByAppIdHint'],
-  ['sync', 'unknownGame', 'settings.sync.unknownGameLabel', 'settings.sync.unknownGameHint'],
-  ['sync', 'speedLimit', 'settings.sync.bandwidthLimit', 'settings.sync.speedHint'],
+  ['sync', 'settings.sync.newGames', {
+    autoSyncOnTrack: ['settings.sync.autoSyncOnTrack'],
+    detectNewGames: ['settings.sync.detectNewGames', 'settings.sync.detectNewGamesHint'],
+    unknownGame: ['settings.sync.unknownGameLabel', 'settings.sync.unknownGameMore']
+  }],
+  ['sync', 'settings.sync.acrossDevices', {
+    matchByAppId: ['settings.sync.matchByAppId', 'settings.sync.matchByAppIdHint'],
+    speedLimit: ['settings.sync.bandwidthLimit', 'settings.sync.speedHint']
+  }],
 
-  ['devices', 'relayUrl', 'settings.sync.relayUrl'],
-  ['devices', 'hostRelay', 'settings.sync.hostRelay', 'settings.sync.hostRelayHint'],
+  ['devices', '', { pairing: ['settings.devices.pairing'] }],
+  ['devices', 'settings.sync.relay', {
+    relayUrl: ['settings.sync.relayUrl', 'settings.sync.relayUrlMore'],
+    hostRelay: ['settings.sync.hostRelay', 'settings.sync.hostRelayHint']
+  }],
 
-  ['cloud', 'cloudBackup', 'home.cloudBackup', 'settings.sync.cloudBackupHint'],
+  ['cloud', '', { cloudBackup: ['home.cloudBackup'] }],
 
-  ['notifications', 'notifications', 'settings.general.notifications', 'settings.notifications.bellHint'],
-  ['notifications', 'desktopNotes', 'settings.notifications.desktopCheckbox', 'settings.notifications.desktopHint'],
-  ['notifications', 'quietWhilePlaying', 'settings.notifications.quietCheckbox', 'settings.notifications.quietHint'],
+  ['notifications', 'settings.notifications.attention', eventsOf('attention')],
+  ['notifications', 'settings.notifications.message', eventsOf('message')],
+  ['notifications', 'settings.notifications.outside', {
+    desktopNotes: ['settings.notifications.desktop', 'settings.notifications.desktopHint'],
+    quietWhilePlaying: ['settings.notifications.quiet', 'settings.notifications.quietHint'],
+    notifications: ['settings.notifications.example']
+  }],
 
-  ['storage', 'spaceUsed', 'settings.storage.spaceUsed'],
-  ['storage', 'canRestore', 'settings.storage.canRestore'],
-  ['storage', 'snapshotsFolder', 'settings.storage.snapshotsFolder', 'settings.storage.snapshotsFolderHint'],
-  ['storage', 'safetyFolder', 'settings.storage.safetyFolder', 'settings.storage.safetyFolderHint'],
-  ['storage', 'autoDelete', 'settings.storage.autoDelete', 'settings.storage.autoDeleteHint'],
-  ['storage', 'maxAuto', 'settings.storage.maxAuto', 'settings.storage.maxAutoHint'],
-  ['storage', 'maxManual', 'settings.storage.maxManual'],
-  ['storage', 'applyLimits', 'settings.storage.applyLimits', 'settings.storage.applyLimitsHint'],
+  ['storage', '', {
+    spaceUsed: ['settings.storage.spaceUsed'],
+    shareFiles: ['settings.storageUsage.shareLabel', 'settings.storageUsage.shareHint'],
+    canRestore: ['settings.storage.canRestore'],
+    checkEvery: ['settings.snapshotChecks.checkAuto']
+  }],
+  ['storage', 'settings.storage.keep', {
+    maxAuto: ['settings.storage.maxAuto', 'settings.storage.maxAutoHint'],
+    maxManual: ['settings.storage.maxManual'],
+    applyLimits: ['settings.storage.applyLimits', 'settings.storage.applyLimitsHint'],
+    autoDelete: ['settings.storage.autoDelete', 'settings.storage.autoDeleteHint']
+  }],
+  ['storage', 'settings.storage.folders', {
+    snapshotsFolder: ['settings.storage.snapshotsFolder'],
+    safetyFolder: ['settings.storage.safetyFolder', 'settings.storage.safetyFolderHint']
+  }],
 
-  ['controller', 'deckLayout', 'settings.controller.deckLayout', 'settings.controller.deckLayoutHint'],
-  ['controller', 'controller', 'settings.general.controller', 'settings.controller.hint'],
+  ['controller', '', {
+    controller: ['settings.controller.use'],
+    deckLayout: ['settings.controller.deckLayout', 'settings.controller.deckLayoutHint'],
+    controllerButtons: ['settings.controller.buttonsAria']
+  }],
 
-  ['advanced', 'port', 'settings.advanced.daemonPort', 'settings.advanced.daemonPortHint'],
-  ['advanced', 'pathTranslation', 'settings.advanced.pathTranslation', 'settings.advanced.pathTranslationHint'],
-  ['advanced', 'scanPaths', 'settings.storage.scanPaths', 'settings.storage.scanPathsHint'],
-  ['advanced', 'excludePaths', 'settings.storage.excludePaths', 'settings.storage.excludePathsHint'],
-  ['advanced', 'reset', 'settings.reset.title', 'settings.reset.hint'],
+  ['advanced', 'settings.advanced.finding', {
+    scanPaths: ['settings.storage.scanPaths', 'settings.storage.scanPathsHint'],
+    excludePaths: ['settings.storage.excludePaths']
+  }],
+  ['advanced', 'settings.advanced.betweenDevices', {
+    pathTranslation: ['settings.advanced.pathTranslation', 'settings.advanced.pathTranslationMore'],
+    port: ['settings.advanced.daemonPort', 'settings.advanced.daemonPortHint']
+  }],
+  ['advanced', 'settings.reset.title', { reset: ['settings.reset.label', 'settings.reset.hint'] }],
 
-  ['about', 'version', 'settings.about.version'],
-  ['about', 'support', 'settings.support.title', 'settings.support.lede'],
-  ['about', 'discord', 'settings.about.discord']
-].map(([section, id, label, hint = '']) => ({ section, id, label, hint }));
+  ['about', '', {
+    version: ['settings.about.version'],
+    support: ['settings.support.title', 'settings.support.lede'],
+    discord: ['settings.about.discord']
+  }]
+].flatMap(([section, group, rows]) => Object.entries(rows).map(([id, [label, hint = '']]) => ({ section, group, id, label, hint, words: 'settings.words.' + id })));
 
 // Whether `text` has a word starting with `word`: "port" finds "Daemon
 // port", not "Support". Writing without spaces between words (Chinese,
@@ -104,10 +152,10 @@ function hasWord(text, word) {
 }
 
 /**
- * The settings whose name, explanation or section has every word of `query`
- * — at the start of one of its words — those matching by name first, then
- * in the menu's order. `t` translates a catalog key: search reads what is
- * on the screen, in the language it is in.
+ * The settings whose name, line, group, section or other words have every
+ * word of `query` — at the start of one of theirs — those matching by name
+ * first, then in the menu's order. `t` translates a catalog key: search
+ * reads the language the app is in.
  */
 export function searchSettings(query, t, index = SETTINGS_INDEX) {
   const words = String(query ?? '')
@@ -118,7 +166,11 @@ export function searchSettings(query, t, index = SETTINGS_INDEX) {
   const found = [];
   index.forEach((entry, order) => {
     const name = t(entry.label).toLocaleLowerCase();
-    const rest = `${entry.hint ? t(entry.hint) : ''} ${t(`settings.section.${entry.section}`)}`.toLocaleLowerCase();
+    const rest = [entry.hint, entry.words, entry.group, 'settings.section.' + entry.section]
+      .filter(Boolean)
+      .map((key) => t(key))
+      .join(' ')
+      .toLocaleLowerCase();
     if (!words.every((w) => hasWord(name, w) || hasWord(rest, w))) return;
     const byName = words.every((w) => hasWord(name, w));
     found.push({ ...entry, byName, order });

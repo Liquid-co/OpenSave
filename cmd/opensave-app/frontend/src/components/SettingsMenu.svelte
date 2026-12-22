@@ -1,8 +1,9 @@
 <script>
   // Settings, as a menu over the app (the SettingsV3 board): the sections
   // down the left with a search over every setting, the open section on the
-  // right as rows — what each is, its control beside it. It opens over
-  // whatever page you are on and closes back to it (lib/settingsmenu.js).
+  // right as rows — what each is, its control beside it, and as few words as
+  // that takes (components/ui/SettingRow.svelte). It opens over whatever page
+  // you are on and closes back to it (lib/settingsmenu.js).
   //
   // Every change saves itself (lib/autosave.js): a switch or a choice at
   // once, typed text when you leave the box or press Enter. `draft` is what
@@ -48,6 +49,7 @@
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
   import Wrench from 'lucide-svelte/icons/wrench';
   import Info from 'lucide-svelte/icons/info';
+  import ChevronRight from 'lucide-svelte/icons/chevron-right';
 
   /** The Steam Deck layout's Settings (lib/decklayout.js): a page of its own
    *  under the tabs rather than a menu over the app, made to be worked from a
@@ -200,7 +202,7 @@
   let query = '';
   let searchEl;
   // Rows the Steam Deck layout does not show are not found on it either.
-  const NOT_ON_DECK = new Set(['sidebar', 'library']);
+  const NOT_ON_DECK = new Set(['sidebar', 'library', 'tilesPerRow', 'tileSize', 'recentRow']);
   $: results = searchSettings(query, $t).filter((r) => !(page && NOT_ON_DECK.has(r.id)));
   function goTo(entry) {
     query = '';
@@ -268,7 +270,7 @@
     if (!page) return;
     await tick();
     await tick();
-    const first = body?.querySelector('button:not([disabled]), input:not([disabled]):not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])');
+    const first = body?.querySelector('button:not([disabled], [data-more]), input:not([disabled]):not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])');
     (first ?? sectionsEl?.querySelector(`[data-section="${section}"]`))?.focus();
     first?.scrollIntoView({ block: 'center' });
   }
@@ -323,7 +325,6 @@
           {:else}
             {#key section}
               <h3 in:rise={{ y: 4 }}>{$t('settings.section.' + section)}</h3>
-              <p in:rise={{ y: 4, delay: 30 }}>{$t(`settings.section.${section}Hint`)}</p>
             {/key}
           {/if}
         </div>
@@ -344,7 +345,7 @@
         {#if !page}<button class="shut" title={$t('settings.menu.close')} aria-label={$t('settings.menu.close')} on:click={close}><X size={18} /></button>{/if}
       </header>
 
-      <div class="body" bind:this={body} on:change={saveNow} on:keydown={(e) => e.key === 'Enter' && e.target.matches('input') && saveNow()} role="presentation">
+      <div class="body" data-settings-body bind:this={body} on:change={saveNow} on:keydown={(e) => e.key === 'Enter' && e.target.matches('input') && saveNow()} role="presentation">
         {#if !draft}
           <Skeleton kind="cards" count={3} />
         {:else if query}
@@ -354,7 +355,7 @@
                 <span class="r-icon"><svelte:component this={ICONS[r.section]} size={15} /></span>
                 <span class="r-words">
                   <span class="r-name">{$t(r.label)}</span>
-                  <span class="r-where">{$t('settings.menu.found', { section: $t('settings.section.' + r.section) })}</span>
+                  <span class="r-where">{$t('settings.section.' + r.section)}{#if r.group}<ChevronRight size={12} />{$t(r.group)}{/if}</span>
                 </span>
               </button>
             {:else}
@@ -493,6 +494,9 @@
     color: var(--text);
     font-weight: 600;
   }
+  .sections button :global(svg) {
+    flex: none;
+  }
   .sections button.on :global(svg) {
     color: var(--accent-text);
   }
@@ -521,9 +525,9 @@
   header {
     flex: none;
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 16px;
-    padding: 20px 20px 16px 26px;
+    padding: 14px 20px 14px 26px;
     border-bottom: 1px solid var(--border);
   }
   .titles {
@@ -534,18 +538,12 @@
     font-size: var(--text-lg);
     font-weight: 600;
   }
-  .titles p {
-    margin-top: 2px;
-    font-size: var(--text-md);
-    color: var(--text-dim);
-  }
   .state {
     display: flex;
     align-items: center;
     gap: 6px;
     min-width: 0;
-    max-width: 40%;
-    padding-top: 6px;
+    max-width: 50%;
     font-size: var(--text-sm);
     color: var(--text-faint);
   }
@@ -591,7 +589,7 @@
   .section {
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    gap: 24px;
     animation: section-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
   @keyframes section-in {
@@ -643,6 +641,9 @@
     font-weight: 600;
   }
   .r-where {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     font-size: var(--text-sm);
     color: var(--text-faint);
   }
@@ -654,7 +655,22 @@
   /* A narrow window: the sections take less room. */
   @container app (max-width: 820px) {
     .side {
-      width: 200px;
+      width: 232px;
+      padding-left: 10px;
+      padding-right: 10px;
+    }
+    .sections button {
+      gap: 10px;
+      padding: 0 10px;
+      white-space: nowrap;
+    }
+    .body {
+      padding-left: 18px;
+      padding-right: 18px;
+    }
+    header {
+      padding-left: 22px;
+      padding-right: 14px;
     }
   }
 
