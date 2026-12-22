@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { peerWhere, gamesOnBoth, recentWith, isOlder, homeRelayAddress, syncingWith } from './devicesview.js';
+import { peerWhere, gamesOnBoth, recentWith, coversAcross, isOlder, homeRelayAddress, syncingWith } from './devicesview.js';
 
 describe('peerWhere', () => {
   it('tells this network, the internet and offline apart', () => {
@@ -27,13 +27,38 @@ describe('gamesOnBoth', () => {
 describe('recentWith', () => {
   it('keeps the latest files sent to or received from that device', () => {
     const items = [
-      { kind: 'sent', device: 'Deck', atMs: 1 },
-      { kind: 'received', device: 'Deck', atMs: 3 },
-      { kind: 'snapshot', device: 'Deck', atMs: 9 },
-      { kind: 'sent', device: 'Laptop', atMs: 5 },
-      { kind: 'sent', device: 'Deck', atMs: 2 }
+      { kind: 'sent', device: 'Deck', gameId: 'a', atMs: 1 },
+      { kind: 'received', device: 'Deck', gameId: 'a', atMs: 3 },
+      { kind: 'snapshot', device: 'Deck', gameId: 'a', atMs: 9 },
+      { kind: 'sent', device: 'Laptop', gameId: 'a', atMs: 5 },
+      { kind: 'sent', device: 'Deck', gameId: 'b', atMs: 2 }
     ];
-    expect(recentWith(items, 'Deck').map((i) => i.atMs)).toEqual([3, 2]);
+    expect(recentWith(items, 'Deck')).toEqual([
+      { kind: 'received', gameId: 'a', atMs: 3, n: 1 },
+      { kind: 'sent', gameId: 'b', atMs: 2, n: 1 }
+    ]);
+    expect(recentWith(items, 'Nobody')).toEqual([]);
+    expect(recentWith(null, 'Deck')).toEqual([]);
+  });
+  it('says a game that keeps going back and forth once each way, and how often', () => {
+    const day = 86_400_000;
+    const at = (d, kind, gameId) => ({ kind, device: 'Deck', gameId, atMs: d * day });
+    const items = [at(100, 'received', 'elden'), at(99, 'sent', 'elden'), at(98, 'received', 'elden'), at(97, 'received', 'hades'), at(96, 'sent', 'elden'), at(95, 'received', 'elden'),
+      // Longer ago than a week before the latest: not lately.
+      at(92, 'received', 'elden'), at(91, 'sent', 'tunic')];
+    expect(recentWith(items, 'Deck', 5).map((l) => [l.kind, l.gameId, l.n, l.atMs / day])).toEqual([
+      ['received', 'elden', 3, 100],
+      ['sent', 'elden', 2, 99],
+      ['received', 'hades', 1, 97]
+    ]);
+    // Even when the latest is long ago itself.
+    expect(recentWith([at(3, 'sent', 'tunic')], 'Deck')).toHaveLength(1);
+  });
+});
+
+describe('coversAcross', () => {
+  it('is five in little room, more in a lot', () => {
+    expect([undefined, 0, 350, 599, 600, 1240].map(coversAcross)).toEqual([5, 5, 5, 5, 6, 12]);
   });
 });
 

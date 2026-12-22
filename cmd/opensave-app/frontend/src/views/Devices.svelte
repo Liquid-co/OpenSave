@@ -110,7 +110,13 @@
         return;
       }
     }
-    run(() => api.post(`/api/peers/${peer.id}/choose-folders`, { allowed }), allowed ? $t('devices.canChooseFolders', { name: peer.name }) : $t('devices.noLongerChooses', { name: peer.name }));
+    // The switch says what is so: back it goes if that could not be saved.
+    const save = () =>
+      api.post(`/api/peers/${peer.id}/choose-folders`, { allowed }).catch((e) => {
+        box.checked = !allowed;
+        throw e;
+      });
+    run(save, allowed ? $t('devices.canChooseFolders', { name: peer.name }) : $t('devices.noLongerChooses', { name: peer.name }));
   }
   async function updateFrom(peer) {
     const ok = await askConfirm($t('devices.updateConfirmBody', { name: peer.name, version: peer.appVersion }), { title: $t('devices.updateConfirmTitle'), confirmText: $t('devices.updateConfirmText') });
@@ -159,7 +165,7 @@
         <button class="btn primary" on:click={() => (adding = 'nearby')}><Plus size={16} />{$t('devices.add.title')}</button>
       </div>
     {:else}
-      <section class="grid" aria-label={$t('devices.paired')}>
+      <section class="grid" class:one={pairedList.length === 1} aria-label={$t('devices.paired')}>
         {#each pairedList as peer (peer.id)}
           <div class="cell" animate:gatedFlip in:pop={{ start: 0.96 }}>
             <DeviceCard
@@ -167,6 +173,7 @@
               {items}
               myVersion={version}
               {busy}
+              wide={pairedList.length === 1}
               on:unpair={() => unpair(peer)}
               on:repair={() => repair(peer)}
               on:update={() => updateFrom(peer)}
@@ -249,6 +256,7 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+    container: devices / inline-size;
   }
   .side {
     flex: 1 1 300px;
@@ -287,6 +295,10 @@
   .here-name {
     font-weight: 600;
     font-size: var(--text-lg);
+    overflow-wrap: anywhere;
+  }
+  .here-name .cap {
+    white-space: nowrap;
   }
   .cap {
     font-size: var(--text-sm);
@@ -298,6 +310,15 @@
     gap: 24px;
     margin: 0;
     flex-wrap: wrap;
+  }
+  /* No room for all of it on one line: the facts go under the name, and Rename
+     stays beside it rather than dropping under the picture on its own. */
+  @container devices (max-width: 660px) {
+    .here-facts {
+      order: 1;
+      flex-basis: 100%;
+      padding-left: 58px;
+    }
   }
   dt {
     font-size: var(--text-xs);
@@ -332,8 +353,14 @@
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
     gap: 14px;
   }
+  /* The only one has the row to itself (devices/DeviceCard `wide`). */
+  .grid.one {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .cell {
     display: grid;
+    /* No wider than its column, however long the device's name. */
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
   }
   .empty-paired {
