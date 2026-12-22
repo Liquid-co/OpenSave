@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -365,7 +366,9 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 	// Before the upload hook, so anything the upload does afterwards sees a
 	// record that already names this snapshot.
 	if m.OnCreated != nil {
-		m.OnCreated(snap, current)
+		// Not the game's save any more if a location was given another folder
+		// while this was being written: it is of the folder before.
+		m.OnCreated(snap, current && maps.Equal(folders, m.Store.FoldersSince(gameID)))
 	}
 
 	m.pruneRetention(game)

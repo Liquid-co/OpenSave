@@ -46,6 +46,13 @@ func (r *rootsTransport) FetchBlocks(ctx context.Context, peer Peer, ref FileRef
 	return r.fakeTransport.FetchBlocks(ctx, peer, ref, blockIndices, blockSize)
 }
 
+func (r *rootsTransport) DeleteRemote(ctx context.Context, peer Peer, ref FileRef) error {
+	if dir, ok := r.roots[ref.Root]; ok {
+		return os.Remove(filepath.Join(dir, filepath.FromSlash(ref.RelPath)))
+	}
+	return r.fakeTransport.DeleteRemote(ctx, peer, ref)
+}
+
 // stamps is the game's time with the peer, and the device's.
 func stamps(t *testing.T, env *engineEnv) (game, device string) {
 	t.Helper()

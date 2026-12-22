@@ -2,6 +2,8 @@ package syncengine
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -145,6 +147,87 @@ func TestCarriedOn(t *testing.T) {
 			},
 			func(*recordEnv) *SaveRecord {
 				return &SaveRecord{Snapshot: newer, Chain: []string{newer}, Exact: true}
+			}, "theirs"},
+		// An id is the millisecond a snapshot was taken in, and two devices can
+		// each take one in the same. What this device kept under it tells the
+		// two apart.
+		{"theirs is another save, under the id of the one here", nil,
+			func(r *recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: r.snap.ID, Chain: []string{r.snap.ID}, Exact: true}
+			}, ""},
+		{"ours carries on from another save, under the id of theirs",
+			func(r *recordEnv) {
+				write(r.t, r.localDir, "slot1.sav", "played on here")
+				r.record(store.CloudHead{Snapshot: newer, Chain: []string{r.snap.ID, newer}})
+			},
+			func(r *recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: r.snap.ID, Chain: []string{r.snap.ID}, Exact: true}
+			}, ""},
+		{"theirs has a file the save of that id here never had",
+			func(r *recordEnv) {
+				write(r.t, r.remoteDir, "slot1.sav", "v1")
+				write(r.t, r.remoteDir, "slot2.sav", "theirs alone")
+			},
+			func(r *recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: r.snap.ID, Chain: []string{r.snap.ID}, Exact: true}
+			}, ""},
+		{"theirs has files, and the save of that id here had none",
+			func(r *recordEnv) {
+				if err := os.Remove(filepath.Join(r.localDir, "slot1.sav")); err != nil {
+					r.t.Fatal(err)
+				}
+				snap, err := r.engine.Snapshots.Create("game1", "", true)
+				if err != nil {
+					r.t.Fatal(err)
+				}
+				r.snap = snap
+				r.record(store.CloudHead{Snapshot: snap.ID, Chain: []string{snap.ID}})
+			},
+			func(r *recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: r.snap.ID, Chain: []string{r.snap.ID}, Exact: true}
+			}, ""},
+		{"ours carries on from theirs, which is kept here too",
+			func(r *recordEnv) {
+				write(r.t, r.remoteDir, "slot1.sav", "v1")
+				write(r.t, r.localDir, "slot1.sav", "played on here")
+				r.record(store.CloudHead{Snapshot: newer, Chain: []string{r.snap.ID, newer}})
+			},
+			func(r *recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: r.snap.ID, Chain: []string{r.snap.ID}, Exact: true}
+			}, "theirs"},
+		// A file the peer's rules leave out is in the snapshot and not in what
+		// the peer serves. That is no other save.
+		{"ours carries on from theirs, which leaves out a file kept here",
+			func(r *recordEnv) {
+				write(r.t, r.localDir, "session.log", "not synced there")
+				snap, err := r.engine.Snapshots.Create("game1", "", true)
+				if err != nil {
+					r.t.Fatal(err)
+				}
+				write(r.t, r.remoteDir, "slot1.sav", "v1")
+				write(r.t, r.localDir, "slot1.sav", "played on here")
+				r.snap = snap
+				r.record(store.CloudHead{Snapshot: newer, Chain: []string{snap.ID, newer}})
+			},
+			func(r *recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: r.snap.ID, Chain: []string{r.snap.ID}, Exact: true}
+			}, "theirs"},
+		// The copy a sync keeps here of a peer's save goes by its snapshot's id,
+		// and can be of what the sync made of the two.
+		{"ours carries on from theirs, of which a sync kept a copy that differs",
+			func(r *recordEnv) {
+				if err := r.store.CreateSnapshot(store.Snapshot{ID: older, GameID: "game1", BranchName: "main",
+					Comment: MirrorCommentPrefix + "Deck", IsSystemAuto: true}); err != nil {
+					r.t.Fatal(err)
+				}
+				if err := r.store.RecordSnapshotFiles(older, []store.CapturedFile{{Path: "slot1.sav", Hash: "of another version"}}); err != nil {
+					r.t.Fatal(err)
+				}
+				write(r.t, r.localDir, "slot1.sav", "played on here")
+				r.record(store.CloudHead{Snapshot: r.snap.ID, Chain: []string{older, r.snap.ID}})
+			},
+			func(*recordEnv) *SaveRecord {
+				return &SaveRecord{Snapshot: older, Chain: []string{older}, Exact: true}
 			}, "theirs"},
 		{"the two parted", nil,
 			func(*recordEnv) *SaveRecord {

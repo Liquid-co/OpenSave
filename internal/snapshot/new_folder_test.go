@@ -3,8 +3,11 @@ package snapshot
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/opensave/opensave/internal/store"
 )
 
 // What the folder before this one held, and this one does not, was not deleted
@@ -87,6 +90,8 @@ func TestASnapshotCaughtByAFolderChangeIsOfTheOldFolder(t *testing.T) {
 		return open(p)
 	}
 	t.Cleanup(func() { openForArchive = open })
+	var isTheSave []bool
+	env.mgr.OnCreated = func(_ store.Snapshot, current bool) { isTheSave = append(isTheSave, current) }
 	for range 2 {
 		if _, err := env.mgr.Create("game1", "", true); err != nil {
 			t.Fatal(err)
@@ -95,6 +100,10 @@ func TestASnapshotCaughtByAFolderChangeIsOfTheOldFolder(t *testing.T) {
 	}
 	if !changed {
 		t.Fatal("setup: the folder was never changed")
+	}
+	// Nor is it the save the game has now.
+	if !slices.Equal(isTheSave, []bool{false, true}) {
+		t.Errorf("said to be the game's save: %v, want only the second", isTheSave)
 	}
 	if files, err := env.store.DeletedFiles("game1", ""); err != nil || len(files) != 0 {
 		t.Errorf("recorded as deleted: %v (%v), though they were never in this folder", files, err)

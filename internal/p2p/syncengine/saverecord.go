@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/opensave/opensave/internal/delta"
+	"github.com/opensave/opensave/internal/snapshot"
 	"github.com/opensave/opensave/internal/store"
 )
 
@@ -141,6 +142,63 @@ func (e *Engine) saveIs(gameID, snapID string, m delta.Manifest) bool {
 	return true
 }
 
+// anotherSave reports whether the save a peer says is snapshot snapID is not
+// the one this device knows by that id.
+//
+// An id is the millisecond a snapshot was taken in, and two devices can each
+// take one in the same: they do it a moment after a change, and the same save
+// location added on both is one change. Each then found the other at a save
+// its own carried on from. A file the other had and this one had never seen
+// read as deleted here, and this device had it deleted there; a save played on
+// elsewhere was replaced without a word.
+//
+// So the peer's files are held against what was kept here under the id: one
+// that is not among them, or not in that version, this device never held. One
+// kept here that the peer does not send says nothing, as its rules can leave
+// it out. Nor does an id nothing is kept under any more, or only the copy a
+// sync made (recordMirrorSnapshot): that can be of what the sync left here.
+func (e *Engine) anotherSave(gameID, snapID string, theirs delta.Manifest) bool {
+	if e.saveIs(gameID, snapID, theirs) {
+		return false
+	}
+	snap, err := e.Store.GetSnapshot(snapID)
+	if err != nil || strings.HasPrefix(snap.Comment, MirrorCommentPrefix) {
+		return false
+	}
+	recorded, err := e.Store.SnapshotFiles(snapID)
+	if err != nil {
+		return false
+	}
+	if len(recorded) == 0 {
+		// Of a snapshot of nothing no files are recorded either.
+		if n, err := snapshot.ArchiveFileCount(snap.ZipPath); err != nil || n > 0 {
+			return false
+		}
+	}
+	type place struct{ root, path string }
+	kept := make(map[place]string, len(recorded))
+	for _, f := range recorded {
+		kept[place{f.Root, delta.NormalizeRelPath(f.Path)}] = f.Hash
+	}
+	unknown := func(root string, files map[string]delta.FileEntry) bool {
+		for p, f := range files {
+			if kept[place{root, p}] != f.Hash {
+				return true
+			}
+		}
+		return false
+	}
+	if unknown(delta.PrimaryRoot, theirs.Files) {
+		return true
+	}
+	for name, root := range theirs.Extra {
+		if unknown(name, root.Files) {
+			return true
+		}
+	}
+	return false
+}
+
 // SaveIs is saveIs for the daemon.
 func (e *Engine) SaveIs(gameID, snapID string, m delta.Manifest) bool {
 	return e.saveIs(gameID, snapID, m)
@@ -195,7 +253,8 @@ func sameSave(a, b delta.Manifest) bool {
 // too, if it is old enough, but going back to it was a decision, made after;
 // read as merely behind, it would be undone without a word. Nor is the peer
 // behind at a save from before the two last synced: it had what came after,
-// and is back at this one some other way than by never having moved.
+// and is back at this one some other way than by never having moved. And
+// nothing is said by an id two saves go by (anotherSave).
 //
 // local and remote are filtered by this device's rules, as the rest of the
 // sync compares them.
@@ -207,9 +266,13 @@ func (e *Engine) carriedOn(ctx context.Context, game store.Game, local delta.Man
 	if err != nil || !found || ours.Snapshot == "" {
 		return base, "", false
 	}
-	if theirs.Exact && !theirs.PutBack && ours.CarriesOnFrom(theirs.Snapshot) &&
-		e.sinceTracked(game.ID, theirs.Snapshot) && e.sinceSynced(game.ID, peer.ID, theirs.Snapshot) {
-		return remote, "theirs", true
+	if theirs.Exact && ours.CarriesOnFrom(theirs.Snapshot) {
+		if e.anotherSave(game.ID, theirs.Snapshot, remote) {
+			return base, "", false
+		}
+		if !theirs.PutBack && e.sinceTracked(game.ID, theirs.Snapshot) && e.sinceSynced(game.ID, peer.ID, theirs.Snapshot) {
+			return remote, "theirs", true
+		}
 	}
 	if !ours.PutBack && theirs.carriesOnFrom(ours.Snapshot) {
 		whole, read := e.wholeSave(ctx, game, false)
