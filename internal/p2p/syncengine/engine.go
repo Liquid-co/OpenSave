@@ -1036,8 +1036,16 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	e.createPulledDirs(gameID, game, decision.DirsToPull)
 
 	// 8. Pull changed files.
+	//
+	// The copy kept of the save that arrives is of every location, and the
+	// others come last: then it is made after them.
+	given := remoteData
+	copyLater := len(decision.FilesToPull) > 0 && len(e.sharedRoots(gameID, remoteData)) > 0
+	if copyLater {
+		given.LatestSnapshot, given.SaveRecord = nil, nil
+	}
 	if len(decision.FilesToPull) > 0 {
-		if err := e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, remoteData, decision.FilesToPull); err != nil {
+		if err := e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, given, decision.FilesToPull); err != nil {
 			applied()
 			return Result{}, err
 		}
@@ -1130,6 +1138,15 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// the thing anyone actually opened the app about — is already settled and
 	// recorded before any of them is touched.
 	rootsAgree := e.syncExtraRoots(ctx, gameID, game, peer, remoteData)
+	if copyLater {
+		// Made in the middle of the sync it held the other locations as they
+		// were before it: going back to it put old settings beside a new save.
+		if done, err := e.Reading(context.WithoutCancel(ctx), gameID); err == nil {
+			e.mirrorSnapshot(gameID, game, peer, remoteData)
+			done()
+		}
+		e.notifySyncConfirmed(gameID) // the history has changed since the sync was announced
+	}
 	if !decision.HasPush() {
 		e.noteSameSave(ctx, gameID, peer, remoteData, false)
 	}
@@ -2095,13 +2112,7 @@ func (e *Engine) pullFiles(ctx context.Context, peer Peer, gameID string, game s
 	}
 
 	// Mirror the peer's latest snapshot locally so both sides share history.
-	if remoteSnap, ok := mirrorOf(remoteData); ok {
-		comment := MirrorCommentPrefix + peer.Name
-		if remoteSnap.Comment != "" {
-			comment += " (" + remoteSnap.Comment + ")"
-		}
-		e.recordMirrorSnapshot(gameID, game, peer, remoteSnap, comment, remoteData)
-	}
+	e.mirrorSnapshot(gameID, game, peer, remoteData)
 
 	// pulledFiles closes the same window on the pusher's side: until it
 	// records these paths, a local deletion of one of them is read as "new on
@@ -2285,6 +2296,20 @@ func fetchWithRetry(ctx context.Context, t Transport, peer Peer, ref FileRef,
 		}
 	}
 	return nil, lastErr
+}
+
+// mirrorSnapshot keeps a copy of a save that has arrived from a peer, under
+// the snapshot it is of there, if the peer said which.
+func (e *Engine) mirrorSnapshot(gameID string, game store.Game, peer Peer, remoteData ManifestResponse) {
+	remoteSnap, ok := mirrorOf(remoteData)
+	if !ok {
+		return
+	}
+	comment := MirrorCommentPrefix + peer.Name
+	if remoteSnap.Comment != "" {
+		comment += " (" + remoteSnap.Comment + ")"
+	}
+	e.recordMirrorSnapshot(gameID, game, peer, remoteSnap, comment, remoteData)
 }
 
 // recordMirrorSnapshot zips the (just-updated) local save under the peer's
