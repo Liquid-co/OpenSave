@@ -11,7 +11,9 @@
   import { withUndo, hiddenKeys } from '../../lib/undo.js';
   import { shownNames } from '../../lib/gamename.js';
   import { api, native } from '../../lib/api.js';
+  import { collapse } from '../../lib/motion.js';
   import { t, segments } from '../../lib/i18n.js';
+  import FolderBrowser from '../../components/FolderBrowser.svelte';
 
   let offeredGames = [];
   async function load() {
@@ -28,11 +30,22 @@
   // statement is the initial load.
   $: if ($gameList) load();
 
+  // The system's own picker in the app; the folder navigator in the browser
+  // build, which has no other.
+  const keyOf = (offer) => offer.gameId + offer.peerId;
+  let browsing = ''; // the offer a folder is being chosen for
   async function place(offer) {
+    if (!native.isWails()) {
+      browsing = browsing === keyOf(offer) ? '' : keyOf(offer);
+      return;
+    }
     const dir = await native.selectDirectory($t('home.offered.folderPrompt', { name: offer.name }));
-    if (!dir) return;
+    if (dir) placeIn(offer, dir);
+  }
+  async function placeIn(offer, dir) {
     try {
       await api.post(`/api/offered-games/${offer.gameId}/place`, { path: dir });
+      browsing = '';
       toast($t('home.offered.trackedToast', { name: offer.name }), 'success', { game: { name: offer.name, appId: offer.appId } });
       await load();
     } catch (e) {
@@ -58,7 +71,7 @@
   <div class="card offers">
     <h3>{$t('home.offered.title')}</h3>
     <p class="intro">{$t('home.offered.intro', { n: shownOffers.length })}</p>
-    {#each shownOffers as offer (offer.gameId + offer.peerId)}
+    {#each shownOffers as offer (keyOf(offer))}
       <div class="row">
         <div class="info">
           <strong>{offer.name}</strong>
@@ -73,6 +86,9 @@
           <button class="btn" on:click={() => decline(offer)}>{$t('home.offered.decline')}</button>
         </div>
       </div>
+      {#if browsing === keyOf(offer)}
+        <div transition:collapse><FolderBrowser on:pick={(e) => placeIn(offer, e.detail)} /></div>
+      {/if}
     {/each}
   </div>
 {/if}
