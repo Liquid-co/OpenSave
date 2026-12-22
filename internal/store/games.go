@@ -34,6 +34,11 @@ type Game struct {
 	SavePath     string `db:"save_path" json:"savePath"`
 	ActiveBranch string `db:"active_branch" json:"activeBranch"`
 	AutoSync     bool   `db:"auto_sync" json:"autoSync"`
+	// AutoSyncAt is when AutoSync was last chosen, on whichever device that
+	// was, in Unix milliseconds; 0 if it never was. The two change through
+	// SetAutoSync and TakeAutoSync only: UpdateGame writes neither
+	// (autosync.go).
+	AutoSyncAt int64 `db:"auto_sync_at" json:"-"`
 	// MaxSnapshots caps AUTOMATIC snapshots — the ones the watcher takes as
 	// the game saves. 0 or below keeps them all.
 	MaxSnapshots int `db:"max_snapshots" json:"maxSnapshots"`
@@ -197,7 +202,8 @@ func (s *Store) ListGames() ([]Game, error) {
 
 // UpdateGame overwrites the mutable fields of a game (settings/patch-style
 // update — id, save_path are updatable too since the UI allows relocating
-// a tracked save folder).
+// a tracked save folder). All but AutoSync, which other devices change too
+// (autosync.go).
 func (s *Store) UpdateGame(g Game) error {
 	return s.UpdateGameContext(context.Background(), g)
 }
@@ -268,7 +274,6 @@ func (s *Store) updateGame(ctx context.Context, g Game, moved bool) error {
 			name = :name,
 			save_path = :save_path,
 			active_branch = :active_branch,
-			auto_sync = :auto_sync,
 			max_snapshots = :max_snapshots,
 			max_manual_snapshots = :max_manual_snapshots,
 			app_id = :app_id,

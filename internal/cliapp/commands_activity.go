@@ -193,6 +193,16 @@ func activityLine(it daemon.ActivityItem) string {
 		return warnText("Every save file was deleted here")
 	case "conflict":
 		return warnText(fmt.Sprintf("Changed here and on %s at once", it.Device))
+	case "auto-sync-off":
+		if it.Device == "" {
+			return "Automatic sync turned off"
+		}
+		return fmt.Sprintf("%s turned automatic sync off", it.Device)
+	case "auto-sync-on":
+		if it.Device == "" {
+			return "Automatic sync turned back on"
+		}
+		return fmt.Sprintf("%s turned automatic sync back on", it.Device)
 	case "played":
 		if it.DurationMs > 0 {
 			return "Played for " + playLength(it.DurationMs)

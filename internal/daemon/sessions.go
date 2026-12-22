@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/opensave/opensave/internal/p2p/syncengine"
 	"github.com/opensave/opensave/internal/sessions"
 	"github.com/opensave/opensave/internal/store"
 )
@@ -425,7 +426,7 @@ func (d *Daemon) sessionEnded(gameID string, started, ended time.Time) {
 	// database after Stop had returned, and a game closed just before the app
 	// was raced its shutdown.
 	d.P2P.GoSync(func(ctx context.Context) {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		ctx, cancel := context.WithTimeout(syncengine.Automatic(ctx), 2*time.Minute)
 		defer cancel()
 		_, _ = d.P2P.SyncGame(ctx, gameID)
 	})

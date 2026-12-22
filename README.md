@@ -298,7 +298,7 @@ Every command accepts `--json` for scripting.
 | `add <number>` | Track the nth result from the last scan |
 | `remove <gameId>` | Stop tracking. Save files and snapshots stay on disk |
 | `untrack-all --yes` | Stop tracking everything (snapshots are kept) |
-| `game <gameId> set <key> <value>` | Per-game settings: `path`, `app-id`, `exe-path`, `cover-url`, `auto-sync`, `max-snapshots` |
+| `game <gameId> set <key> <value>` | Per-game settings: `path`, `app-id`, `exe-path`, `cover-url`, `auto-sync` (the same on all your devices), `max-snapshots` |
 | `locations <gameId> [add\|remove]` | A game's extra save folders, for a save split across more than one place |
 | `ignore <gameId> [add\|remove\|clear\|test]` | Files that shouldn't sync, written like a `.gitignore`. `test` answers "would this sync?" |
 | `launch <gameId>` | Start the game |

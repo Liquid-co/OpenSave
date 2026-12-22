@@ -559,6 +559,12 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 		writeError(w, status, err.Error())
 		return
 	}
+	if game.AutoSync != oldAutoSync {
+		if err := s.Daemon.SetAutoSync(gameID, game.AutoSync); err != nil {
+			writeError(w, notFoundToStatus(err), err.Error())
+			return
+		}
+	}
 	if game.Name != oldName {
 		s.Daemon.Log.Log("info", fmt.Sprintf("renamed %q to %q on this device", oldName, game.Name))
 	}

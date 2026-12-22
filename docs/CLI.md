@@ -436,7 +436,7 @@ with it.
 Per game:
 
 ```bash
-opensave game elden-ring set auto-sync false
+opensave game elden-ring set auto-sync false   # on all your devices; `sync` still works
 opensave game elden-ring set max-snapshots 50
 opensave game elden-ring set path /new/location
 ```

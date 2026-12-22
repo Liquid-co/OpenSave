@@ -92,8 +92,9 @@ type Result struct {
 	// still writing the game for a sync of its own; this one runs again when it
 	// has finished (settle.go). shape_mismatch: the save is one file on one
 	// device and a folder holding other files on the other, so nothing was
-	// synced (shape.go).
-	Status    string `json:"status"` // in_sync | updated | updated_bidirectional | deletions_synced | triggered_peer_pull | conflict | peer_missing | peer_awaiting_folder | peer_holding | peer_new_folder | peer_busy | shape_mismatch
+	// synced (shape.go). auto_sync_off: the peer has the game set not to sync
+	// by itself, so a sync nobody asked for ended there (autosync.go).
+	Status    string `json:"status"` // in_sync | updated | updated_bidirectional | deletions_synced | triggered_peer_pull | conflict | peer_missing | peer_awaiting_folder | peer_holding | peer_new_folder | peer_busy | shape_mismatch | auto_sync_off
 	Direction string `json:"direction"`
 	PeerID    string `json:"peerId,omitempty"`
 	PeerName  string `json:"peerName,omitempty"`
@@ -124,6 +125,10 @@ type Engine struct {
 	// OnHoldChanged fires when a game is held back because its save was
 	// emptied, or lets go of that (see hold.go). Optional.
 	OnHoldChanged func(gameID string)
+	// OnAutoSyncTaken fires when a game's "Sync automatically" switch was
+	// turned on or off here, as it is on that device (autosync.go). Called
+	// while the device waits for an answer, so not to be held up. Optional.
+	OnAutoSyncTaken func(gameID, peerID string, on bool)
 	// OnActivity fires for every event kept in the activity history
 	// (activity.go). Optional.
 	OnActivity func(ev store.ActivityEvent)
@@ -165,6 +170,9 @@ type Engine struct {
 	mu           sync.Mutex
 	activeSyncs  map[string]bool
 	pendingSyncs map[string]bool // a sync was requested while one ran
+	// askedSyncs is the games in pendingSyncs that somebody asked for a sync
+	// of, rather than OpenSave by itself (autosync.go).
+	askedSyncs map[string]bool
 	// busyFollowUps counts, per game, the re-runs in a row made because a peer
 	// was still writing (settle.go, maxBusyFollowUps).
 	busyFollowUps map[string]int
@@ -299,7 +307,38 @@ func (e *Engine) WaitSyncIdle(gameID string, d time.Duration) {
 	}
 }
 
-func (e *Engine) launchQueuedSync(gameID string, peers []Peer) {
+// queueLocked has the game synced again once what it is busy with now is done.
+// e.mu is held.
+func (e *Engine) queueLocked(ctx context.Context, gameID string) {
+	if e.pendingSyncs == nil {
+		e.pendingSyncs = map[string]bool{}
+	}
+	e.pendingSyncs[gameID] = true
+	if !IsAutomatic(ctx) {
+		if e.askedSyncs == nil {
+			e.askedSyncs = map[string]bool{}
+		}
+		e.askedSyncs[gameID] = true
+	}
+}
+
+// takeQueuedLocked takes a queued sync of the game off the queue, and counts
+// it as a follow-up until it has run (SyncBusy). asked is whether any of the
+// requests it stands for was somebody's. e.mu is held.
+func (e *Engine) takeQueuedLocked(gameID string) (rerun, asked bool) {
+	rerun, asked = e.pendingSyncs[gameID], e.askedSyncs[gameID]
+	delete(e.pendingSyncs, gameID)
+	delete(e.askedSyncs, gameID)
+	if rerun {
+		if e.followUps == nil {
+			e.followUps = map[string]int{}
+		}
+		e.followUps[gameID]++
+	}
+	return rerun, asked
+}
+
+func (e *Engine) launchQueuedSync(gameID string, peers []Peer, asked bool) {
 	e.Log("info", fmt.Sprintf("running queued follow-up sync for %s", gameID))
 	go func() {
 		defer func() {
@@ -311,6 +350,9 @@ func (e *Engine) launchQueuedSync(gameID string, peers []Peer) {
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
+		if !asked {
+			ctx = Automatic(ctx)
+		}
 		if e.OnlinePeers != nil {
 			peers = e.OnlinePeers()
 		}
@@ -320,7 +362,7 @@ func (e *Engine) launchQueuedSync(gameID string, peers []Peer) {
 					"it will go out on the next sync", gameID))
 			return
 		}
-		if _, err := e.SyncGame(ctx, gameID, peers); err != nil {
+		if _, err := e.SyncGame(ctx, gameID, peers); err != nil && !errors.Is(err, ErrAutoSyncOff) {
 			e.Log("warn", fmt.Sprintf("queued follow-up sync for %s: %v", gameID, err))
 		}
 	}()
@@ -333,15 +375,17 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 	if e.Paused != nil && e.Paused() {
 		return nil, ErrPaused
 	}
+	// Only the syncs somebody asks for, of a game that does not sync by
+	// itself (autosync.go).
+	if IsAutomatic(ctx) && !e.syncsAutomatically(gameID) {
+		return nil, ErrAutoSyncOff
+	}
 	// A topology reservation excludes new syncs; queue their intent
 	// before checking hold state to avoid waiting behind the write gate.
 	e.mu.Lock()
 	topologyChanging := e.topologyMutations[gameID]
 	if topologyChanging {
-		if e.pendingSyncs == nil {
-			e.pendingSyncs = make(map[string]bool)
-		}
-		e.pendingSyncs[gameID] = true
+		e.queueLocked(ctx, gameID)
 	}
 	e.mu.Unlock()
 	if topologyChanging {
@@ -360,10 +404,7 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 		e.mu.Lock()
 		changing := e.topologyMutations[gameID]
 		if changing {
-			if e.pendingSyncs == nil {
-				e.pendingSyncs = make(map[string]bool)
-			}
-			e.pendingSyncs[gameID] = true
+			e.queueLocked(ctx, gameID)
 		}
 		e.mu.Unlock()
 		if changing {
@@ -376,15 +417,12 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 	}
 	e.mu.Lock()
 	if e.topologyMutations[gameID] {
-		if e.pendingSyncs == nil {
-			e.pendingSyncs = make(map[string]bool)
-		}
-		e.pendingSyncs[gameID] = true
+		e.queueLocked(ctx, gameID)
 		e.mu.Unlock()
 		return nil, ErrSyncQueued
 	}
 	if e.activeSyncs[gameID] {
-		e.pendingSyncs[gameID] = true
+		e.queueLocked(ctx, gameID)
 		e.mu.Unlock()
 		return nil, ErrSyncQueued
 	}
@@ -393,18 +431,10 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 	defer func() {
 		e.mu.Lock()
 		delete(e.activeSyncs, gameID)
-		rerun := e.pendingSyncs[gameID]
-		delete(e.pendingSyncs, gameID)
-		if rerun {
-			// Counted until it has run (SyncBusy).
-			if e.followUps == nil {
-				e.followUps = map[string]int{}
-			}
-			e.followUps[gameID]++
-		}
+		rerun, asked := e.takeQueuedLocked(gameID)
 		e.mu.Unlock()
 		if rerun {
-			e.launchQueuedSync(gameID, onlinePeers)
+			e.launchQueuedSync(gameID, onlinePeers, asked)
 		}
 	}()
 
@@ -424,6 +454,12 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 			results[peer.ID] = res
 			busy = true
 			continue
+		}
+		if err == nil && res.Status == "auto_sync_off" {
+			// Turned off on that device, and so here now: nor is the game
+			// synced with the others.
+			results[peer.ID] = res
+			break
 		}
 		if errors.Is(err, errSaveUnwritable) {
 			// Said once when it was found (unwritable.go); waiting meanwhile.
@@ -481,7 +517,7 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 	if busy {
 		e.busyFollowUps[gameID]++
 		if e.busyFollowUps[gameID] <= maxBusyFollowUps {
-			e.pendingSyncs[gameID] = true
+			e.queueLocked(ctx, gameID)
 		} else {
 			delete(e.busyFollowUps, gameID)
 			gaveUp = true
@@ -586,6 +622,12 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// Which branch the peer is on, for the game page to say so. Only ever
 	// shown as "at the last sync"; a failure to note it changes nothing.
 	_ = e.Store.NotePeerBranch(gameID, peer.ID, remoteData.ActiveBranch, time.Now().UnixMilli())
+
+	// The answer may have been that the game does not sync by itself any more
+	// (autosync.go): then no save moves, unless somebody asked for this sync.
+	if IsAutomatic(ctx) && !e.syncsAutomatically(gameID) {
+		return Result{Status: "auto_sync_off", PeerID: peer.ID, PeerName: peer.Name}, nil
+	}
 
 	// One file here and a folder holding other files there, or the other way
 	// round: nothing is followed, compared or written, and it is said

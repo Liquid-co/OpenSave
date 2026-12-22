@@ -303,17 +303,10 @@ func (e *Engine) TryTopologyMutation(gameID string) (done func(), ok bool) {
 		delete(e.topologyMutations, gameID)
 		e.wakeLocked(gameID, g)
 		e.settleMu.Unlock()
-		rerun := e.pendingSyncs[gameID]
-		delete(e.pendingSyncs, gameID)
-		if rerun {
-			if e.followUps == nil {
-				e.followUps = map[string]int{}
-			}
-			e.followUps[gameID]++
-		}
+		rerun, asked := e.takeQueuedLocked(gameID)
 		e.mu.Unlock()
 		if rerun {
-			e.launchQueuedSync(gameID, nil)
+			e.launchQueuedSync(gameID, nil, asked)
 		}
 	}, true
 }

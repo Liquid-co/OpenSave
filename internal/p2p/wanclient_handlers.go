@@ -383,7 +383,8 @@ func (w *WanClient) routeRequest(ctx context.Context, msg RelayMessage) (int, an
 		route == lookRoute ||
 		route == "/unpair" ||
 		route == "/untrack" ||
-		route == "/retrack"
+		route == "/retrack" ||
+		route == autoSyncRoute
 
 	peer, pairedErr := w.engine.Store.GetPeer(from)
 	isPaired := pairedErr == nil
@@ -553,6 +554,14 @@ func (w *WanClient) routeRequest(ctx context.Context, msg RelayMessage) (int, an
 		}
 		return 200, map[string]any{"success": true}
 
+	case route == autoSyncRoute:
+		var body autoSyncNotice
+		if err := json.Unmarshal(msg.Body, &body); err != nil || body.GameID == "" || body.On == nil {
+			return 400, map[string]string{"error": "gameId and on are required"}
+		}
+		w.engine.applyPeerAutoSync(from, body)
+		return 200, map[string]any{"success": true}
+
 	case route == "/games":
 		return 200, w.engine.PeerGameList()
 
@@ -630,10 +639,11 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 			CoverURL string `json:"coverUrl"`
 			Held     string `json:"held"`
 
-			NewFolders []string `json:"newFolders"`
+			NewFolders []string        `json:"newFolders"`
+			AutoSync   *store.AutoSync `json:"autoSync"`
 		}
 		if json.Unmarshal(body, &b) == nil && (b.Name != "" || b.SavePath != "") {
-			query = manifestGameQuery{Name: b.Name, SavePath: b.SavePath, IsFile: b.IsFile, AppID: b.AppID, CoverURL: b.CoverURL, Held: b.Held, NewFolders: b.NewFolders}
+			query = manifestGameQuery{Name: b.Name, SavePath: b.SavePath, IsFile: b.IsFile, AppID: b.AppID, CoverURL: b.CoverURL, Held: b.Held, NewFolders: b.NewFolders, AutoSync: b.AutoSync}
 		}
 	}
 
@@ -645,6 +655,7 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 	if err != nil {
 		return 404, map[string]string{"error": err.Error()}
 	}
+	w.engine.Sync.TakeAutoSync(game.ID, peerID, query.AutoSync) // autosync.go
 	if w.engine.holdingBack(game) {
 		return 404, map[string]string{"error": syncengine.HeldMessage}
 	}
@@ -678,6 +689,7 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 	resp := map[string]any{
 		"gameId": gameID, "activeBranch": game.ActiveBranch, "manifest": manifest,
 		"deletionConfirmed": w.engine.Sync.DeletionConfirmed(game.ID),
+		"autoSync":          w.engine.Sync.AutoSyncOf(game.ID),
 	}
 	if given := w.engine.Sync.GivenNewFolders(game.ID, peerID); len(given) > 0 {
 		resp["newFolders"] = given

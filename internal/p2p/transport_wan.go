@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/opensave/opensave/internal/p2p/syncengine"
+	"github.com/opensave/opensave/internal/store"
 )
 
 // wanTransport tunnels the sync protocol through the relay RPC channel.
@@ -32,14 +33,16 @@ type manifestRequestBody struct {
 	AppID    string `json:"appId,omitempty"`
 	CoverURL string `json:"coverUrl,omitempty"`
 	Held     string `json:"held,omitempty"`
-	// NewFolders as in syncengine.ManifestQuery.
-	NewFolders []string `json:"newFolders,omitempty"`
+	// NewFolders and AutoSync as in syncengine.ManifestQuery.
+	NewFolders []string        `json:"newFolders,omitempty"`
+	AutoSync   *store.AutoSync `json:"autoSync,omitempty"`
 }
 
 func (t *wanTransport) FetchManifest(ctx context.Context, peer syncengine.Peer, gameID string, q syncengine.ManifestQuery) (syncengine.ManifestResponse, error) {
 	body := manifestRequestBody{
 		Name: q.Name, SavePath: q.SavePath, IsFile: q.IsFile,
 		AppID: q.AppID, CoverURL: q.CoverURL, Held: q.Held, NewFolders: q.NewFolders,
+		AutoSync: q.AutoSync,
 	}
 	// The peer holds its answer while a sync is writing the save, for up to
 	// ServeSettleWait, before it has the usual time to send it.

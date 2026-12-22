@@ -40,6 +40,7 @@ func (e *Engine) RegisterRoutes(r chi.Router) {
 		r.Post("/api/p2p/unpair", e.handleUnpair)
 		r.Post("/api/p2p/untrack", e.handlePeerUntrack)
 		r.Post("/api/p2p/retrack", e.handlePeerRetrack)
+		r.Post("/api/p2p"+autoSyncRoute, e.handlePeerAutoSync)
 		r.Get("/api/p2p/games", e.handlePeerGameList)
 		r.Post("/api/p2p/play-sessions", e.handlePlaySessions)
 		r.Post("/api/p2p/sync-event/{gameId}", e.handleSyncEvent)
@@ -518,6 +519,9 @@ type manifestGameQuery struct {
 	Held string
 	// NewFolders is syncengine.ManifestQuery.NewFolders.
 	NewFolders []string
+	// AutoSync is syncengine.ManifestQuery.AutoSync, nil from a version that
+	// does not send it.
+	AutoSync *store.AutoSync
 }
 
 func manifestQueryFromURL(q url.Values) manifestGameQuery {
@@ -530,6 +534,7 @@ func manifestQueryFromURL(q url.Values) manifestGameQuery {
 		Held:     q.Get("held"),
 
 		NewFolders: q["newFolder"],
+		AutoSync:   autoSyncFromQuery(q),
 	}
 }
 
@@ -790,6 +795,7 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusNotFound, err.Error())
 		return
 	}
+	e.Sync.TakeAutoSync(game.ID, provenPeer, query.AutoSync) // autosync.go
 	if e.holdingBack(game) {
 		jsonError(w, http.StatusNotFound, syncengine.HeldMessage)
 		return
@@ -868,6 +874,7 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		Proto:             ServedProto(),
 		DeletionConfirmed: e.Sync.DeletionConfirmed(game.ID),
 		Shape:             syncengine.LocalShape(game.SavePath),
+		AutoSync:          e.Sync.AutoSyncOf(game.ID),
 	}
 	for name, path := range extra {
 		if _, listed := manifest.Extra[name]; !listed {

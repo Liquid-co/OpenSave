@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -465,7 +466,7 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string) (map[string]syncen
 		return nil, ErrNoPeersOnline
 	}
 	results, err := e.Sync.SyncGame(ctx, gameID, online)
-	e.trackSyncOutcome(gameID, results)
+	e.trackSyncOutcome(ctx, gameID, results)
 	return results, err
 }
 
@@ -514,7 +515,8 @@ func (e *Engine) trackedGameForPeer(gameID string) (store.Game, error) {
 
 // trackSyncOutcome queues a game for automatic retry if any peer's sync
 // failed (a transient/network error), or clears it once the sync completes.
-func (e *Engine) trackSyncOutcome(gameID string, results map[string]syncengine.Result) {
+// ctx is the sync's: the retry is one somebody asked for if that was.
+func (e *Engine) trackSyncOutcome(ctx context.Context, gameID string, results map[string]syncengine.Result) {
 	failed := false
 	for _, r := range results {
 		if r.Status == "error" {
@@ -528,10 +530,11 @@ func (e *Engine) trackSyncOutcome(gameID string, results map[string]syncengine.R
 		e.pendingResync = map[string]bool{}
 	}
 	if failed {
-		if !e.pendingResync[gameID] {
+		asked, waiting := e.pendingResync[gameID]
+		if !waiting {
 			e.Log("info", fmt.Sprintf("sync for %s was interrupted; will retry automatically when reachable", gameID))
 		}
-		e.pendingResync[gameID] = true
+		e.pendingResync[gameID] = asked || !syncengine.IsAutomatic(ctx)
 	} else {
 		delete(e.pendingResync, gameID)
 	}
@@ -597,12 +600,9 @@ func (e *Engine) reconcileAllGames(ctx context.Context) {
 
 func (e *Engine) retryPendingResyncs(ctx context.Context) {
 	e.pendingMu.Lock()
-	ids := make([]string, 0, len(e.pendingResync))
-	for id := range e.pendingResync {
-		ids = append(ids, id)
-	}
+	waiting := maps.Clone(e.pendingResync)
 	e.pendingMu.Unlock()
-	if len(ids) == 0 {
+	if len(waiting) == 0 {
 		return
 	}
 	// Refresh LAN peer status first so a peer that just reconnected is seen
@@ -612,26 +612,36 @@ func (e *Engine) retryPendingResyncs(ctx context.Context) {
 	if len(online) == 0 {
 		return // no one to sync with yet; keep waiting
 	}
-	for _, id := range ids {
+	for id, asked := range waiting {
 		if ctx.Err() != nil {
 			return // shutting down; the failsafe picks these up next start
 		}
 		e.Log("info", fmt.Sprintf("retrying interrupted sync for %s", id))
-		results, err := e.Sync.SyncGame(ctx, id, online)
+		syncCtx := ctx
+		if !asked {
+			syncCtx = syncengine.Automatic(ctx)
+		}
+		results, err := e.Sync.SyncGame(syncCtx, id, online)
+		if errors.Is(err, syncengine.ErrAutoSyncOff) {
+			e.ClearPendingResync(id) // turned off since, and nobody asked for it
+			continue
+		}
 		if err == nil {
-			e.trackSyncOutcome(id, results) // clears on success
+			e.trackSyncOutcome(syncCtx, id, results) // clears on success
 			e.pendingMu.Lock()
-			done := !e.pendingResync[id]
+			_, again := e.pendingResync[id]
 			e.pendingMu.Unlock()
-			if done {
+			if !again {
 				e.Log("success", fmt.Sprintf("re-synced %s after an earlier interruption", id))
 			}
 		}
 	}
 }
 
-// SyncAllGames syncs every tracked game (used when a peer comes online).
+// SyncAllGames syncs every game that syncs by itself (used when a peer comes
+// online).
 func (e *Engine) SyncAllGames(ctx context.Context) {
+	ctx = syncengine.Automatic(ctx)
 	if e.Pause.Paused() {
 		return // resuming catches up; see syncpause
 	}
@@ -651,11 +661,14 @@ func (e *Engine) SyncAllGames(ctx context.Context) {
 		if errors.Is(err, syncengine.ErrHeld) {
 			continue // said once, when it was held; asked about on screen
 		}
+		if errors.Is(err, syncengine.ErrAutoSyncOff) {
+			continue // turned off since the list was read
+		}
 		if err != nil {
 			e.Log("warn", fmt.Sprintf("auto-sync %s: %v", g.ID, err))
 			continue
 		}
-		e.trackSyncOutcome(g.ID, results)
+		e.trackSyncOutcome(ctx, g.ID, results)
 	}
 }
 
@@ -902,6 +915,17 @@ func (e *Engine) NotifyUntrack(gameID string) { e.notifyPeersGameOp("untrack", g
 func (e *Engine) NotifyRetrack(gameID string) { e.notifyPeersGameOp("retrack", gameID) }
 
 func (e *Engine) notifyPeersGameOp(op, gameID string) {
+	// Stamped once, here, so every peer sees the same ordering between this
+	// operation and the next one for the same game. Nanoseconds, because an
+	// untrack and a retrack can be a single syscall apart and milliseconds
+	// let them tie — and a tie is "neither is older", which applies both.
+	// See applyPeerUntrack.
+	e.notifyPeers("/"+op, map[string]any{"gameId": gameID, "at": time.Now().UnixNano()})
+}
+
+// notifyPeers sends every paired device a message, without waiting for any of
+// them to answer.
+func (e *Engine) notifyPeers(route string, message map[string]any) {
 	peers, err := e.Store.ListPeers()
 	if err != nil {
 		return
@@ -918,23 +942,24 @@ func (e *Engine) notifyPeersGameOp(op, gameID string) {
 	// On a LAN it meant the opposite failure: a peer that had authenticated
 	// before correctly refused the unsigned post, and the untrack simply
 	// never registered there.
-	// Stamped once, here, so every peer sees the same ordering between this
-	// operation and the next one for the same game. Nanoseconds, because an
-	// untrack and a retrack can be a single syscall apart and milliseconds
-	// let them tie — and a tie is "neither is older", which applies both.
-	// See applyPeerUntrack.
-	at := time.Now().UnixNano()
+	onLAN := map[string]any{"peerId": settings.NodeID}
+	for k, v := range message {
+		onLAN[k] = v
+	}
+	body, err := json.Marshal(onLAN)
+	if err != nil {
+		return
+	}
 	for _, peer := range peers {
 		peer := peer
 		go func() {
 			if peer.Address == "relay" {
-				e.Wan.Notify(peer.ID, "/"+op, "POST", map[string]any{"gameId": gameID, "at": at})
+				e.Wan.Notify(peer.ID, route, "POST", message)
 				return
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			body, _ := json.Marshal(map[string]any{"peerId": settings.NodeID, "gameId": gameID, "at": at})
-			url := fmt.Sprintf("http://%s:%d/api/p2p/%s", peer.Address, peer.Port, op)
+			url := fmt.Sprintf("http://%s:%d/api/p2p%s", peer.Address, peer.Port, route)
 			req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 			if err != nil {
 				return

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/opensave/opensave/internal/delta"
+	"github.com/opensave/opensave/internal/store"
 )
 
 // Peer identifies a sync counterpart. Address "relay" (or IsWan) means the
@@ -82,6 +83,11 @@ type ManifestResponse struct {
 	// (shape.go).
 	Shape       string            `json:"shape,omitempty"`
 	ExtraShapes map[string]string `json:"extraShapes,omitempty"`
+
+	// AutoSync is the game's "Sync automatically" switch on the responder,
+	// after it has read the asker's (autosync.go). Absent from a build that
+	// keeps that switch to itself.
+	AutoSync *store.AutoSync `json:"autoSync,omitempty"`
 }
 
 // FileRef identifies one file inside one of a game's save locations.
@@ -115,6 +121,9 @@ type ManifestQuery struct {
 	// peer that has done the same with one of them answers for it all the same:
 	// this device has no agreement left to misread it against.
 	NewFolders []string
+	// AutoSync is the game's "Sync automatically" switch on this device
+	// (autosync.go).
+	AutoSync *store.AutoSync
 }
 
 // BlockData is one fetched block.

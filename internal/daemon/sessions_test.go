@@ -483,8 +483,7 @@ func TestSessionEnd_AGameSetNotToSyncIsOnlyKept(t *testing.T) {
 				t.Fatal(err)
 			}
 			g, dir := sessionGame(t, d, "closed")
-			g.AutoSync = auto
-			if err := d.Store.UpdateGame(g); err != nil {
+			if err := d.Store.SetAutoSync(g.ID, auto); err != nil {
 				t.Fatal(err)
 			}
 			start := time.Now()
