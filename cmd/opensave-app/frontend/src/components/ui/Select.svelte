@@ -37,11 +37,18 @@
   let open = false;
   let box;
   let list;
-  let place = '';
+  let place = {};
+  let placedBy = ''; // where the box was when the list was placed
+  let watching = null;
 
   $: current = options.find((o) => o.value === value);
 
+  const boxAt = () => {
+    const { left, top, width } = boxOf(box);
+    return `${left} ${top} ${width}`;
+  };
   function measure() {
+    placedBy = boxAt();
     const r = boxOf(box);
     const page = pageSize();
     const below = page.height - r.bottom - 12;
@@ -49,23 +56,54 @@
     const wants = Math.min(options.length * 36 + 12, 320);
     const up = below < wants && above > below;
     const room = Math.max(Math.min(up ? above : below, 320), 120);
-    place = `left: ${Math.round(r.left)}px; min-width: ${Math.round(r.width)}px; max-height: ${Math.round(room)}px; ${
-      up ? `bottom: ${Math.round(page.height - r.top + 6)}px` : `top: ${Math.round(r.bottom + 6)}px`
-    }`;
+    const px = (n) => `${Math.round(n)}px`;
+    place = {
+      left: px(r.left),
+      wide: px(r.width),
+      room: px(room),
+      top: up ? null : px(r.bottom + 6),
+      bottom: up ? px(page.height - r.top + 6) : null
+    };
+  }
+  // A choice longer than the box makes the list wider than it: kept inside
+  // the window, by its right edge then lining up with the box's.
+  function keepInside() {
+    const over = list ? boxOf(box).left + list.offsetWidth - (pageSize().width - 8) : 0;
+    if (over > 0) place = { ...place, left: `${Math.max(8, Math.round(boxOf(box).right - list.offsetWidth))}px` };
+  }
+  // While it is open the list keeps to its box, which moves with the page
+  // still gliding to a stop, a row opening above it, a notice going. Once the
+  // box has gone from view, so does the list.
+  function watch() {
+    if (!globalThis.IntersectionObserver) return;
+    let seen = false;
+    watching = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) seen = true;
+      else if (seen) hide(false);
+    });
+    watching.observe(box);
+  }
+  function follow() {
+    if (!open || !box?.isConnected) return;
+    if (boxAt() !== placedBy) {
+      measure();
+      keepInside();
+    }
+    requestAnimationFrame(follow);
   }
   async function show() {
     if (disabled || open) return;
     measure();
     open = true;
     await tick();
-    // A choice longer than the box makes the list wider than it: kept inside
-    // the window, by its right edge then lining up with the box's.
-    const over = list ? boxOf(box).left + list.offsetWidth - (pageSize().width - 8) : 0;
-    if (over > 0) place = place.replace(/^left: -?\d+px/, `left: ${Math.max(8, Math.round(boxOf(box).right - list.offsetWidth))}px`);
+    keepInside();
+    watch();
+    follow();
     (list?.querySelector('[aria-selected="true"]') ?? list?.querySelector('button'))?.focus({ preventScroll: false });
   }
   function hide(focusBox = true) {
     open = false;
+    watching?.disconnect();
     if (focusBox) box?.focus();
   }
   function choose(o) {
@@ -113,19 +151,22 @@
     }
   }
 
-  // Closed by a press anywhere else, and by anything moving the box from
-  // under it (a scroll, a resize).
+  // Closed by a press anywhere else, by the wheel turned anywhere but over the
+  // list, and by a resize.
   function outside(e) {
     if (open && !box?.contains(e.target) && !list?.contains(e.target)) hide(false);
   }
-  function moved(e) {
+  function wheel(e) {
     if (open && !list?.contains(e.target)) hide(false);
   }
 
-  onDestroy(() => (open = false));
+  onDestroy(() => {
+    open = false;
+    watching?.disconnect();
+  });
 </script>
 
-<svelte:window on:pointerdown|capture={outside} on:resize={() => open && hide(false)} on:scroll|capture={moved} />
+<svelte:window on:pointerdown|capture={outside} on:resize={() => open && hide(false)} on:wheel|capture|passive={wheel} />
 
 <button
   bind:this={box}
@@ -146,7 +187,22 @@
 </button>
 
 {#if open}
-  <div class="list" use:holdsLayer role="listbox" tabindex="-1" aria-label={label} bind:this={list} style={place} use:portal on:keydown={listKeys} transition:unfold={{ origin: 'top left', duration: 140, y: -4 }}>
+  <div
+    class="list"
+    use:holdsLayer
+    role="listbox"
+    tabindex="-1"
+    aria-label={label}
+    bind:this={list}
+    style:left={place.left}
+    style:min-width={place.wide}
+    style:max-height={place.room}
+    style:top={place.top}
+    style:bottom={place.bottom}
+    use:portal
+    on:keydown={listKeys}
+    transition:unfold={{ origin: 'top left', duration: 140, y: -4 }}
+  >
     {#each options as o (o.value)}
       <button type="button" role="option" aria-selected={o.value === value} class:on={o.value === value} on:click={() => choose(o)}>
         <span class="label">{o.label}</span>
@@ -220,6 +276,7 @@
     flex-direction: column;
     gap: 2px;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 5px;
     border-radius: calc(12px * var(--round, 1));
     background: var(--bg-raised);
