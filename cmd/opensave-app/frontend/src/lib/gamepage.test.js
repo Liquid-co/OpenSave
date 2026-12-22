@@ -10,6 +10,7 @@ import {
   branchMarks,
   devicesOn,
   heroStatus,
+  heroStatusText,
   playedTotal,
   latestOf
 } from './gamepage.js';
@@ -184,10 +185,34 @@ describe('snapshotsByDay', () => {
 
 describe('heroStatus', () => {
   const peers = { deck: { id: 'deck', name: 'Steam Deck' }, laptop: { id: 'laptop', name: 'Laptop' } };
+  const synced = { lastSyncedWith: { deck: iso(NOW - H) } };
   it('puts playing, then syncing, then a choice waiting first', () => {
     expect(heroStatus({ game: { playingSince: iso(NOW) }, peers, activity: { state: 'running' } }).kind).toBe('playing');
     expect(heroStatus({ game: {}, peers, activity: { state: 'running', percentage: 40 }, conflict: true })).toEqual({ kind: 'syncing', percentage: 40 });
     expect(heroStatus({ game: {}, peers, conflict: true }).kind).toBe('conflict');
+  });
+  it('asks for the choice while the game is played: nothing is sent on until it is made', () => {
+    expect(heroStatus({ game: { playingSince: iso(NOW) }, peers, conflict: true }).kind).toBe('conflict');
+  });
+  it('says the save is sent on after playing only when it is', () => {
+    const game = { playingSince: iso(NOW) };
+    expect(heroStatus({ game, peers }).syncs).toBe(true);
+    expect(heroStatus({ game: { ...game, autoSync: false }, peers }).syncs).toBe(false);
+    expect(heroStatus({ game, peers: {} }).syncs).toBe(false);
+  });
+  it('is not synced while its folder is gone or its files were deleted, and says when it last was', () => {
+    const stopped = { kind: 'stopped', device: 'Steam Deck', ms: NOW - H };
+    expect(heroStatus({ game: { ...synced, savePathMissing: true }, peers })).toEqual(stopped);
+    expect(heroStatus({ game: { ...synced, savePathMissing: true, saveDriveMissing: true }, peers })).toEqual(stopped);
+    expect(heroStatus({ game: { ...synced, emptied: { state: 'held' } }, peers, conflict: true })).toEqual(stopped);
+    expect(heroStatus({ game: { savePathMissing: true }, peers })).toEqual({ kind: 'stopped' });
+    expect(heroStatus({ game: { ...synced, emptied: { state: 'fetching' } }, peers }).kind).toBe('restoring');
+    expect(heroStatus({ game: { savePathMissing: true }, peers: {} }).kind).toBe('alone');
+  });
+  it('says that the last sync failed, and that a game is set not to sync by itself', () => {
+    expect(heroStatus({ game: synced, peers, activity: { state: 'error' } }).kind).toBe('failed');
+    expect(heroStatus({ game: { ...synced, autoSync: false }, peers })).toEqual({ kind: 'off', device: 'Steam Deck', ms: NOW - H });
+    expect(heroStatus({ game: { autoSync: false }, peers })).toEqual({ kind: 'off' });
   });
   it('names the device last synced with, and counts the rest', () => {
     const game = { lastSyncedWith: { deck: iso(NOW - H), laptop: iso(NOW - 2 * H) } };
@@ -196,6 +221,23 @@ describe('heroStatus', () => {
   it('tells never synced from no devices at all', () => {
     expect(heroStatus({ game: {}, peers }).kind).toBe('never');
     expect(heroStatus({ game: {}, peers: {} }).kind).toBe('alone');
+  });
+});
+
+describe('heroStatusText', () => {
+  const t = (key, args) => (args ? `${key} ${JSON.stringify(args)}` : key);
+  const say = (status) => heroStatusText(status, t, (ms) => `at ${ms}`);
+  it('names the device last synced with where there is one', () => {
+    for (const kind of ['stopped', 'off']) {
+      expect(say({ kind })).toBe(`game.hero.${kind}`);
+      expect(say({ kind, device: 'Deck', ms: 5 })).toBe(`game.hero.${kind}Since {"device":"Deck","when":"at 5"}`);
+    }
+    expect(say({ kind: 'synced', device: 'Deck', ms: 5, others: 0 })).toBe('game.hero.synced {"device":"Deck","when":"at 5"}');
+    expect(say({ kind: 'synced', device: 'Deck', ms: 5, others: 2 })).toBe('game.hero.syncedMore {"device":"Deck","when":"at 5","n":2}');
+  });
+  it('promises a sync after playing only when there is one', () => {
+    expect(say({ kind: 'playing', syncs: true })).toBe('game.hero.playing');
+    expect(say({ kind: 'playing', syncs: false })).toBe('game.hero.playingKept');
   });
 });
 

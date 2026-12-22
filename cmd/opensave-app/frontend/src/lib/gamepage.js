@@ -219,40 +219,60 @@ export function branchMarks(game, win) {
 
 /**
  * The line under the game's name, as a kind and its facts:
- * - 'playing': being played here now;
- * - 'syncing': a sync running, with its percentage;
+ * - 'restoring': its files being put back, after they were all deleted here;
+ * - 'stopped': nothing syncs here, for a reason the page says below it: the
+ *   save folder is not there, or every file in it was deleted;
  * - 'conflict': both sides changed it, waiting on you;
+ * - 'playing': being played here now; `syncs`: it is sent on afterwards;
+ * - 'syncing': a sync running, with its percentage;
+ * - 'failed': the last sync did not finish, and is tried again;
+ * - 'off': set not to sync by itself;
  * - 'synced': last agreed with a device (the most recent), `others` more;
  * - 'never': paired devices, none synced with yet;
  * - 'alone': no paired device.
+ * 'stopped' and 'off' name the device last agreed with too, when there is one.
  */
 export function heroStatus({ game, peers = {}, activity = null, conflict = false }) {
-  if (game?.playingSince) return { kind: 'playing', since: Date.parse(game.playingSince) };
-  if (activity?.state === 'running') return { kind: 'syncing', percentage: activity.percentage ?? 0 };
-  if (conflict) return { kind: 'conflict' };
   const paired = Object.values(peers);
-  if (!paired.length) return { kind: 'alone' };
   const synced = paired
     .map((p) => ({ name: p.name, ms: Date.parse(game?.lastSyncedWith?.[p.id] ?? '') }))
     .filter((d) => Number.isFinite(d.ms))
     .sort((a, b) => b.ms - a.ms);
+  const last = synced.length ? { device: synced[0].name, ms: synced[0].ms } : {};
+  const running = activity?.state === 'running';
+
+  if (paired.length && !game?.savePathMissing && game?.emptied?.state === 'fetching') return { kind: 'restoring' };
+  if (paired.length && (game?.savePathMissing || game?.emptied)) return { kind: 'stopped', ...last };
+  if (conflict && !running) return { kind: 'conflict' };
+  if (game?.playingSince) return { kind: 'playing', since: Date.parse(game.playingSince), syncs: paired.length > 0 && game.autoSync !== false };
+  if (running) return { kind: 'syncing', percentage: activity.percentage ?? 0 };
+  if (!paired.length) return { kind: 'alone' };
+  if (activity?.state === 'error') return { kind: 'failed' };
+  if (game?.autoSync === false) return { kind: 'off', ...last };
   if (!synced.length) return { kind: 'never' };
-  return { kind: 'synced', device: synced[0].name, ms: synced[0].ms, others: synced.length - 1 };
+  return { kind: 'synced', ...last, others: synced.length - 1 };
 }
 
 /** heroStatus in words: `t` is the translator, `ago(ms)` says how long ago. */
 export function heroStatusText(status, t, ago) {
+  const last = status?.device ? { device: status.device, when: ago(status.ms) } : null;
   switch (status?.kind) {
+    case 'restoring':
+      return t('gameStatus.restoring');
+    case 'stopped':
+      return last ? t('game.hero.stoppedSince', last) : t('game.hero.stopped');
+    case 'failed':
+      return t('game.hero.failed');
+    case 'off':
+      return last ? t('game.hero.offSince', last) : t('game.hero.off');
     case 'playing':
-      return t('game.hero.playing');
+      return t(status.syncs ? 'game.hero.playing' : 'game.hero.playingKept');
     case 'syncing':
       return t('game.hero.syncing', { n: status.percentage });
     case 'conflict':
       return t('game.hero.conflict');
     case 'synced':
-      return status.others
-        ? t('game.hero.syncedMore', { device: status.device, when: ago(status.ms), n: status.others })
-        : t('game.hero.synced', { device: status.device, when: ago(status.ms) });
+      return status.others ? t('game.hero.syncedMore', { ...last, n: status.others }) : t('game.hero.synced', last);
     case 'never':
       return t('game.hero.never');
     default:
