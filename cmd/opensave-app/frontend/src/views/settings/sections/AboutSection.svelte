@@ -35,8 +35,7 @@
 </script>
 
 <SettingGroup>
-  <SettingRow id="version" label={$t('settings.about.version')}>
-    <svelte:fragment slot="hint"><code>{appVersion || '—'}</code></svelte:fragment>
+  <SettingRow id="version" label={$t('settings.about.version')} hint={appVersion || '—'}>
     <button
       class="btn small"
       on:click={() => {
@@ -83,9 +82,6 @@
 </section>
 
 <style>
-  code {
-    font-size: var(--text-md);
-  }
   .support {
     padding: 18px;
     border-radius: calc(12px * var(--round, 1));
