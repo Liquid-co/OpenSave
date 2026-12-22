@@ -84,6 +84,24 @@ export function resolveLocale(l, language = globalThis.navigator?.language) {
 export const locale = writable(loadLocale());
 locale.subscribe((l) => saveLocale(l));
 
+/** How dates and numbers are written: in the app's language, the way the
+ *  computer writes it — 24 Dec on a British one, Dec 24 on an American one.
+ *  English on a computer in another language is written the international way,
+ *  the day first and by the 24-hour clock. */
+export function dateLocaleFor(l, language = globalThis.navigator?.language) {
+  const own = scriptFor(language) ?? (language ?? '').toLowerCase().split('-')[0];
+  if (own === l) return language;
+  return l === 'en' ? 'en-GB' : l;
+}
+
+let dates;
+locale.subscribe((l) => (dates = dateLocaleFor(resolveLocale(l))));
+
+/** dateLocaleFor the language chosen: what toLocaleString and its kind are
+ *  given. Without it they write in the computer's language, whatever the app
+ *  around them is in. */
+export const dateLocale = () => dates;
+
 /** Plural categories for a locale, as Intl.PluralRules sees them. */
 export function pluralRulesFor(l) {
   try {

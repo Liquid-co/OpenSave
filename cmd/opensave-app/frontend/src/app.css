@@ -16,6 +16,8 @@
      included (lib/appearance.js). These are the violet's. */
   --on-accent: #fff;
   --accent-text: var(--accent);
+  /* The accent on the smallest labels, lighter so they read. */
+  --accent-label: #a78af7;
   /* A primary button's fill: the accent, moved just enough that its label
      reads at 4.5:1 (lib/appearance.js accentFill). These are the violet's. */
   --accent-fill: #825de5;
@@ -849,6 +851,33 @@ h2.page-title {
   }
   .sw.on .knob {
     background: HighlightText !important;
+  }
+  /* How many, in the sidebar and on the bell. */
+  .nav-badge,
+  .bell .badge {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  nav [aria-current='page'] .nav-badge {
+    background: HighlightText !important;
+    color: Highlight !important;
+  }
+  /* The switch in a .check row is one too. */
+  .check input[type='checkbox'] {
+    border: 1px solid ButtonText;
+    padding: 2px;
+  }
+  .check input[type='checkbox']::after {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+  .check input[type='checkbox']:checked {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .check input[type='checkbox']:checked::after {
+    background: HighlightText;
   }
   /* The sliding marks are a background under the item; the item is filled now. */
   .seg-mark,

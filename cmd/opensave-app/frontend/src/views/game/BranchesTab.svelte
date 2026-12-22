@@ -13,7 +13,7 @@
   import { branchOrigin, latestOf, devicesOn } from '../../lib/gamepage.js';
   import { timeAgoParts } from '../../lib/timeago.js';
   import { gatedFlip, pop } from '../../lib/motion.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import NewBranchDialog from './NewBranchDialog.svelte';
   import Dropdown from '../../components/ui/Dropdown.svelte';
   import Plus from 'lucide-svelte/icons/plus';
@@ -32,7 +32,7 @@
     .map((b) => ({ b, origin: branchOrigin(b), latest: latestOf(b), on: devicesOn(b.name, game, $peers, hereName) }))
     .sort((x, y) => Number(y.b.name === game.activeBranch) - Number(x.b.name === game.activeBranch) || (y.latest?.timestamp ?? '').localeCompare(x.latest?.timestamp ?? ''));
 
-  const day = (ms) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+  const day = (ms) => new Date(ms).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
   const ago = (iso) => {
     const p = timeAgoParts(iso);
     if (p.kind === 'invalid') return p.text;
@@ -45,7 +45,7 @@
   $: originText = (o) => {
     if (o.kind === 'main') return o.ms ? $t('game.branches.originMain', { date: day(o.ms) }) : $t('game.branches.originMainNoDate');
     if (o.kind === 'copied') return $t('game.branches.originCopied', { from: o.from, date: day(o.ms) });
-    if (o.kind === 'kept') return $t('game.branches.originKept', { device: o.peer || $t('transfers.anotherDevice') });
+    if (o.kind === 'kept') return $t('game.branches.originKept');
     if (o.kind === 'made') return $t('game.branches.originMade', { date: day(o.ms) });
     return $t('game.branches.originEmpty');
   };
@@ -109,7 +109,7 @@
     </div>
   {/each}
 </div>
-<p class="footnote">{$t('game.branches.footnote')}</p>
+{#if branches.length > 1}<p class="footnote">{$t('game.branches.footnote')}</p>{/if}
 
 {#if dialogOpen}
   <NewBranchDialog activeBranch={game.activeBranch} taken={Object.keys(game.branches ?? {})} busy={$busy} on:create={(e) => createBranch(e.detail)} on:cancel={() => (dialogOpen = false)} />
@@ -252,7 +252,7 @@
   }
   .footnote {
     margin-top: 12px;
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     color: var(--text-faint);
   }
   /* Narrow: the facts go under the name. */

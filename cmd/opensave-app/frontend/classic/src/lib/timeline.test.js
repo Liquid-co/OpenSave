@@ -28,6 +28,11 @@ suite('timeline', () => {
       detail: 'Taken by you'
     });
     expect(describe({ kind: 'emptied', files: 4 }, now).tone).toBe('warn');
+    expect(describe({ kind: 'auto-sync-off', device: 'Steam Deck' }, now)).toMatchObject({
+      title: 'Steam Deck turned automatic sync off',
+      detail: 'On all your devices'
+    });
+    expect(describe({ kind: 'auto-sync-on' }, now).title).toBe('Automatic sync turned back on');
   });
 
   it('folds a run of the same thing into one line with a count', () => {

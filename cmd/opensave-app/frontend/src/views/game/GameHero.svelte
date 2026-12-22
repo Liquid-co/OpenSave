@@ -39,13 +39,10 @@
   import MoreHorizontal from 'lucide-svelte/icons/ellipsis';
   import Pencil from 'lucide-svelte/icons/pencil';
   import Star from 'lucide-svelte/icons/star';
+  import StatusIcon from '../../components/StatusIcon.svelte';
   import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
   import Info from 'lucide-svelte/icons/info';
   import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
-  import CircleCheck from 'lucide-svelte/icons/circle-check';
-  import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
-  import CircleDashed from 'lucide-svelte/icons/circle-dashed';
-  import Monitor from 'lucide-svelte/icons/monitor';
   import FolderOpen from 'lucide-svelte/icons/folder-open';
   import Camera from 'lucide-svelte/icons/camera';
   import SlidersHorizontal from 'lucide-svelte/icons/sliders-horizontal';
@@ -111,7 +108,6 @@
   $: conflict = !!$conflicts[game.id] || $locationConflicts.some((c) => c.gameId === game.id);
   $: status = heroStatus({ game, peers: $peers, activity, conflict });
   $: statusText = heroStatusText(status, $t, ago);
-  const STATUS_ICON = { playing: Gamepad2, syncing: RefreshCw, conflict: TriangleAlert, synced: CircleCheck, never: CircleDashed, alone: Monitor };
 
   $: total = playedTotal(played, game);
   $: lastMs = played?.lastPlayedAt || (game.lastPlayedAt ? Date.parse(game.lastPlayedAt) : 0);
@@ -305,7 +301,7 @@
           {#if game.restoring}
             <span class="spin"><LoaderCircle size={15} /></span>{restoreProgressText(game.restoring, $t)}
           {:else}
-            <span class="sicon"><svelte:component this={STATUS_ICON[status.kind]} size={15} /></span><span class="stext">{statusText}</span>
+            <StatusIcon kind={status.kind} /><span class="stext">{statusText}</span>
             {#if status.kind === 'conflict'}
               <button class="choose" on:click={() => navigate('conflict', { gameId: game.id })}>{$t('conflictDialog.chooseSave')}</button>
             {/if}
@@ -351,7 +347,6 @@
           {:else}
             {$t('game.header.putBackFromDevices')}
           {/if}
-          {$t('game.header.orDeleteThere')}
         </p>
         <div class="alert-actions">
           <button class="btn small primary" disabled={answering} on:click={() => answerEmptied('restore')}><RotateCcw size={13} />{$t('game.header.putBackBtn')}</button>
@@ -370,6 +365,7 @@
     <div>
       <strong>{$t('game.header.elsewhereTitle')}</strong>
       <p>{$t('game.header.elsewhereBody', { drive: game.savePath.slice(0, 2) })}</p>
+      <div class="alert-actions"><button class="btn small" on:click={() => dispatch('tab', 'settings')}>{$t('game.hero.changeFolder')}</button></div>
     </div>
   </div>
 {:else if game.savePathMissing}
@@ -691,19 +687,8 @@
     flex: 0 1 auto;
     min-width: 0;
   }
-  .sicon,
   .spin {
     display: grid;
-  }
-  .s-synced .sicon {
-    color: var(--success);
-  }
-  .s-playing .sicon {
-    color: var(--success);
-  }
-  .s-syncing .sicon {
-    color: var(--accent-text);
-    animation: turn 1.1s linear infinite;
   }
   .choose {
     flex: none;
@@ -722,10 +707,6 @@
   }
   .s-conflict {
     color: var(--warn);
-  }
-  .s-never .sicon,
-  .s-alone .sicon {
-    color: var(--text-faint);
   }
   .spin {
     color: var(--accent-text);

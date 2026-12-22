@@ -1,90 +1,38 @@
 <script>
-  // The bell in the title bar, and what is behind it: everything waiting on
-  // you, and what happened lately, with a count of both on the bell. See
-  // lib/notifications.js for what goes in and when it counts as read.
-  import { onDestroy } from 'svelte';
+  // The bell in the title bar, and what is behind it: everything that needs
+  // you (lib/needsyou.js), and what happened lately. The number on the bell is
+  // how many things need you, the same one the Library says; what happened is
+  // there to read, and asks for nothing. See lib/notifications.js for what
+  // goes in and when it counts as read.
+  import { onDestroy, tick as settled } from 'svelte';
   import Bell from 'lucide-svelte/icons/bell';
-  import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
   import Info from 'lucide-svelte/icons/info';
+  import Sparkles from 'lucide-svelte/icons/sparkles';
   import X from 'lucide-svelte/icons/x';
-  import CoverImage from './CoverImage.svelte';
+  import WaitingCover from './WaitingCover.svelte';
   import { unfold } from '../lib/motion.js';
-  import { api, gameCover } from '../lib/api.js';
-  import { stateLoaded, games, conflicts, locationConflicts, pairingRequests, cloudOffers, newGames, navigate, activityTick, availableUpdate } from '../lib/stores.js';
+  import { api } from '../lib/api.js';
+  import { stateLoaded, games, navigate, activityTick, availableUpdate } from '../lib/stores.js';
+  import { needsYou, waiting as everyWaiting, cleared, setCleared, actionKey, act, answer, putOff } from '../lib/needsyou.js';
   import {
-    waitingOnYou,
-    waitingText,
+    updateNews,
     happened,
-    badgeCount,
+    newsLines,
     loadSeenAt,
     saveSeenAt,
     exampleEvents,
-    loadCleared,
-    saveCleared,
     canDismiss,
     notCleared,
     dismissOne,
     clearAllHappened,
     openBell
   } from '../lib/notifications.js';
-  import { whenLabel } from '../lib/snapshots.js';
-  import { fmtSize } from '../lib/format.js';
   import { timeAgoParts } from '../lib/timeago.js';
   import { t } from '../lib/i18n.js';
-
-  // timeAgo's facts as a catalog key and its params, ready for $t.
-  const agoKey = (at, now = Date.now()) => {
-    const p = timeAgoParts(at, now);
-    if (p.kind === 'invalid') return { text: p.text };
-    const { kind, ...params } = p;
-    return { key: 'timeAgo.' + kind, params };
-  };
-
-  // A say-piece ({key, params} or {text}) in the reader's words. Only ever
-  // called from the reactive statements below, so a language switch
-  // re-renders the panel.
-  const said = (s) => (s ? (s.key ? $t(s.key, s.params) : s.text) : '');
-
-  // The bell's happened-entries are built in lib/notifications.js's happened()
-  // out of describe() (lib/timeline.js), in English; the same kinds, in the
-  // same order, are mapped here to the catalog Timeline uses (see
-  // locales/en.json, "activity.event."), so the bell says them in the
-  // reader's language too. icon and tone stay the entry's.
-  function happenedSay(it, now, say) {
-    const loc = it.detail && it.kind !== 'restored' ? /^in its "(.+)" location$/.exec(it.detail) : null;
-    const where = !it.detail || it.kind === 'restored' ? '' : loc ? say('activity.event.inLocation', { root: loc[1] }) : ` ${it.detail}`;
-    const device = it.device ?? '';
-    switch (it.kind) {
-      case 'received':
-        return {
-          title: it.files ? { key: 'activity.event.received', params: { n: it.files, device, where } } : { key: 'activity.event.receivedAny', params: { device, where } },
-          detail: it.bytes ? { text: fmtSize(it.bytes) } : null
-        };
-      case 'deleted':
-        return { title: it.files ? { key: 'activity.event.deleted', params: { n: it.files, device, where } } : { key: 'activity.event.deletedAny', params: { device, where } }, detail: null };
-      case 'restored': {
-        const at = (it.detail ?? '').split('|')[1];
-        return { title: at ? { key: 'activity.event.restoredWhen', params: { when: whenLabel(at, new Date(now)) } } : { key: 'activity.event.restored', params: {} }, detail: null };
-      }
-      case 'cloud-pulled':
-        return { title: { key: 'activity.event.cloudPulled', params: { device } }, detail: null };
-      case 'emptied':
-        return { title: { key: 'activity.event.emptied', params: {} }, detail: it.files ? { key: 'activity.event.keptElsewhere', params: { n: it.files } } : null };
-      case 'conflict':
-        return { title: { key: 'activity.event.conflict', params: { device, where } }, detail: { key: 'activity.event.neededDecision', params: {} } };
-      default:
-        return null;
-    }
-  }
-
-  // happened() keeps a sentence that opens with a device's name as it is,
-  // and lowercases any other first word after the game's name — same here.
-  const lead = (text, device) => (device && text.startsWith(device) ? text : text[0].toLowerCase() + text.slice(1));
 
   let open = false;
   let items = [];
   let seenAt = loadSeenAt();
-  let cleared = loadCleared();
   let bell;
   let panel;
 
@@ -113,70 +61,31 @@
     clearInterval(tick);
   });
 
-  $: allWaiting = waitingOnYou({
-    games: $games,
-    conflicts: $conflicts,
-    locationConflicts: $locationConflicts,
-    pairingRequests: $pairingRequests,
-    cloudOffers: $cloudOffers,
-    newGames: $newGames,
-    update: $availableUpdate
-  });
-  $: allEvents = [...$exampleEvents, ...happened(items, $games, seenAt, now)];
-  // The same cases, said in the reader's language (lib/notifications.js's
-  // waitingText returns them in waitingOnYou's order). Bind each item's words
-  // BEFORE filtering, so clearing one cannot shift the pairs out of step.
-  $: waitingWords = waitingText(
-    {
-      games: $games,
-      conflicts: $conflicts,
-      locationConflicts: $locationConflicts,
-      pairingRequests: $pairingRequests,
-      cloudOffers: $cloudOffers,
-      newGames: $newGames,
-      update: $availableUpdate
-    },
-    $t
-  );
-  $: waitingAll = allWaiting.map((w, i) => ({ ...w, line: said(waitingWords[i]?.title), dline: said(waitingWords[i]?.detail) }));
-  // What is shown, and counted on the bell: what has not been cleared.
-  $: waiting = notCleared(waitingAll, cleared);
-  $: events = notCleared(allEvents, cleared);
-  // The raw activity items the bell's entries were built from, by their id
-  // (kind:gameId:atMs), so each entry's words can be said again localized.
-  $: rawById = new Map(items.map((it) => [`${it.kind}:${it.gameId}:${it.atMs}`, it]));
-  $: eventsShown = events.map((e) => {
-    if (e.example) {
-      const what = lead($t('activity.event.received', { n: 3, device: 'Steam Deck', where: '' }), 'Steam Deck');
-      return { ...e, line: $t('notifications.event.gameLine', { game: 'Hades', what }), detail: $t('notifications.example.detail') };
-    }
-    const it = rawById.get(e.id);
-    const s = it ? happenedSay(it, now, $t) : null;
-    const game = $games[e.gameId]?.name;
-    return {
-      ...e,
-      line: s && game ? $t('notifications.event.gameLine', { game, what: lead(said(s.title), it.device) }) : e.title,
-      detail: s ? (s.detail ? said(s.detail) : '') : e.detail
-    };
-  });
-  $: count = badgeCount(waiting, events);
-  // The bell swings when something new comes in — not when the count drops,
-  // nor when the page first learns what was already there.
+  $: ago = (ms) => {
+    const { kind, ...params } = timeAgoParts(new Date(ms).toISOString(), now);
+    return $t('timeAgo.' + kind, params);
+  };
+  // An update heads what happened: it is news, and waits on nobody.
+  $: update = [updateNews($availableUpdate, $t)].filter(Boolean);
+  $: past = [...$exampleEvents, ...happened(items, $games, seenAt, now)];
+  $: listed = new Set([...$everyWaiting, ...update, ...past].map((it) => it.id));
+  $: events = notCleared(past, $cleared);
+  $: news = [...notCleared(update, $cleared), ...newsLines(events, $t, ago, now)];
+  $: count = $needsYou.length;
+  // The bell swings when something new comes in, to do or to read — not when
+  // there is less, nor when the page first learns what was already there.
   let rang = 0;
-  let lastCount = null;
+  let lastNew = null;
+  $: fresh = count + events.filter((e) => e.unread).length;
   $: {
-    if (lastCount !== null && count > lastCount) rang++;
-    lastCount = count;
+    if (lastNew !== null && fresh > lastNew) rang++;
+    lastNew = fresh;
   }
-  $: listed = new Set([...allWaiting, ...allEvents].map((it) => it.id));
 
-  function dismiss(item) {
-    cleared = dismissOne(cleared, item.id, listed);
-    saveCleared(cleared);
-  }
+  // A line is every time the same thing happened, and goes as one.
+  const dismiss = (line) => setCleared((line.ids ?? [line.id]).reduce((c, id) => dismissOne(c, id, listed), $cleared));
   function clearAll() {
-    cleared = clearAllHappened(cleared, Date.now(), listed);
-    saveCleared(cleared);
+    setCleared(update.reduce((c, u) => dismissOne(c, u.id, listed), clearAllHappened($cleared, Date.now(), listed)));
     exampleEvents.set([]);
   }
 
@@ -186,33 +95,59 @@
     if (open) close();
     else open = true;
   }
-  // Opened from elsewhere: the Library's "needs you" strip.
+  // Opened from elsewhere: the sync panel's "Review". That button goes with its
+  // panel, so the keyboard comes here with it, as if the bell had been pressed.
   $: if ($openBell) {
     open = true;
     openBell.set(false);
+    settled().then(() => bell?.focus());
   }
   function close() {
     open = false;
-    seenAt = Date.now();
-    saveSeenAt(seenAt);
+    markAllRead();
     exampleEvents.set([]); // seen, and only ever an example
   }
   function markAllRead() {
     seenAt = Date.now();
     saveSeenAt(seenAt);
   }
-  function go(item) {
+  function go(to) {
     close();
-    if (item.go) navigate(item.go.view, item.go.params ?? {});
+    if (to) navigate(to.view, to.params ?? {});
   }
+
+  // A save on offer is taken right here, and only by its own button. The rest
+  // are answered elsewhere, and the whole row leads there.
+  const leads = (item) => item.kind !== 'offer';
+  let busy = '';
+  async function deal(item) {
+    if (leads(item)) {
+      close();
+      answer(item);
+      return;
+    }
+    if (busy) return;
+    busy = item.id;
+    try {
+      await act(item);
+    } finally {
+      busy = '';
+    }
+  }
+
   function outside(e) {
     if (open && !panel?.contains(e.target) && !bell?.contains(e.target)) close();
   }
-  const initials = (name = '') => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-  const iso = (ms) => (ms == null ? '' : new Date(ms).toISOString());
+  function onKey(e) {
+    if (!open || e.key !== 'Escape') return;
+    // Back to where the keyboard was, if it was in here.
+    const back = panel?.contains(document.activeElement);
+    close();
+    if (back) bell?.focus();
+  }
 </script>
 
-<svelte:window on:mousedown={outside} on:keydown={(e) => open && e.key === 'Escape' && close()} />
+<svelte:window on:mousedown={outside} on:keydown={onKey} />
 
 <div class="hub" style="--wails-draggable: no-drag">
   <button
@@ -220,8 +155,8 @@
     class="bell"
     class:has={count > 0}
     on:click={toggle}
-    title={count ? $t('notifications.countTitle', { n: count }) : $t('notifications.title')}
-    aria-label={count ? $t('notifications.countAria', { n: count }) : $t('notifications.title')}
+    title={count ? $t('notifications.needYou', { n: count }) : $t('notifications.title')}
+    aria-label={count ? $t('notifications.needYou', { n: count }) : $t('notifications.title')}
     aria-expanded={open}
   >
     {#key rang}<span class="clapper" class:swing={rang > 0}><Bell size={14} /></span>{/key}
@@ -231,62 +166,60 @@
   {#if open}
     <!-- Unfolds out of the bell and folds back into it (lib/motion.js). -->
     <div class="panel" bind:this={panel} role="dialog" aria-label={$t('notifications.title')} transition:unfold>
-      <div class="head">
-        <span class="title">{$t('notifications.title')}</span>
+      <header>
+        <h2>{$t('notifications.title')}</h2>
         {#if events.some((e) => e.unread)}
-          <button class="linklike" on:click={markAllRead}>{$t('notifications.markAllRead')}</button>
+          <button class="link" on:click={markAllRead}>{$t('notifications.markAllRead')}</button>
         {/if}
-      </div>
+      </header>
       <div class="scroll">
-        {#if waiting.length}
-          <div class="section">{$t('notifications.needsYou')}</div>
-          {#each waiting as w, i (w.id)}
-            <div class="row">
-            <button class="item tone-{w.tone}" class:dismissable={canDismiss(w)} style="--i: {i}" on:click={() => go(w)}>
-              {#if w.gameId && $games[w.gameId]}
-                <span class="thumb"><span class="initials">{initials($games[w.gameId].name)}</span><CoverImage src={gameCover($games[w.gameId])} alt="" /></span>
-              {:else}
-                <span class="thumb icon"><svelte:component this={w.tone === 'warn' ? TriangleAlert : Info} size={15} /></span>
-              {/if}
-              <span class="text"><span class="t">{w.line}</span><span class="d">{w.dline}</span></span>
-            </button>
-            {#if canDismiss(w)}
-              <button class="dismiss" title={$t('common.dismiss')} aria-label="{$t('common.dismiss')}: {w.title}" on:click={() => dismiss(w)}><X size={13} /></button>
-            {/if}
+        {#if count}
+          <h3>{$t('notifications.needsYou')}</h3>
+          {#each $needsYou as w, i (w.id)}
+            <div class="item asks" class:leads={leads(w)} style="--i: {i}" role="presentation" on:click={() => leads(w) && deal(w)}>
+              <WaitingCover item={w} />
+              <div class="text">
+                <div class="t strong" title={w.title}>{w.title}</div>
+                <div class="d" title={w.detail}>{w.detail}</div>
+              </div>
+              <div class="acts">
+                {#if canDismiss(w)}
+                  <button class="dismiss" title={$t('common.dismiss')} aria-label="{$t('common.dismiss')}: {w.title}" on:click|stopPropagation={() => putOff(w)}><X size={14} /></button>
+                {/if}
+                <button class="btn small" class:primary={i === 0} disabled={busy === w.id} aria-label="{$t(actionKey(w))}: {w.title}" on:click|stopPropagation={() => deal(w)}>
+                  {$t(busy === w.id ? 'cloudOffer.bringing' : actionKey(w))}
+                </button>
+              </div>
             </div>
           {/each}
         {/if}
-        {#if events.length}
-          <div class="section section-row">
-            <span>{$t('notifications.earlier')}</span>
-            <button class="linklike" on:click={clearAll} title={$t('notifications.clearAllTitle')}>{$t('notifications.clearAll')}</button>
+        {#if news.length}
+          <div class="earlier" class:after={count > 0}>
+            <h3>{$t('notifications.earlier')}</h3>
+            <button class="link" on:click={clearAll} title={$t('notifications.clearAllTitle')}>{$t('notifications.clearAll')}</button>
           </div>
-          {#each eventsShown as e, i (e.id)}
-            {@const w = agoKey(iso(e.atMs), now)}
-            <div class="row">
-            <button class="item dismissable" class:unread={e.unread} style="--i: {Math.min(waiting.length + i, 10)}" on:click={() => go(e)}>
-              {#if e.example}
-                <span class="thumb icon"><Info size={15} /></span>
-              {:else}
-                <span class="thumb"><span class="initials">{initials($games[e.gameId]?.name)}</span><CoverImage src={gameCover($games[e.gameId])} alt="" /></span>
-              {/if}
-              <span class="text">
-                <span class="t">{e.line}</span>
-                <span class="d">{e.detail ? `${e.detail}, ` : ''}{w.text ?? $t(w.key, w.params)}</span>
-              </span>
-              {#if e.unread}<span class="dot" aria-label={$t('notifications.unread')}></span>{/if}
-            </button>
-            <button class="dismiss" title={$t('common.dismiss')} aria-label="{$t('common.dismiss')}: {e.title}" on:click={() => dismiss(e)}><X size={13} /></button>
+          {#each news as e, i (e.id)}
+            <div class="past">
+              <button class="item leads" style="--i: {Math.min(count + i, 10)}" on:click={() => go(e.go)}>
+                <WaitingCover item={e} icon={e.example ? Info : Sparkles} />
+                <span class="text">
+                  <span class="t" class:strong={e.unread} title={e.title}>{e.title}</span>
+                  <span class="d" title={e.detail}>{e.detail}</span>
+                </span>
+                {#if e.times}<span class="times">{e.times}</span>{/if}
+                <span class="dot" class:on={e.unread} role={e.unread ? 'img' : null} aria-label={e.unread ? $t('notifications.unread') : null}></span>
+              </button>
+              <button class="dismiss" title={$t('common.dismiss')} aria-label="{$t('common.dismiss')}: {e.title}" on:click={() => dismiss(e)}><X size={14} /></button>
             </div>
           {/each}
         {/if}
-        {#if !waiting.length && !events.length}
+        {#if !count && !news.length}
           <div class="empty">{$t('notifications.empty')}</div>
         {/if}
       </div>
-      <div class="foot">
-        <button class="linklike" on:click={() => go({ go: { view: 'activity' } })}>{$t('notifications.seeAll')}</button>
-      </div>
+      <footer>
+        <button class="link" on:click={() => go({ view: 'activity' })}>{$t('notifications.seeAll')}</button>
+      </footer>
     </div>
   {/if}
 </div>
@@ -327,16 +260,16 @@
   .badge {
     position: absolute;
     top: 1px;
-    right: 3px;
-    min-width: 15px;
-    height: 15px;
+    right: 2px;
+    min-width: 16px;
+    height: 16px;
     padding: 0 4px;
-    border-radius: calc(8px * var(--round, 1));
-    background: var(--accent);
+    border-radius: 999px;
+    background: var(--accent-fill);
     color: var(--on-accent);
-    font-size: 0.62rem;
+    font-size: 10px;
     font-weight: 700;
-    line-height: 15px;
+    line-height: 16px;
     text-align: center;
     /* Keyed on the count, so it pops each time the number changes. */
     animation: badge-pop 0.3s cubic-bezier(0.2, 0.7, 0.2, 1.5) backwards;
@@ -351,59 +284,89 @@
     top: calc(100% + 4px);
     right: 0;
     z-index: 60;
-    width: 380px;
-    max-height: min(560px, 75 * var(--vh));
+    width: 404px;
+    /* The window's own buttons are to the right of the bell. */
+    max-width: calc(100 * var(--vw) - 160px);
+    max-height: min(640px, 80 * var(--vh));
     display: flex;
     flex-direction: column;
     background: var(--bg-raised);
     border: 1px solid var(--border-strong);
     border-radius: calc(12px * var(--round, 1));
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--shadow);
     overflow: hidden;
   }
-  .head,
-  .foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 14px;
-  }
-  .head {
-    border-bottom: 1px solid var(--border);
-  }
-  .foot {
-    border-top: 1px solid var(--border);
-  }
-  .title {
-    font-weight: 600;
-    font-size: var(--text-md);
-  }
-  .scroll {
-    overflow-y: auto;
-    padding: 4px 6px 8px;
-  }
-  .section {
-    margin: 10px 8px 4px;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--text-faint);
-  }
-  .item {
-    position: relative;
+  header {
     display: flex;
     align-items: center;
     gap: 10px;
+    padding: 14px 16px 10px;
+  }
+  h2 {
+    flex: 1;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  h3 {
+    padding: 4px 6px 6px;
+    font-size: var(--text-md);
+    font-weight: 600;
+    color: var(--text-dim);
+  }
+  /* The scrollbar's 10px are always kept, and make up the right margin: what
+     is in here lines up with the heading, scrolling or not. */
+  .scroll {
+    overflow-y: scroll;
+    padding: 0 0 6px 10px;
+  }
+  .earlier {
+    display: flex;
+    align-items: center;
+    margin: 0 6px;
+    padding: 4px 0 6px;
+  }
+  .earlier.after {
+    margin-top: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .earlier h3 {
+    flex: 1;
+    padding: 0;
+  }
+  footer {
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--border);
+  }
+  .link {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--accent-label);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
+  .item {
+    --w: 30px;
+    --h: 40px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
     width: 100%;
-    padding: 8px;
+    padding: 10px 6px;
     border: none;
     border-radius: calc(8px * var(--round, 1));
     background: transparent;
     color: var(--text);
     font: inherit;
     text-align: left;
-    cursor: pointer;
     /* One after another as the panel opens, and a new one as it arrives. */
     animation: item-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
     animation-delay: calc(40ms + var(--i, 0) * 24ms);
@@ -414,107 +377,88 @@
       transform: translateY(5px);
     }
   }
-  .item:hover {
+  .leads {
+    cursor: pointer;
+  }
+  .leads:hover,
+  .past:hover .item {
     background: var(--bg-hover);
-  }
-  .thumb {
-    position: relative;
-    flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: calc(7px * var(--round, 1));
-    overflow: hidden;
-    background: var(--bg-hover);
-    display: grid;
-    place-items: center;
-  }
-  .thumb :global(img) {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .thumb.icon {
-    color: var(--text-dim);
-  }
-  .tone-warn .thumb.icon {
-    color: var(--warn);
-  }
-  .initials {
-    font-size: 0.66rem;
-    font-weight: 700;
-    color: var(--text-faint);
   }
   .text {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
+    gap: 2px;
   }
-  .t {
-    font-size: var(--text-sm);
-    color: var(--text-dim);
-  }
-  .unread .t,
-  .tone-warn .t {
-    color: var(--text);
-    font-weight: 600;
-  }
+  /* One line each, whatever the names: the whole of it is on pointing. */
+  .t,
   .d {
-    font-size: var(--text-xs);
-    color: var(--text-faint);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .dot {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--accent);
+  .t {
+    font-size: var(--text-md);
+    color: var(--text-dim);
   }
-  .empty {
-    padding: 28px 16px;
-    text-align: center;
+  .t.strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+  /* Except what needs you, which may take a second: the end of it is what is
+     being asked. */
+  .asks .t {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .d {
     font-size: var(--text-sm);
     color: var(--text-faint);
   }
-  .linklike {
-    border: none;
-    background: none;
-    padding: 0;
-    color: var(--accent-text);
-    font: inherit;
+  .times {
+    flex: none;
+    padding: 1px 7px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
     font-size: var(--text-xs);
-    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-dim);
   }
-  .linklike:hover {
-    text-decoration: underline;
+  /* Its place is kept when read, so what is beside it lines up. */
+  .dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
   }
-  .section-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  .dot.on {
+    background: var(--accent-label);
   }
-  .section-row .linklike {
-    text-transform: none;
-    letter-spacing: normal;
-    font-weight: normal;
+  .empty {
+    padding: 20px 16px 28px;
+    text-align: center;
+    font-size: var(--text-md);
+    color: var(--text-faint);
   }
-  .row {
+  .acts,
+  .past {
     position: relative;
   }
-  .item.dismissable {
-    padding-right: 34px;
+  .acts {
+    flex: none;
   }
   /* Shown on pointing at the row or reaching it by keyboard, so the list
-     stays as quiet as it was. */
+     stays quiet: beside a button, or in the dot's place. */
   .dismiss {
     position: absolute;
-    right: 6px;
     top: 50%;
+    right: 0;
     transform: translateY(-50%);
     display: grid;
     place-items: center;
@@ -522,17 +466,26 @@
     height: 24px;
     border: none;
     border-radius: calc(6px * var(--round, 1));
-    background: none;
+    background: var(--bg-hover);
     color: var(--text-dim);
     cursor: pointer;
     opacity: 0;
   }
-  .row:hover .dismiss,
-  .row:focus-within .dismiss {
+  .acts .dismiss {
+    right: calc(100% + 4px);
+  }
+  .item:hover .dismiss,
+  .item:focus-within .dismiss,
+  .past:hover .dismiss,
+  .past:focus-within .dismiss {
     opacity: 1;
   }
+  .past:hover .dot,
+  .past:focus-within .dot {
+    visibility: hidden;
+  }
   .dismiss:hover {
-    background: var(--bg-hover);
+    background: var(--bg-active);
     color: var(--text);
   }
   /* Something new: the bell swings from its top, a little less each way. */

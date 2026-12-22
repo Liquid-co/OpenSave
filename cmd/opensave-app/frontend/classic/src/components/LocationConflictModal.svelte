@@ -13,7 +13,7 @@
   import { visited } from '../lib/later.js';
   import { api } from '../lib/api.js';
   import { demandAttention } from '../lib/notify.js';
-  import { t, segments } from '../lib/i18n.js';
+  import { t, segments, dateLocale } from '../lib/i18n.js';
   import Chevron from './ui/Chevron.svelte';
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
   import Monitor from 'lucide-svelte/icons/monitor';
@@ -94,7 +94,7 @@
     }
   }
 
-  const fmtMs = (ms) => (ms ? new Date(ms).toLocaleString() : $t('conflict.unknown'));
+  const fmtMs = (ms) => (ms ? new Date(ms).toLocaleString(dateLocale()) : $t('conflict.unknown'));
   const fmtSize = (n) =>
     n < 0 ? '—' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B';
   const diffIcon = (s) => (s === 'changed' ? '✱' : s === 'only-remote' ? '+' : '−');

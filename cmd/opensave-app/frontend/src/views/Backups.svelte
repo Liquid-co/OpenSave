@@ -16,8 +16,9 @@
   import { api } from '../lib/api.js';
   import { restoreKey } from '../lib/toasts.js';
   import { providerConfigured } from '../lib/cloudproviders.js';
+  import { shownNames } from '../lib/gamename.js';
   import { gameState, SHELF_FILTERS, inFilter } from '../lib/backupsview.js';
-  import { t } from '../lib/i18n.js';
+  import { t, dateLocale } from '../lib/i18n.js';
   import Skeleton from '../components/ui/Skeleton.svelte';
   import FilterTabs from '../components/ui/FilterTabs.svelte';
   import CloudOff from 'lucide-svelte/icons/cloud-off';
@@ -59,7 +60,9 @@
     if (!configured || !on || !listable) return;
     reading = true;
     try {
-      overview = await api.get('/api/cloud/overview');
+      const found = (await api.get('/api/cloud/overview')) ?? [];
+      const names = shownNames(found.map((g) => g.gameName));
+      overview = found.map((g, i) => ({ ...g, gameName: $gameList.find((x) => x.id === g.gameId)?.name ?? names[i] }));
       readError = '';
     } catch (e) {
       readError = e.message;
@@ -121,7 +124,7 @@
   }
 
   async function putBack(g, c) {
-    const when = new Date(c.takenMs || Date.parse(c.createdTime)).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const when = new Date(c.takenMs || Date.parse(c.createdTime)).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     if (!(await askConfirm($t('backups.putBackBody', { game: g.gameName, when }), { title: $t('backups.putBackTitle', { game: g.gameName }), confirmText: $t('backups.putBack') }))) return;
     try {
       await api.post(`/api/cloud/restore/${g.gameId}`, { fileName: c.name });
@@ -247,7 +250,7 @@
           {#if !on}
             <div class="quiet-box"><CloudOff size={22} /><p>{$t('backups.offList')}</p></div>
           {:else if !listable}
-            <div class="quiet-box"><CloudOff size={22} /><p>{$t('backups.hero.webhookSub')}</p></div>
+            <div class="quiet-box"><CloudOff size={22} /><p>{$t('backups.webhookList')}</p></div>
           {:else if readError && !overview}
             <div class="quiet-box"><CloudOff size={22} /><p>{$t('backups.readFailed')}</p></div>
           {:else if !overview}

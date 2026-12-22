@@ -1,6 +1,6 @@
 <script>
   import { slidingIndicator } from '../lib/motion.js';
-  import { t } from '../lib/i18n.js';
+  import { t, dateLocale } from '../lib/i18n.js';
   import { peers, discoveredPeers, wanRoom, appUpdate, toast, askConfirm } from '../lib/stores.js';
   import { api, native } from '../lib/api.js';
   import InternetSync from './InternetSync.svelte';
@@ -96,7 +96,7 @@
     if (err) toast(err, 'error');
   };
 
-  const fmtTime = (ts) => (ts ? new Date(ts).toLocaleString() : $t('devices.never'));
+  const fmtTime = (ts) => (ts ? new Date(ts).toLocaleString(dateLocale()) : $t('devices.never'));
 </script>
 
 <div class="head">

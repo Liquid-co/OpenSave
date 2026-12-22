@@ -6,17 +6,19 @@
 </script>
 
 <script>
-  // Settings: how OpenSave treats this game, in groups — where its save is,
-  // how it launches and looks, its snapshots and syncing — and, at the end,
-  // stopping tracking it. Changes wait for Save, in a bar that appears once
-  // there is something to save.
+  // Settings: how OpenSave treats this game, laid out as the settings menu
+  // is (SettingGroup, SettingRow): where its save is, what syncs, how many
+  // snapshots to keep, and how it starts and looks. Changes wait for Save, in
+  // a bar that appears once there is something to save.
   import { onDestroy } from 'svelte';
   import { get } from 'svelte/store';
   import { askConfirm, toast, navigate, games } from '../../lib/stores.js';
   import FolderBrowser from '../../components/FolderBrowser.svelte';
+  import SettingGroup from '../../components/ui/SettingGroup.svelte';
+  import SettingRow from '../../components/ui/SettingRow.svelte';
+  import KeepCount from '../../components/ui/KeepCount.svelte';
   import Switch from '../../components/ui/Switch.svelte';
   import { collapse } from '../../lib/motion.js';
-  import FolderOpen from 'lucide-svelte/icons/folder-open';
   import Save from 'lucide-svelte/icons/save';
   import { api, native, coverURL } from '../../lib/api.js';
   import { savePathChange } from '../../lib/savepath.js';
@@ -24,8 +26,6 @@
   import AppIdField from './AppIdField.svelte';
   import SyncIgnoreEditor from './SyncIgnoreEditor.svelte';
   import SaveLocations from './SaveLocations.svelte';
-  import MoreInfo from '../../components/ui/MoreInfo.svelte';
-  import Chevron from '../../components/ui/Chevron.svelte';
 
   export let game;
   export let runner;
@@ -47,12 +47,9 @@
     syncDeviceSettings: game.syncDeviceSettings ?? false,
     restoreIgnore: game.restoreIgnore ?? ''
   };
-  // The restore list is for the few who need it: folded away unless the game
-  // has one.
-  let showRestoreList = !!(game.restoreIgnore ?? '').trim();
   // The files the game database names as this game's settings rather than its
   // save (graphics, resolution): left out of syncing unless asked for.
-  $: deviceSettings = game.deviceSettings ?? [];
+  $: deviceSettings = (game.deviceSettings ?? []).map((p) => p.replace(/^\//, ''));
   let locations = [];
 
   // What was last saved, to tell whether anything waits to be.
@@ -62,10 +59,24 @@
     cfg = JSON.parse(saved);
     appIdError = '';
   }
+
+  // "Sync automatically" is one switch for all your devices, so another can
+  // turn it while this is open. That is followed here, unless it was turned
+  // here too and waits for Save.
+  let autoSyncWas = cfg.autoSync;
+  $: followAutoSync(game.autoSync ?? true);
+  function followAutoSync(on) {
+    if (on === autoSyncWas) return;
+    if (cfg.autoSync === autoSyncWas) cfg.autoSync = on;
+    saved = JSON.stringify({ ...JSON.parse(saved), autoSync: on });
+    autoSyncWas = on;
+  }
+
   // Changes left unsaved last time this game's page was open: back, still
   // unsaved, with the bar that saves them.
   if (drafts.has(game.id)) {
-    cfg = drafts.get(game.id);
+    const { cfg: left, autoSyncTurned } = drafts.get(game.id);
+    cfg = { ...left, autoSync: autoSyncTurned ? left.autoSync : cfg.autoSync };
     drafts.delete(game.id);
   }
   // Leaving with changes not saved: they are kept for coming back to, and the
@@ -73,7 +84,7 @@
   onDestroy(() => {
     if (!dirty || !get(games)[game.id]) return;
     const id = game.id;
-    drafts.set(id, cfg);
+    drafts.set(id, { cfg, autoSyncTurned: cfg.autoSync !== autoSyncWas });
     toast($t('game.settings.keptUnsaved', { name: game.name }), 'info', {
       ttl: 10000,
       action: { label: $t('game.settings.goBack'), run: () => navigate('game', { gameId: id, tab: 'settings' }) }
@@ -126,7 +137,9 @@
         ...(savePath ? { savePath } : {}),
         exePath: cfg.exePath,
         coverUrl: cfg.coverUrl,
-        autoSync: cfg.autoSync,
+        // Only if it was turned here: it holds for every device, and saving
+        // something else is not a reason to turn it back on all of them.
+        ...(cfg.autoSync === autoSyncWas ? {} : { autoSync: cfg.autoSync }),
         maxSnapshots: Number(cfg.maxSnapshots),
         maxManualSnapshots: Number(cfg.maxManualSnapshots),
         syncIgnore: cfg.syncIgnore ?? '',
@@ -182,49 +195,39 @@
 </script>
 
 <div class="sections">
-  <section class="card sec" style="--i: 0" aria-labelledby="set-save">
-    <h3 id="set-save">{$t('game.settings.saveTitle')}</h3>
-    <div class="field">
-      <label for="c-savepath">{$t('game.config.saveFolder')}</label>
-      <div class="path-row">
-        <input id="c-savepath" placeholder={$t('game.config.saveFolderPlaceholder')} bind:value={cfg.savePath} />
-        <button class="btn" class:on={browsingSave} on:click={browseSavePath}><FolderOpen size={15} />{$t('game.header.browse')}</button>
-      </div>
-      {#if browsingSave}
-        <div transition:collapse>
-          <FolderBrowser
-            start={cfg.savePath}
-            on:pick={(e) => {
-              cfg.savePath = e.detail;
-              browsingSave = false;
-            }}
-          />
-        </div>
-      {/if}
-      <span class="hint">
-        {$t('game.config.saveFolderHint')}
-        <MoreInfo>
-          {$t('game.config.saveFolderMore1')}<em>{$t('game.config.saveFolderMoreEm')}</em>{$t('game.config.saveFolderMore2')}
-        </MoreInfo>
-      </span>
-      {#if savePathChange(game.savePath, cfg.savePath)}
-        <span class="hint hint-warn">{$t('game.config.saveFolderNotSaved')}</span>
-      {/if}
-    </div>
+  <SettingGroup title={$t('game.settings.saveTitle')}>
+    <SettingRow label={$t('game.config.saveFolder')} hint={$t('game.config.saveFolderHint')} control="c-savepath" long>
+      <input id="c-savepath" placeholder={$t('game.config.saveFolderPlaceholder')} bind:value={cfg.savePath} spellcheck="false" />
+      <button class="btn small" class:on={browsingSave} on:click={browseSavePath}>{$t('game.header.browse')}</button>
+      <svelte:fragment slot="below">
+        {#if browsingSave}
+          <div transition:collapse>
+            <FolderBrowser
+              start={cfg.savePath}
+              on:pick={(e) => {
+                cfg.savePath = e.detail;
+                browsingSave = false;
+              }}
+            />
+          </div>
+        {/if}
+      </svelte:fragment>
+    </SettingRow>
     <SaveLocations {game} {runner} bind:locations />
+  </SettingGroup>
+
+  <SettingGroup title={$t('game.settings.syncTitle')}>
+    <SettingRow label={$t('game.config.autoSync')} hint={$t('game.settings.autoSyncHint')}>
+      <Switch checked={cfg.autoSync} label={$t('game.config.autoSync')} on:change={(e) => (cfg.autoSync = e.detail)} />
+    </SettingRow>
     {#if deviceSettings.length > 0}
-      <div class="field">
-        <span class="label">{$t('game.config.deviceSettings')}</span>
-        <ul class="device-settings">
-          {#each deviceSettings as p}
-            <li><code>{p.replace(/^\//, '')}</code></li>
-          {/each}
-        </ul>
-        <div class="switch-row">
-          <span class="switch-text">{$t('game.config.syncDeviceSettings')}<span class="hint">{$t('game.config.deviceSettingsHint')}</span></span>
-          <Switch checked={cfg.syncDeviceSettings} label={$t('game.config.syncDeviceSettings')} on:change={(e) => (cfg.syncDeviceSettings = e.detail)} />
-        </div>
-      </div>
+      <SettingRow
+        label={$t('game.config.syncDeviceSettings')}
+        hint={$t('game.config.deviceSettingsHint')}
+        more={$t('game.config.deviceSettingsMore', { files: deviceSettings.join(', ') })}
+      >
+        <Switch checked={cfg.syncDeviceSettings} label={$t('game.config.syncDeviceSettings')} on:change={(e) => (cfg.syncDeviceSettings = e.detail)} />
+      </SettingRow>
     {/if}
     <SyncIgnoreEditor
       {game}
@@ -232,76 +235,43 @@
       severalFolders={locations.length > 0}
       hasRegistry={locations.some((l) => l.name === 'registry')}
     />
-    <div class="restore-list">
-      <button class="btn small" aria-expanded={showRestoreList} on:click={() => (showRestoreList = !showRestoreList)}>
-        <Chevron open={showRestoreList} /> {$t('game.restore.toggle')}
-      </button>
-      {#if showRestoreList}
-        <div transition:collapse>
-          <SyncIgnoreEditor
-            {game}
-            field="restore"
-            baseRules={cfg.syncIgnore}
-            bind:value={cfg.restoreIgnore}
-            severalFolders={locations.length > 0}
-          />
-        </div>
-      {/if}
-    </div>
-  </section>
+    <SyncIgnoreEditor {game} field="restore" baseRules={cfg.syncIgnore} bind:value={cfg.restoreIgnore} severalFolders={locations.length > 0} />
+  </SettingGroup>
 
-  <section class="card sec" style="--i: 1" aria-labelledby="set-sync">
-    <h3 id="set-sync">{$t('game.settings.syncTitle')}</h3>
-    <div class="switch-row">
-      <span class="switch-text">{$t('game.config.autoSync')}<span class="hint">{$t('game.settings.autoSyncHint')}</span></span>
-      <Switch checked={cfg.autoSync} label={$t('game.config.autoSync')} on:change={(e) => (cfg.autoSync = e.detail)} />
-    </div>
-    <div class="two">
-      <div class="field">
-        <label for="c-max">{$t('game.config.maxSnapshots')}</label>
-        <input id="c-max" type="number" min="0" bind:value={cfg.maxSnapshots} />
-        <span class="hint">{$t('game.config.maxHint1')}<em>{$t('game.config.maxHintEm')}</em>{$t('game.config.maxHint2')}</span>
-      </div>
-      <div class="field">
-        <label for="c-max-manual">{$t('game.config.maxManualSnapshots')}</label>
-        <input id="c-max-manual" type="number" min="0" bind:value={cfg.maxManualSnapshots} />
-        <span class="hint">{$t('game.config.manualHint1')}<strong>{$t('game.config.manualHintStrong')}</strong>{$t('game.config.manualHint2')}</span>
-      </div>
-    </div>
-  </section>
+  <SettingGroup title={$t('game.settings.keepTitle')}>
+    <SettingRow label={$t('settings.storage.maxAuto')} hint={$t('settings.storage.maxAutoHint')} control="c-max">
+      <KeepCount id="c-max" bind:value={cfg.maxSnapshots} />
+    </SettingRow>
+    <SettingRow label={$t('settings.storage.maxManual')} hint={$t('settings.storage.maxManualHint')} control="c-max-manual">
+      <KeepCount id="c-max-manual" bind:value={cfg.maxManualSnapshots} />
+    </SettingRow>
+  </SettingGroup>
 
-  <section class="card sec" style="--i: 2" aria-labelledby="set-launch">
-    <h3 id="set-launch">{$t('game.settings.launchTitle')}</h3>
-    <div class="field">
-      <label for="c-exe">{$t('game.config.exePath')}</label>
-      <div class="path-row">
-        <input id="c-exe" placeholder={$t('game.config.exePathPlaceholder')} bind:value={cfg.exePath} />
-        <button class="btn" class:on={browsingExe} on:click={browseExe}><FolderOpen size={15} />{$t('game.header.browse')}</button>
-      </div>
-      {#if browsingExe}
-        <div transition:collapse>
-          <FolderBrowser
-            start={exeFrom}
-            files="programs"
-            on:pick={(e) => {
-              cfg.exePath = e.detail;
-              browsingExe = false;
-            }}
-          />
-        </div>
-      {/if}
-      <span class="hint">{$t('game.config.exePathHint')}</span>
-    </div>
+  <SettingGroup title={$t('game.settings.launchTitle')}>
+    <SettingRow label={$t('game.config.exePath')} hint={$t(cfg.appId ? 'game.config.exeSteamHint' : 'game.config.exePathHint')} control="c-exe" long>
+      <input id="c-exe" placeholder={$t(cfg.appId ? 'game.config.exeSteamPlaceholder' : 'game.config.exePathPlaceholder')} bind:value={cfg.exePath} spellcheck="false" />
+      <button class="btn small" class:on={browsingExe} on:click={browseExe}>{$t('game.header.browse')}</button>
+      <svelte:fragment slot="below">
+        {#if browsingExe}
+          <div transition:collapse>
+            <FolderBrowser
+              start={exeFrom}
+              files="programs"
+              on:pick={(e) => {
+                cfg.exePath = e.detail;
+                browsingExe = false;
+              }}
+            />
+          </div>
+        {/if}
+      </svelte:fragment>
+    </SettingRow>
+    <SettingRow label={$t('game.config.coverUrl')} hint={$t('game.config.coverUrlHint')} control="c-cover" long>
+      {#if cover}<img class="cover-prev" src={cover} alt="" on:error={(e) => (e.currentTarget.style.display = 'none')} />{/if}
+      <input id="c-cover" placeholder={$t('game.config.coverUrlPlaceholder')} bind:value={cfg.coverUrl} spellcheck="false" />
+    </SettingRow>
     <AppIdField bind:value={cfg.appId} error={appIdError} />
-    <div class="field cover-field">
-      <label for="c-cover">{$t('game.config.coverUrl')}</label>
-      <div class="cover-row">
-        {#if cover}<img class="cover-prev" src={cover} alt="" on:error={(e) => (e.currentTarget.style.display = 'none')} />{/if}
-        <input id="c-cover" placeholder={$t('game.config.coverUrlPlaceholder')} bind:value={cfg.coverUrl} />
-      </div>
-      <span class="hint">{$t('game.config.coverUrlHint')}</span>
-    </div>
-  </section>
+  </SettingGroup>
 </div>
 
 {#if dirty}
@@ -316,95 +286,30 @@
   .sections {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 22px;
   }
-  .sec {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 18px 20px;
-    border-radius: var(--radius-lg);
+  .sections > :global(.sgroup) {
     animation: arrive 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-    animation-delay: calc(var(--i) * 50ms);
   }
-  h3 {
-    font-size: var(--text-base);
-    font-weight: 600;
+  .sections > :global(.sgroup:nth-child(2)) {
+    animation-delay: 50ms;
   }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+  .sections > :global(.sgroup:nth-child(3)) {
+    animation-delay: 100ms;
   }
-  .field label,
-  .label {
-    font-size: var(--text-md);
-    font-weight: 600;
-    color: var(--text-dim);
+  .sections > :global(.sgroup:nth-child(4)) {
+    animation-delay: 150ms;
   }
-  .path-row,
-  .cover-row {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-  .path-row input,
-  .cover-row input {
-    flex: 1;
-    min-width: 0;
-  }
-  .btn.on {
+  .btn.on:not(.primary) {
     border-color: var(--accent);
     color: var(--accent-text);
   }
   .cover-prev {
-    height: 36px;
+    height: 34px;
     aspect-ratio: 460 / 215;
     object-fit: cover;
     border-radius: calc(6px * var(--round, 1));
     border: 1px solid var(--border);
-  }
-  .two {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-  }
-  @container app (max-width: 760px) {
-    .two {
-      grid-template-columns: 1fr;
-    }
-  }
-  .restore-list {
-    margin-top: 14px;
-  }
-  .switch-row {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-  .switch-text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    font-weight: 600;
-    font-size: var(--text-md);
-  }
-  .switch-text .hint {
-    font-weight: 400;
-  }
-  .hint {
-    font-size: var(--text-sm);
-    color: var(--text-faint);
-    line-height: 1.45;
-  }
-  .hint-warn {
-    color: var(--warn);
-  }
-  .device-settings {
-    margin: 0;
-    padding-left: 18px;
-    color: var(--text-dim);
   }
   /* Appears once something is changed, along the foot of the page. */
   .savebar {

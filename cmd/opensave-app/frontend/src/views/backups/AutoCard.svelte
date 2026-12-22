@@ -32,9 +32,7 @@
 
 <style>
   .auto {
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border);
-    background: var(--bg-raised);
+    padding: 0; /* each row has its own */
   }
   h2 {
     padding: 14px 16px 6px;

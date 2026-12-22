@@ -10,7 +10,10 @@ export function playChime() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx();
-    if (ctx.state === 'suspended') ctx.resume();
+    // Refused when nothing has been pressed yet, and cut off by the close
+    // below: no sound then, and nothing to report.
+    const quiet = () => {};
+    if (ctx.state === 'suspended') ctx.resume()?.catch(quiet);
     const now = ctx.currentTime;
     [660, 990].forEach((freq, i) => {
       const osc = ctx.createOscillator();
@@ -26,7 +29,7 @@ export function playChime() {
       osc.start(t);
       osc.stop(t + 0.36);
     });
-    setTimeout(() => ctx.close(), 900);
+    setTimeout(() => ctx.close()?.catch(quiet), 900);
   } catch {}
 }
 

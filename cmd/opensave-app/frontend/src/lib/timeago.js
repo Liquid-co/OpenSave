@@ -2,14 +2,24 @@
 // "yesterday". The same thresholds as the CLI's timeAgo, so the app and the
 // terminal describe one sync the same way.
 //
-// Beyond a week the date itself is clearer than a count of days. Anything
-// unparseable is returned as it came, so a wrong-looking value can be
-// reported instead of vanishing.
+// Beyond a week the date itself is clearer than a count of days: "Dec 14",
+// with the year only when it is not this one. Anything unparseable is returned
+// as it came, so a wrong-looking value can be reported instead of vanishing.
+
+import { dateLocale } from './i18n.js';
 
 const SEC = 1000;
 const MIN = 60 * SEC;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
+
+/** The date itself, the viewer's way, naming the year only when it isn't
+ *  this one. */
+export function shortDate(at, now = Date.now()) {
+  const d = new Date(at);
+  const thisYear = d.getFullYear() === new Date(now).getFullYear();
+  return d.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) });
+}
 
 export function timeAgo(iso, now = Date.now()) {
   if (!iso) return 'never';
@@ -25,7 +35,7 @@ export function timeAgo(iso, now = Date.now()) {
   if (d < DAY) return `${Math.round(d / HOUR)} hours ago`;
   if (d < 36 * HOUR) return 'yesterday';
   if (d < 7 * DAY) return `${Math.round(d / DAY)} days ago`;
-  return 'on ' + new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return shortDate(t, now);
 }
 
 // The newest of several stamps, or null when there are none. Used where one
@@ -59,5 +69,5 @@ export function timeAgoParts(iso, now = Date.now()) {
   if (d < DAY) return { kind: 'hoursAgo', n: Math.round(d / HOUR) };
   if (d < 36 * HOUR) return { kind: 'yesterday' };
   if (d < 7 * DAY) return { kind: 'daysAgo', n: Math.round(d / DAY) };
-  return { kind: 'onDate', date: new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) };
+  return { kind: 'onDate', date: shortDate(t, now) };
 }

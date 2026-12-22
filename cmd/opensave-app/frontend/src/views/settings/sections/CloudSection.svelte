@@ -7,7 +7,6 @@
   import ArrowRight from 'lucide-svelte/icons/arrow-right';
   import { settings, navigate } from '../../../lib/stores.js';
   import { providerConfigured } from '../../../lib/cloudproviders.js';
-  import { closeSettings } from '../../../lib/settingsmenu.js';
   import { t } from '../../../lib/i18n.js';
 
   $: cloud = $settings?.cloudSync ?? null;
@@ -16,13 +15,7 @@
 </script>
 
 <SettingGroup>
-  <SettingRow id="cloudBackup" label={state} hint={$t('settings.sync.cloudBackupHint')}>
-    <button
-      class="btn small"
-      on:click={() => {
-        closeSettings();
-        navigate('cloud');
-      }}>{$t('settings.cloud.open')}<ArrowRight size={14} /></button
-    >
+  <SettingRow id="cloudBackup" label={state} hint={$t('settings.cloud.hint')}>
+    <button class="btn small" on:click={() => navigate('cloud')}>{$t('settings.cloud.open')}<ArrowRight size={14} /></button>
   </SettingRow>
 </SettingGroup>

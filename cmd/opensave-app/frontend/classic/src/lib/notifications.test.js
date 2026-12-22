@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   arrivalMessage,
+  autoSyncMessage,
   badgeCount,
   canDismiss,
   clearAllHappened,
@@ -78,6 +79,22 @@ describe('a save arriving', () => {
     expect(arrivalMessage({ ...ev, gameId: 'celeste' }, games, shown, t0 + 60_000)).toBe('Celeste: got 2 files from Steam Deck');
     expect(arrivalMessage(ev, games, shown, t0 + ARRIVAL_QUIET_MS + 1)).not.toBeNull();
     expect(arrivalMessage({ ...ev, kind: 'sent' }, games, {}, t0)).toBeNull();
+  });
+});
+
+describe('auto-sync turned on another device', () => {
+  const say = (key, params) => translate(en, key, params, new Intl.PluralRules('en'));
+  const off = { kind: 'auto-sync-off', gameId: 'hades', device: 'Steam Deck', atMs: 5_000 };
+
+  it('is said with who did it, and once for several games', () => {
+    expect(autoSyncMessage(off, ['Hades'], say)).toBe('Automatic sync is off for “Hades” — Steam Deck turned it off for all your devices');
+    expect(autoSyncMessage(off, ['Hades', 'Celeste'], say)).toBe('Automatic sync is off for 2 games — Steam Deck turned it off for all your devices');
+    expect(autoSyncMessage({ ...off, kind: 'auto-sync-on' }, ['Hades'], say)).toBe('Automatic sync is back on for “Hades” — Steam Deck turned it on again');
+  });
+
+  it('is in the bell, unless it was turned here', () => {
+    expect(happened([off], games, 0, 6_000)[0]).toMatchObject({ title: 'Hades: Steam Deck turned automatic sync off', detail: 'On all your devices' });
+    expect(happened([{ ...off, device: undefined }], games, 0, 6_000)).toEqual([]);
   });
 });
 

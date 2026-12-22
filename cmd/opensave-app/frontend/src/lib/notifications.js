@@ -3,80 +3,176 @@
 //
 // Two sorts. Things waiting on you — a conflict, an emptied save, a device
 // asking to pair, a newer save offered from the cloud, games found, a
-// folder gone, a snapshot that cannot be restored, an update — come from the
-// app's state and stay until they are dealt with; there is nothing to mark
-// read about a question still open. Things that happened — a save arriving
+// folder gone, a snapshot that cannot be restored — come from the app's state
+// and stay until they are dealt with; there is nothing to mark read about a
+// question still open. They are one list, wherever it shows (lib/needsyou.js),
+// and its length is the number on the bell. Things that happened — a save arriving
 // from another device, one brought from the cloud, a deletion made
 // elsewhere, a restore — come from the activity history (lib/timeline.js)
 // and are unread until the bell has been opened since.
 import { writable } from 'svelte/store';
-import { describe } from './timeline.js';
-import { plural } from './format.js';
+import { whenLabel } from './snapshots.js';
+import { fmtSize } from './format.js';
 
 /** Activity kinds worth a notification; the rest stay on the timeline. */
-export const NOTIFY_KINDS = ['received', 'cloud-pulled', 'deleted', 'restored', 'emptied', 'conflict'];
+export const NOTIFY_KINDS = ['received', 'cloud-pulled', 'deleted', 'restored', 'emptied', 'conflict', 'auto-sync-off', 'auto-sync-on'];
+
+/** A game's "Sync automatically" switch turned on another device. Turned
+ *  here, it is no news. */
+const turnedElsewhere = (ev) => (ev?.kind === 'auto-sync-off' || ev?.kind === 'auto-sync-on') && !!ev.device;
 
 /** How far back "Earlier" reaches. */
 export const NOTIFY_DAYS = 14;
 
-const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-
 /** Asks the bell to open its panel: the Library's "Review" does this. */
 export const openBell = writable(false);
 
+/** Names as a list: "Hades, Celeste and Tunic", or "… and 4 more". */
+export function nameList(names, t, most = 3) {
+  const all = names.length > most ? [...names.slice(0, most), t('newGames.more', { n: names.length - most })] : names;
+  if (all.length < 2) return all[0] ?? '';
+  return all.slice(0, -1).join(t('newGames.listSep')) + t('newGames.listAnd') + all[all.length - 1];
+}
+
+/** Where a save on offer is kept: "Dropbox", "your backup folder". */
+export const offerPlace = (provider, t) =>
+  provider === 'local' || provider === 'webdav'
+    ? t('cloudOffer.where.' + provider)
+    : ['google_drive', 'onedrive', 'dropbox'].includes(provider)
+      ? t('cloud.provider.' + provider)
+      : t('cloudOffer.where.cloud');
+
 /**
- * The things waiting on you, most pressing first.
- * @returns {{id: string, tone: 'warn'|'info', title: string, detail: string, go: {view: string, params?: object}|null, gameId?: string}[]}
+ * The things waiting on you, most pressing first, in the reader's words (`t`
+ * is the translate function). `detail` is a few words, for a list with one
+ * line each; `line` says the same in full, for the card on the Library.
+ * @returns {{id: string, kind: string, tone: 'warn'|'info', title: string, detail: string, line: string, go: {view: string, params?: object}, gameId?: string}[]}
  */
-export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [], pairingRequests = [], cloudOffers = [], newGames = [], update = null } = {}) {
+export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [], pairingRequests = [], cloudOffers = [], newGames = [] } = {}, t, ago = () => '') {
   const out = [];
-  const name = (id) => games[id]?.name ?? 'A game';
-  for (const id of Object.keys(conflicts)) {
-    out.push({ id: `conflict:${id}`, tone: 'warn', gameId: id, title: `${name(id)} needs a decision`, detail: 'Its save is different here and on another device', go: { view: 'conflict', params: { gameId: id } } });
+  const add = (kind, key, item) => out.push({ id: `${kind}:${key}`, kind, tone: 'warn', ...item });
+  const name = (id) => games[id]?.name ?? t('notifications.waiting.aGame');
+  const elsewhere = (device) => device || t('notifications.waiting.anotherDevice');
+  const page = (id) => ({ view: 'game', params: { gameId: id } });
+  for (const [id, c] of Object.entries(conflicts)) {
+    const device = elsewhere(c?.peer?.name);
+    add('conflict', id, {
+      gameId: id,
+      title: t('notifications.waiting.conflict', { game: name(id) }),
+      detail: t('notifications.waiting.conflictDetail', { device }),
+      line: t('home.needs.line.conflict', { device }),
+      go: { view: 'conflict', params: { gameId: id } }
+    });
   }
   for (const c of locationConflicts) {
-    out.push({ id: `location:${c.gameId}:${c.root}`, tone: 'warn', gameId: c.gameId, title: `${name(c.gameId)} needs a decision`, detail: `Its “${c.root}” location changed on two devices`, go: { view: 'conflict', params: { gameId: c.gameId, root: c.root } } });
+    const device = elsewhere(c.peer?.name);
+    add('location', `${c.gameId}:${c.root}`, {
+      gameId: c.gameId,
+      title: t('notifications.waiting.conflict', { game: name(c.gameId) }),
+      detail: t('notifications.waiting.locationDetail', { root: c.root, device }),
+      line: t('home.needs.line.location', { root: c.root, device }),
+      go: { view: 'conflict', params: { gameId: c.gameId, root: c.root } }
+    });
   }
   for (const g of Object.values(games)) {
-    if (g.emptied?.state === 'held') {
-      out.push({ id: `emptied:${g.id}`, tone: 'warn', gameId: g.id, title: `Every save file of ${g.name} was deleted here`, detail: 'Your other devices keep theirs until you choose', go: { view: 'game', params: { gameId: g.id } } });
-    }
+    if (g.emptied?.state !== 'held') continue;
+    add('emptied', g.id, {
+      gameId: g.id,
+      title: t('notifications.waiting.emptied', { game: g.name }),
+      detail: t('notifications.waiting.emptiedDetail'),
+      line: t('game.header.emptiedBody'),
+      go: page(g.id)
+    });
   }
   for (const r of pairingRequests) {
-    out.push({ id: `pair:${r.peerId}`, tone: 'info', title: `${r.deviceName ?? 'A device'} wants to pair`, detail: 'Approve it on Home to sync with it', go: { view: 'home' } });
+    const device = r.deviceName || t('notifications.waiting.aDevice');
+    add('pair', r.peerId, {
+      tone: 'info',
+      device: r.deviceType ?? '',
+      title: t('notifications.waiting.pair', { device }),
+      detail: t('notifications.waiting.pairDetail'),
+      line: r.checkCode ? t('pairing.checkMatch', { device }) : r.isWan ? t('pairing.subInternet') : t('pairing.subFrom', { address: r.address ?? '' }),
+      go: { view: 'devices' }
+    });
   }
   for (const o of cloudOffers) {
-    out.push({ id: `offer:${o.gameId}:${o.snapshotId}`, tone: 'info', gameId: o.gameId, title: `A newer save for ${o.gameName ?? name(o.gameId)}`, detail: `From ${o.deviceName ?? 'another device'}, through the cloud`, go: { view: 'home' } });
+    const device = elsewhere(o.deviceName);
+    add('offer', `${o.gameId}:${o.snapshotId}`, {
+      // Taking one that moved apart from the save here replaces what was
+      // played on this device.
+      tone: o.diverged ? 'warn' : 'info',
+      gameId: o.gameId,
+      offer: o,
+      title: t('notifications.waiting.offer', { device, game: o.gameName || name(o.gameId) }),
+      detail: t('notifications.waiting.offerDetail', { when: ago(o.savedAt) }),
+      line: o.diverged ? t('cloudOffer.diverged', { device }) : t('cloudOffer.sub', { when: ago(o.savedAt), place: offerPlace(o.provider, t) }),
+      go: { view: 'home' }
+    });
   }
   for (const g of Object.values(games)) {
     // The same folder found on another drive here: offered, waiting for a yes.
-    if (g.savePathMissing && g.relocateSuggestion) {
-      out.push({ id: `relocate:${g.id}:${g.relocateSuggestion}`, tone: 'warn', gameId: g.id, title: `${g.name}'s save folder may be at ${g.relocateSuggestion}`, detail: 'Confirm it before it is used', go: { view: 'game', params: { gameId: g.id } } });
-    }
+    if (!g.savePathMissing || !g.relocateSuggestion) continue;
+    add('relocate', `${g.id}:${g.relocateSuggestion}`, {
+      gameId: g.id,
+      title: t('notifications.waiting.relocate', { game: g.name, path: g.relocateSuggestion }),
+      detail: t('notifications.waiting.relocateDetail'),
+      line: t('game.header.relocateBody'),
+      go: page(g.id)
+    });
   }
   for (const g of Object.values(games)) {
-    // A drive this device doesn't have is not waiting on anyone.
-    if (g.savePathMissing && !g.saveDriveMissing) {
-      out.push({ id: `missing:${g.id}`, tone: 'warn', gameId: g.id, title: `${g.name}'s save folder is missing`, detail: 'Nothing is synced for it until it is back', go: { view: 'game', params: { gameId: g.id } } });
-    }
+    // A drive this device doesn't have is not waiting on anyone, and a folder
+    // found elsewhere is asked about above: one thing, listed once.
+    if (!g.savePathMissing || g.saveDriveMissing || g.relocateSuggestion) continue;
+    add('missing', g.id, {
+      gameId: g.id,
+      title: t('notifications.waiting.missing', { game: g.name }),
+      detail: t('notifications.waiting.missingDetail'),
+      line: t('home.needs.line.missing'),
+      go: page(g.id)
+    });
   }
   for (const g of Object.values(games)) {
     const damaged = Object.values(g.branches ?? {}).flatMap((b) => (b.snapshots ?? []).filter((s) => s.problem)).length;
-    if (damaged) {
-      out.push({ id: `damaged:${g.id}`, tone: 'warn', gameId: g.id, title: `${n(damaged, 'snapshot', 'snapshots')} of ${g.name} can't be restored`, detail: 'Found damaged when read back', go: { view: 'game', params: { gameId: g.id } } });
-    }
+    if (!damaged) continue;
+    add('damaged', g.id, {
+      gameId: g.id,
+      title: t('notifications.waiting.damaged', { n: damaged, game: g.name }),
+      detail: t('notifications.waiting.damagedDetail'),
+      line: t('home.needs.line.damaged', { n: damaged }),
+      go: page(g.id)
+    });
   }
   if (newGames.length) {
-    out.push({ id: `new:${newGames.map((g) => g.name).join(',')}`, tone: 'info', title: `${n(newGames.length, 'new game', 'new games')} found`, detail: newGames.slice(0, 3).map((g) => g.name).join(', '), go: { view: 'home' } });
-  }
-  if (update?.latest) {
-    out.push({ id: `update:${update.latest}`, tone: 'info', title: `OpenSave ${update.latest} is available`, detail: `You're on ${update.current ?? 'an older version'} — install it from the banner at the top`, go: null });
+    const names = newGames.map((g) => g.name);
+    add('new', names.join(','), {
+      tone: 'info',
+      title: t('notifications.waiting.new', { n: names.length }),
+      detail: nameList(names, t),
+      line: t('home.needs.line.new', { n: names.length, names: nameList(names, t) }),
+      go: { view: 'home', params: { scan: true } }
+    });
   }
   return out;
 }
 
+/** A newer OpenSave, as the bell says it, or null. News, not something that
+ *  needs you: nothing waits on it, so it is in no count. */
+export function updateNews(update, t) {
+  if (!update?.latest) return null;
+  return {
+    id: `update:${update.latest}`,
+    kind: 'update',
+    tone: 'info',
+    title: t('notifications.waiting.update', { version: update.latest }),
+    detail: t('notifications.waiting.updateDetail', { current: update.current || t('notifications.waiting.anOlderVersion') }),
+    go: { view: 'changelog' }
+  };
+}
+
 /**
- * The things that happened, newest first, from the activity history.
+ * The things that happened, newest first, from the activity history: each
+ * its own, to be put into words by newsLines.
  * @param {object[]} items GET /api/activity items
  * @param {Record<string, object>} games
  * @param {number} seenAt when the bell was last opened (ms)
@@ -84,26 +180,78 @@ export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [
 export function happened(items, games = {}, seenAt = 0, now = Date.now()) {
   const since = now - NOTIFY_DAYS * 86_400_000;
   return items
-    .filter((it) => NOTIFY_KINDS.includes(it.kind) && it.atMs >= since && games[it.gameId])
-    .map((it) => {
-      const said = describe(it, new Date(now));
-      return {
-        id: `${it.kind}:${it.gameId}:${it.atMs}`,
-        gameId: it.gameId,
-        atMs: it.atMs,
-        tone: said.tone === 'warn' ? 'warn' : 'info',
-        // "Hades: got 3 files from Steam Deck" — but a sentence that opens
-        // with a device's name keeps it as it is.
-        title: `${games[it.gameId].name}: ${it.device && said.title.startsWith(it.device) ? said.title : said.title[0].toLowerCase() + said.title.slice(1)}`,
-        detail: said.detail,
-        unread: it.atMs > seenAt,
-        go: { view: 'game', params: { gameId: it.gameId } }
-      };
-    });
+    .filter((it) => NOTIFY_KINDS.includes(it.kind) && it.atMs >= since && games[it.gameId] && (!it.kind.startsWith('auto-sync') || turnedElsewhere(it)))
+    .map((it) => ({
+      ...it,
+      id: `${it.kind}:${it.gameId}:${it.atMs}`,
+      game: games[it.gameId].name,
+      unread: it.atMs > seenAt,
+      go: { view: 'game', params: { gameId: it.gameId } }
+    }));
 }
 
-/** What the bell's badge counts: every question open, and every event unread. */
-export const badgeCount = (waiting, events) => waiting.length + events.filter((e) => e.unread).length;
+/**
+ * What happened as the bell lists it, in the reader's words. The same thing
+ * happening to a game again is one line, with how many times and when it was
+ * first: a game played on the other device saves every few minutes, and would
+ * otherwise push out everything else. Take out what was cleared first
+ * (notCleared), or it is still counted.
+ * @param {(ms: number) => string} ago how long ago, in words
+ * @returns {{id: string, ids: string[], title: string, detail: string, times: string, unread: boolean, atMs: number, gameId?: string, go: object|null}[]}
+ */
+export function newsLines(events, t, ago, now = Date.now()) {
+  const same = new Map();
+  for (const e of events) {
+    // Which device it was about does not matter once it was decided.
+    const key = e.example ? 'example' : [e.kind, e.gameId, ...(e.kind === 'conflict' ? [] : [e.device, e.detail])].join('|');
+    same.set(key, [...(same.get(key) ?? []), e]);
+  }
+  return [...same.values()].map((all) => {
+    const [e] = all;
+    const line = { ...e, ids: all.map((x) => x.id), title: newsTitle(e, all.every((x) => x.files === e.files) ? e.files : 0, t, now), times: '', unread: all.some((x) => x.unread) };
+    if (e.example) return { ...line, detail: t('notifications.example.detail') };
+    const latest = ago(e.atMs);
+    if (all.length === 1) return { ...line, detail: [newsDetail(e, t), latest].filter(Boolean).join(', ') };
+    const first = ago(all[all.length - 1].atMs);
+    return { ...line, times: t('notifications.event.times', { n: all.length }), detail: first === latest ? latest : t('notifications.event.span', { latest, first }) };
+  });
+}
+
+function newsTitle(e, files, t, now) {
+  // One of the game's other save folders (internal/p2p/syncengine
+  // locationDetail) is named after the game: "Hades (config)".
+  const root = /^in its "(.+)" location$/.exec(e.detail ?? '')?.[1];
+  const params = { game: root ? `${e.game} (${root})` : e.game, device: e.device ?? t('notifications.waiting.anotherDevice'), n: files };
+  switch (e.kind) {
+    case 'received':
+      return t(files ? 'notifications.event.received' : 'notifications.event.receivedAny', params);
+    case 'deleted':
+      return t(files ? 'notifications.event.deleted' : 'notifications.event.deletedAny', params);
+    case 'cloud-pulled':
+      return t('notifications.event.cloudPulled', params);
+    case 'emptied':
+      return t('notifications.waiting.emptied', params);
+    case 'restored': {
+      // Its detail is the snapshot: its id, and when it was taken.
+      const at = (e.detail ?? '').split('|')[1];
+      return at ? t('notifications.event.restoredWhen', { ...params, when: whenLabel(at, new Date(now)) }) : t('notifications.event.restored', params);
+    }
+    case 'auto-sync-off':
+      return t('notifications.event.autoSyncOff', params);
+    case 'auto-sync-on':
+      return t('notifications.event.autoSyncOn', params);
+    default:
+      return t('notifications.event.conflict', params);
+  }
+}
+
+function newsDetail(e, t) {
+  if (e.kind === 'received') return e.bytes ? fmtSize(e.bytes) : '';
+  if (e.kind === 'cloud-pulled') return t('notifications.event.fromCloud');
+  if (e.kind === 'auto-sync-off') return t('notifications.event.turnedOffBy', { device: e.device });
+  if (e.kind === 'auto-sync-on') return t('notifications.event.turnedOnBy', { device: e.device });
+  return e.kind === 'emptied' && e.files ? t('notifications.event.keptElsewhere') : '';
+}
 
 const SEEN_KEY = 'opensave.notificationsSeenAt';
 
@@ -155,7 +303,7 @@ export function saveCleared(cleared, storage = globalThis.localStorage) {
   }
 }
 
-/** Whether an item that waits on you can be dismissed: news, not a problem. */
+/** Whether an item without a time can be dismissed: news, not a problem. */
 export const canDismiss = (item) => /^(new|update|offer):/.test(item?.id ?? '');
 
 /** The items still to show: those not cleared. An item waiting on you has no
@@ -200,6 +348,38 @@ export function arrivalNote(ev, games, t) {
   return { title: game.name, body: t('arrival.note', { files: t('arrival.files', { n: ev.files || 1 }), device: ev.device }), game };
 }
 
+// A switch that moves by itself is said in the corner. Several within this
+// long are one note, counting: two devices that meet again can have a list of
+// them for each other.
+export const SWITCH_NOTE_MS = 8000;
+
+/** The note for a "Sync automatically" switch turned on another device, as
+ *  toast() takes it, or null when the event is something else. `said` keeps
+ *  what is on show, and is updated. */
+export function autoSyncNote(ev, games, said, t, now = Date.now()) {
+  if (!turnedElsewhere(ev) || !games?.[ev.gameId]) return null;
+  const off = ev.kind === 'auto-sync-off';
+  const key = `${ev.kind}:${ev.device}`;
+  const ids = new Set(now - (said[key]?.at ?? 0) < SWITCH_NOTE_MS ? said[key].ids : []).add(ev.gameId);
+  said[key] = { at: now, ids };
+  const n = ids.size;
+  const { name } = games[ev.gameId];
+  return {
+    key,
+    ttl: SWITCH_NOTE_MS,
+    game: n > 1 ? null : ev.gameId,
+    title:
+      n > 1
+        ? off
+          ? t('toast.autoSyncOffMany', { n })
+          : t('toast.autoSyncOnMany', { n })
+        : off
+          ? t('toast.autoSyncOff', { name })
+          : t('toast.autoSyncOn', { name }),
+    detail: off ? t('toast.autoSyncOffBy', { device: ev.device }) : t('toast.autoSyncOnBy', { device: ev.device })
+  };
+}
+
 /** A game whose automatic snapshots keep missing files it holds open
  *  (daemon/autosnapshot.go), in the words of the catalog: `t` is the
  *  translate function, `$t` in a component. */
@@ -222,70 +402,10 @@ export function newGamesNote(found, t) {
   };
 }
 
-// Examples, from "Show me" in Settings → Notifications: entries in the bell
-// that look like the real thing, gone once the bell has been looked at.
+// Examples, from "Show me" in Settings → Notifications: a line in the bell
+// that looks like the real thing, gone once the bell has been looked at.
 export const exampleEvents = writable([]);
 
-export function exampleEvent(t, now = Date.now()) {
-  return {
-    id: `example:${now}`,
-    example: true,
-    atMs: now,
-    tone: 'info',
-    title: t('notifications.exampleTitle'),
-    detail: t('notifications.exampleDetail'),
-    unread: true,
-    go: null
-  };
-}
-
-// The bell's entries' words, structured. waitingOnYou() above builds its
-// lines in English; this returns the same cases, in the same order, as
-// {title, detail} pieces — {key, params} for the catalog (see locales/en.json,
-// "notifications.waiting.") or {text} for words already in the reader's own
-// — for the bell (components/NotificationHub.svelte) to say.
-// @param t the translate function, for the pieces the catalog alone knows.
-export function waitingText({ games = {}, conflicts = {}, locationConflicts = [], pairingRequests = [], cloudOffers = [], newGames = [], update = null } = {}, t) {
-  const out = [];
-  const name = (id) => games[id]?.name ?? t('notifications.waiting.aGame');
-  for (const id of Object.keys(conflicts)) {
-    out.push({ title: { key: 'notifications.waiting.conflict', params: { game: name(id) } }, detail: { key: 'notifications.waiting.conflictDetail', params: {} } });
-  }
-  for (const c of locationConflicts) {
-    out.push({ title: { key: 'notifications.waiting.conflict', params: { game: name(c.gameId) } }, detail: { key: 'notifications.waiting.locationDetail', params: { root: c.root } } });
-  }
-  for (const g of Object.values(games)) {
-    if (g.emptied?.state === 'held') {
-      out.push({ title: { key: 'notifications.waiting.emptied', params: { game: g.name } }, detail: { key: 'notifications.waiting.emptiedDetail', params: {} } });
-    }
-  }
-  for (const r of pairingRequests) {
-    out.push({ title: { key: 'notifications.waiting.pair', params: { device: r.deviceName ?? t('notifications.waiting.aDevice') } }, detail: { key: 'notifications.waiting.pairDetail', params: {} } });
-  }
-  for (const o of cloudOffers) {
-    out.push({ title: { key: 'notifications.waiting.offer', params: { game: o.gameName ?? name(o.gameId) } }, detail: { key: 'notifications.waiting.offerDetail', params: { device: o.deviceName ?? t('notifications.waiting.anotherDevice') } } });
-  }
-  for (const g of Object.values(games)) {
-    if (g.savePathMissing && g.relocateSuggestion) {
-      out.push({ title: { key: 'notifications.waiting.relocate', params: { game: g.name, path: g.relocateSuggestion } }, detail: { key: 'notifications.waiting.relocateDetail', params: {} } });
-    }
-  }
-  for (const g of Object.values(games)) {
-    if (g.savePathMissing && !g.saveDriveMissing) {
-      out.push({ title: { key: 'notifications.waiting.missing', params: { game: g.name } }, detail: { key: 'notifications.waiting.missingDetail', params: {} } });
-    }
-  }
-  for (const g of Object.values(games)) {
-    const damaged = Object.values(g.branches ?? {}).flatMap((b) => (b.snapshots ?? []).filter((s) => s.problem)).length;
-    if (damaged) {
-      out.push({ title: { key: 'notifications.waiting.damaged', params: { n: damaged, game: g.name } }, detail: { key: 'notifications.waiting.damagedDetail', params: {} } });
-    }
-  }
-  if (newGames.length) {
-    out.push({ title: { key: 'notifications.waiting.new', params: { n: newGames.length } }, detail: { text: newGames.slice(0, 3).map((g) => g.name).join(', ') } });
-  }
-  if (update?.latest) {
-    out.push({ title: { key: 'notifications.waiting.update', params: { version: update.latest } }, detail: { key: 'notifications.waiting.updateDetail', params: { current: update.current ?? t('notifications.waiting.anOlderVersion') } } });
-  }
-  return out;
+export function exampleEvent(now = Date.now()) {
+  return { id: `example:${now}`, example: true, kind: 'received', game: 'Hades', device: 'Steam Deck', files: 3, atMs: now, unread: true, go: null };
 }

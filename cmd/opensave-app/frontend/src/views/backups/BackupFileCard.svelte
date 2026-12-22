@@ -11,7 +11,7 @@
   import FolderOpen from 'lucide-svelte/icons/folder-open';
   import { api, gameCover } from '../../lib/api.js';
   import { gameList, newGames } from '../../lib/stores.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import CoverImage from '../../components/CoverImage.svelte';
   import ExportDialog from '../cloud/ExportDialog.svelte';
   import ImportDialog from '../cloud/ImportDialog.svelte';
@@ -35,7 +35,7 @@
   $: label = $gameList.slice(0, 4);
   $: madeText = !last?.madeMs
     ? $t('backups.file.never')
-    : new Date(last.madeMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(new Date(last.madeMs).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+    : new Date(last.madeMs).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', ...(new Date(last.madeMs).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 
   let exporting = false;
   // The import dialog chooses its own file: the system picker in the app,
@@ -85,7 +85,8 @@
 
 <style>
   .file {
-    --gold: #c9a24a;
+    /* The button's gold, light enough for dark words on it in either theme. */
+    --gold: #d8b052;
     --on-gold: #1d1608;
     padding: 24px 20px 20px;
     display: flex;
@@ -96,10 +97,6 @@
     background:
       radial-gradient(120% 70% at 50% 0%, rgba(201, 162, 74, 0.14), rgba(201, 162, 74, 0) 70%),
       var(--bg-raised);
-  }
-  :global([data-theme='light']) .file {
-    --gold: #a27a22;
-    --on-gold: #fff;
   }
   /* The cartridge: a shell, a grip, a label of your covers, gold pins. */
   .cart {
@@ -223,8 +220,8 @@
   }
   .facts {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 28px;
     padding: 10px 12px;
     border-radius: calc(12px * var(--round, 1));
     background: var(--bg-hover);

@@ -8,7 +8,7 @@
   import SettingRow from '../../../components/ui/SettingRow.svelte';
   import Switch from '../../../components/ui/Switch.svelte';
   import Segmented from '../../../components/ui/Segmented.svelte';
-  import LibraryViewOptions from '../../home/LibraryViewOptions.svelte';
+  import LibraryRows from '../LibraryRows.svelte';
   import AccentWheel from '../AccentWheel.svelte';
   import Check from 'lucide-svelte/icons/check';
   import Moon from 'lucide-svelte/icons/moon';
@@ -46,10 +46,9 @@
   // not); an imported theme opens in it first, to be looked at before it is
   // kept.
   let editing = null; // {theme, isNew}
-  let top;
   function edit(theme, isNew) {
     editing = { theme, isNew };
-    top?.closest('.body')?.scrollTo({ top: 0 });
+    document.querySelector('[data-settings-body]')?.scrollTo({ top: 0 });
   }
   let fileInput;
   async function imported(e) {
@@ -96,7 +95,6 @@
 
 <svelte:window on:pointerdown={outside} on:keydown={(e) => wheelOpen && e.key === 'Escape' && (e.stopPropagation(), (wheelOpen = false))} />
 
-<span bind:this={top}></span>
 {#if editing}
   <ThemeEditor theme={editing.theme} isNew={editing.isNew} on:done={() => (editing = null)} />
 {:else}
@@ -107,23 +105,22 @@
     </SettingRow>
   </SettingGroup>
 {/if}
-<SettingGroup title={$t('settings.appearance.theme')}>
-  <SettingRow id="theme" label={$t('settings.appearance.themes')} hint={$t('settings.appearance.themesHint')} under>
-    <div class="theme-tools">
-      <button class="btn small ghost" on:click={() => fileInput.click()}><Upload size={14} />{$t('themeEditor.import')}</button>
-      <input class="file" type="file" accept=".opensave-theme,.json,application/json" bind:this={fileInput} on:change={imported} />
+<SettingGroup title={$t('settings.appearance.themes')}>
+  <svelte:fragment slot="action">
+    <button class="btn small ghost" on:click={() => fileInput.click()}><Upload size={14} />{$t('themeEditor.import')}</button>
+    <input class="file" type="file" accept=".opensave-theme,.json,application/json" bind:this={fileInput} on:change={imported} />
+  </svelte:fragment>
+  <SettingRow id="theme">
+    <div slot="below" class="cards">
+      {#if $forcedColors}<p class="hc-note">{$t('settings.appearance.highContrast')}</p>{/if}
+      <ThemeCards on:create={() => edit({ ...themeFromLook(look), name: '' }, true)} on:edit={(e) => edit(e.detail, false)} />
     </div>
-    {#if $forcedColors}<p class="hc-note">{$t('settings.appearance.highContrast')}</p>{/if}
-    <ThemeCards on:create={() => edit({ ...themeFromLook(look), name: '' }, true)} on:edit={(e) => edit(e.detail, false)} />
   </SettingRow>
-  <SettingRow id="sameLook" label={$t('settings.appearance.sameLook')} hint={$t('settings.appearance.sameLookHint')}>
-    <Switch checked={$appearance.sameLook} label={$t('settings.appearance.sameLook')} on:change={(e) => set({ sameLook: e.detail })} />
-  </SettingRow>
-  <SettingRow id="lightDark" label={$t('settings.appearance.lightDark')} hint={both ? $t('settings.appearance.lightDarkHint') : $t(look.kind === 'dark' ? 'settings.appearance.onlyDark' : 'settings.appearance.onlyLight', { theme: themeName })}>
+  <SettingRow id="lightDark" label={$t('settings.appearance.lightDark')} hint={both ? '' : $t(look.kind === 'dark' ? 'settings.appearance.onlyDark' : 'settings.appearance.onlyLight', { theme: themeName })}>
     <Segmented options={themeOptions} value={$appearance.theme} disabled={!both} label={$t('settings.appearance.lightDark')} on:change={(e) => set({ theme: e.detail })} />
   </SettingRow>
-  <SettingRow id="accent" label={$t('settings.appearance.accent')} under>
-    <div class="swatches" role="radiogroup" aria-label={$t('settings.appearance.accent')}>
+  <SettingRow id="accent" label={$t('settings.appearance.accent')} hint={$t('settings.appearance.accentHint')}>
+    <div slot="below" class="swatches" role="radiogroup" aria-label={$t('settings.appearance.accent')}>
       <button
         class="swatch own"
         role="radio"
@@ -202,10 +199,13 @@
   <SettingRow id="coverColours" label={$t('settings.appearance.coverColours')} hint={$t('settings.appearance.coverColoursHint')}>
     <Switch checked={$appearance.coverColours} label={$t('settings.appearance.coverColours')} on:change={(e) => set({ coverColours: e.detail })} />
   </SettingRow>
+  <SettingRow id="sameLook" label={$t('settings.appearance.sameLook')} hint={$t('settings.appearance.sameLookHint')}>
+    <Switch checked={$appearance.sameLook} label={$t('settings.appearance.sameLook')} on:change={(e) => set({ sameLook: e.detail })} />
+  </SettingRow>
 </SettingGroup>
 
 <SettingGroup title={$t('settings.appearance.layout')}>
-  <SettingRow id="backdrop" label={$t('settings.appearance.backdrop')}>
+  <SettingRow id="backdrop" label={$t('settings.appearance.backdrop')} hint={$t('settings.appearance.backdropHint')}>
     <Segmented options={backdropOptions} value={$appearance.backdrop} label={$t('settings.appearance.backdrop')} on:change={(e) => set({ backdrop: e.detail })} />
   </SettingRow>
   <SettingRow id="backdropCycle" label={$t('settings.appearance.backdropCycle')} hint={$t('settings.appearance.backdropCycleHint')}>
@@ -217,7 +217,7 @@
       <Segmented options={sidebarOptions} value={$sidebar.mode} label={$t('settings.appearance.sidebar')} on:change={(e) => sidebar.update((v) => chooseSidebar(v, e.detail))} />
     </SettingRow>
   {/if}
-  <SettingRow id="size" label={$t('settings.appearance.size')} control="s-scale">
+  <SettingRow id="size" label={$t('settings.appearance.size')} hint={$t('settings.appearance.sizeHint')} control="s-scale">
     <Select
       id="s-scale"
       value={$appearance.scale}
@@ -225,29 +225,21 @@
       on:change={(e) => set({ scale: e.detail })}
     />
   </SettingRow>
-  <SettingRow id="animations" label={$t('settings.appearance.animations')}>
-    <svelte:fragment slot="hint">
-      {$t('settings.appearance.animationsHint')}
-      {#if $systemReducesMotion}{$t('settings.appearance.reducedMotion')}{/if}
-    </svelte:fragment>
+  <SettingRow id="animations" label={$t('settings.appearance.animations')} hint={$t($systemReducesMotion ? 'settings.appearance.reducedMotion' : 'settings.appearance.animationsHint')}>
     <Switch checked={$appearance.motion} label={$t('settings.appearance.animations')} on:change={(e) => set({ motion: e.detail })} />
   </SettingRow>
 </SettingGroup>
 
 {#if !$deckOn}
   <SettingGroup title={$t('settings.general.library')}>
-    <SettingRow id="library" label={$t('settings.appearance.libraryLayout')} hint={$t('settings.general.libraryHint')} under>
-      <LibraryViewOptions />
-    </SettingRow>
+    <LibraryRows />
   </SettingGroup>
 {/if}
 {/if}
 
 <style>
-  .theme-tools {
-    display: flex;
-    justify-content: flex-end;
-    margin: -34px 0 8px;
+  .cards {
+    padding: 7px 0;
   }
   .file {
     display: none;
@@ -256,7 +248,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    padding: 3px 0;
+    padding: 9px 0 7px;
   }
   .swatch {
     width: 28px;

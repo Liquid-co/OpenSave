@@ -12,12 +12,14 @@
   import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
   import Camera from 'lucide-svelte/icons/camera';
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
+  import RefreshCw from 'lucide-svelte/icons/refresh-cw';
+  import RefreshCwOff from 'lucide-svelte/icons/refresh-cw-off';
   import Dot from 'lucide-svelte/icons/dot';
   import CoverImage from '../../components/CoverImage.svelte';
   import FilterTabs from '../../components/ui/FilterTabs.svelte';
   import { api, gameCover } from '../../lib/api.js';
   import { games, navigate, activityTick } from '../../lib/stores.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import { timeAgoParts } from '../../lib/timeago.js';
   import { playLength, fmtSize } from '../../lib/format.js';
   import { snapshotKind, whenLabel } from '../../lib/snapshots.js';
@@ -74,6 +76,16 @@
         };
       case 'conflict':
         return { title: { key: 'activity.event.conflict', params: { device, where } }, detail: { key: 'activity.event.neededDecision', params: {} } };
+      case 'auto-sync-off':
+        return {
+          title: device ? { key: 'activity.event.autoSyncOff', params: { device } } : { key: 'activity.event.autoSyncOffHere', params: {} },
+          detail: { key: 'activity.event.onAllDevices', params: {} }
+        };
+      case 'auto-sync-on':
+        return {
+          title: device ? { key: 'activity.event.autoSyncOn', params: { device } } : { key: 'activity.event.autoSyncOnHere', params: {} },
+          detail: { key: 'activity.event.onAllDevices', params: {} }
+        };
       case 'played':
         return {
           title: item.durationMs ? { key: 'activity.event.playedFor', params: { length: playLength(item.durationMs) } } : { key: 'activity.event.played', params: {} },
@@ -85,7 +97,8 @@
         const why = snapshotKind({ comment: item.comment, isSystemAuto: item.auto }, now);
         if (why.kind === 'manual')
           return {
-            title: { key: 'activity.event.snapshotManual', params: { comment: why.title } },
+            // One taken without a note of its own is only called a snapshot.
+            title: why.title === 'Snapshot' ? { key: 'snapshots.kind.snapshot', params: {} } : { key: 'activity.event.snapshotManual', params: { comment: why.title } },
             detail: { key: 'activity.event.takenByYou', params: {} }
           };
         if (why.kind === 'auto') return { title: { key: 'activity.event.saveChanged', params: {} }, detail: null };
@@ -108,6 +121,8 @@
     alert: TriangleAlert,
     camera: Camera,
     play: Gamepad2,
+    sync: RefreshCw,
+    syncOff: RefreshCwOff,
     dot: Dot
   };
   const initials = (name = '') => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
@@ -240,8 +255,8 @@
               <span class="line"><span class="gname">{game.name}</span> {said.title.text ?? $t(said.title.key, said.title.params)}{#if run.count > 1}<span class="count">×{run.count}</span>{/if}</span>
               {#if said.detail}<span class="sub">{said.detail.text ?? $t(said.detail.key, said.detail.params)}</span>{/if}
             </span>
-            <span class="clock" title={new Date(run.item.atMs).toLocaleString()}>
-              {new Date(run.item.atMs).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+            <span class="clock" title={new Date(run.item.atMs).toLocaleString(dateLocale())}>
+              {new Date(run.item.atMs).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}
             </span>
           </button>
         {/each}

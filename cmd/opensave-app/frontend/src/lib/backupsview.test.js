@@ -6,7 +6,8 @@ import {
   backupSummary,
   shelfOrder,
   inFilter,
-  stackEdges
+  stackEdges,
+  coverWall
 } from './backupsview.js';
 
 const copy = (o = {}) => ({ name: 'x', snapshotId: 'snap_1', known: true, comment: '', isSystemAuto: true, ...o });
@@ -57,6 +58,30 @@ describe('backupSummary', () => {
   it('dates the last backup by the upload, not the snapshot', () => {
     const old = copy({ takenMs: 1000, createdTime: '2026-11-21T02:00:00Z' });
     expect(backupSummary([{ gameName: 'A', tracked: true, copies: [old] }]).lastMs).toBe(Date.parse('2026-11-21T02:00:00Z'));
+  });
+});
+
+describe('coverWall', () => {
+  const list = (n) => Array.from({ length: n }, (_, i) => 'g' + i);
+  it('shows every game before showing one again', () => {
+    expect(new Set(coverWall(list(12), 4)).size).toBe(12);
+    expect(new Set(coverWall(list(30), 4)).size).toBe(12);
+    for (const n of [2, 3, 5, 7, 11, 12, 24]) expect(new Set(coverWall(list(n), 8)).size).toBe(n);
+  });
+  it('never puts a game next to or under itself', () => {
+    for (let n = 2; n <= 40; n++)
+      for (let across = 4; across <= 8; across++) {
+        const wall = coverWall(list(n), across);
+        expect(wall.length).toBe(across * 3);
+        wall.forEach((g, i) => {
+          if ((i + 1) % across) expect(wall[i + 1], `${n} games, ${across} across, beside ${i}`).not.toBe(g);
+          if (i + across < wall.length) expect(wall[i + across], `${n} games, ${across} across, under ${i}`).not.toBe(g);
+        });
+      }
+  });
+  it('has one game, or none', () => {
+    expect(coverWall(['only'], 4)).toEqual(Array(12).fill('only'));
+    expect(coverWall([], 4)).toEqual([]);
   });
 });
 

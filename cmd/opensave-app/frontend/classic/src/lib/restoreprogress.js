@@ -5,6 +5,8 @@
 // translate function, `$t` in a component, so the line follows the chosen
 // language as it changes.
 
+import { dateLocale } from './i18n.js';
+
 const phases = {
   rebuilding: 'restoreProgress.rebuilding',
   checking: 'restoreProgress.checking',
@@ -16,8 +18,8 @@ export function restoreProgressText(p, t) {
   const params = {
     phase: t(phases[p.phase] ?? 'restoreProgress.restoring'),
     percent: p.total > 0 ? Math.floor((p.done / p.total) * 100) : 0,
-    done: p.done.toLocaleString(),
-    total: p.total.toLocaleString()
+    done: p.done.toLocaleString(dateLocale()),
+    total: p.total.toLocaleString(dateLocale())
   };
   if (p.secondsLeft > 0) return t('restoreProgress.lineWithTimeLeft', { ...params, left: timeLeft(p.secondsLeft, t) });
   return t('restoreProgress.line', params);

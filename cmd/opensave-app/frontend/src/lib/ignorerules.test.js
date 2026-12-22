@@ -7,6 +7,7 @@ import {
   isOnlyChosen,
   setOnlyChosen,
   hasRules,
+  countRules,
   REGISTRY_LINE,
   restoreRules
 } from './ignorerules.js';
@@ -147,6 +148,16 @@ describe('hasRules', () => {
   it('ignores blank lines and comments', () => {
     expect(hasRules('\n# c\n  ')).toBe(false);
     expect(hasRules('# c\nx')).toBe(true);
+  });
+});
+
+describe('countRules', () => {
+  it('counts the lines that are rules, not blanks and comments', () => {
+    expect(countRules('')).toBe(0);
+    expect(countRules(undefined)).toBe(0);
+    expect(countRules('\n# graphics\n  \n')).toBe(0);
+    expect(countRules('# graphics\r\nConfig.gs\r\n\r\n*.log\r\n')).toBe(2);
+    expect(countRules('*.log\n!keep.log')).toBe(2);
   });
 });
 

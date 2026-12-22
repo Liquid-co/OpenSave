@@ -7,13 +7,16 @@
   // uploaded, none looked — so a save made on a machine that is now switched
   // off could only be found by opening the cloud screen and knowing to look.
   // The daemon now checks, takes what it safely can on its own, and asks
-  // about the rest here.
+  // about the rest here — and on the Library in the list of what needs you
+  // (NeedsYou), where this is not shown.
   import { fly as flyIn } from 'svelte/transition';
   import { gated } from '../lib/motion.js';
   // Instant with animations off; see lib/motion.js.
   const fly = gated(flyIn);
-  import { cloudOffers, toast, gameList } from '../lib/stores.js';
-  import { api, coverURL } from '../lib/api.js';
+  import { cloudOffers, gameList } from '../lib/stores.js';
+  import { bringOffer, putOff } from '../lib/needsyou.js';
+  import { offerPlace } from '../lib/notifications.js';
+  import { coverURL } from '../lib/api.js';
   import { t, segments } from '../lib/i18n.js';
   import { timeAgoParts } from '../lib/timeago.js';
 
@@ -28,14 +31,6 @@
 
   let busy = '';
 
-  $: where = {
-    google_drive: 'Google Drive',
-    onedrive: 'OneDrive',
-    dropbox: 'Dropbox',
-    webdav: $t('cloudOffer.where.webdav'),
-    local: $t('cloudOffer.where.local')
-  };
-
   const key = (o) => `${o.gameId}:${o.snapshotId}`;
   // The game it is about, by its cover, with the cloud on its corner.
   $: coverOf = (o) => {
@@ -47,26 +42,15 @@
   async function bring(offer) {
     if (busy) return;
     busy = key(offer);
-    try {
-      await api.post('/api/cloud/offers/accept', { gameId: offer.gameId, snapshotId: offer.snapshotId });
-      toast($t('cloudOffer.acceptedToast', { device: offer.deviceName, game: offer.gameName }), 'success');
-    } catch (e) {
-      toast(e.message, 'error');
-    } finally {
-      busy = '';
-    }
+    await bringOffer(offer);
+    busy = '';
   }
 
   async function later(offer) {
     if (busy) return;
     busy = key(offer);
-    try {
-      await api.post('/api/cloud/offers/dismiss', { gameId: offer.gameId, snapshotId: offer.snapshotId });
-    } catch (e) {
-      toast(e.message, 'error');
-    } finally {
-      busy = '';
-    }
+    await putOff({ kind: 'offer', offer });
+    busy = '';
   }
 </script>
 
@@ -85,7 +69,7 @@
               {#each segments($t('cloudOffer.title'), { device: offer.deviceName, game: offer.gameName }, ['device', 'game']) as part}{#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}
             </div>
             <div class="offer-sub">
-              {$t('cloudOffer.sub', { when: w.text ?? $t(w.key, w.params), place: where[offer.provider] ?? $t('cloudOffer.where.cloud') })}
+              {$t('cloudOffer.sub', { when: w.text ?? $t(w.key, w.params), place: offerPlace(offer.provider, $t) })}
             </div>
           {#if offer.diverged}
             <!-- Not "since the two last matched": two devices meeting through
@@ -187,7 +171,8 @@
     color: var(--text-dim, var(--text-faint));
     margin-top: 6px;
   }
-  /* Side by side, as in NewGamesBanner. */
+  /* Side by side: stacked, the two buttons made the card twice the height
+     of its text. */
   .offer-actions {
     display: flex;
     gap: 8px;

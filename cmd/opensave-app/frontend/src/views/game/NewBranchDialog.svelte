@@ -43,12 +43,12 @@
     <div class="choices" role="radiogroup" aria-labelledby="nb-start">
       <button class="choice" class:sel={copy} role="radio" aria-checked={copy} on:click={() => (copy = true)}>
         <span class="ctile"><Copy size={17} /></span>
-        <span class="ctext"><span class="ctitle">{$t('game.newBranch.copyTitle')}<span class="tag">{$t('cloud.import.recommended')}</span></span><span class="cdesc">{$t('game.newBranch.copyDesc', { name: clean || '…' })}</span></span>
+        <span class="ctext"><span class="ctitle">{$t('game.newBranch.copyTitle')}<span class="tag">{$t('cloud.import.recommended')}</span></span><span class="cdesc">{$t('game.newBranch.copyDesc')}</span></span>
         <span class="radio" aria-hidden="true"></span>
       </button>
       <button class="choice" class:sel={!copy} role="radio" aria-checked={!copy} on:click={() => (copy = false)}>
         <span class="ctile"><Sparkles size={17} /></span>
-        <span class="ctext"><span class="ctitle">{$t('game.newBranch.freshTitle')}</span><span class="cdesc">{$t('game.newBranch.freshDesc1', { name: clean || '…' })}<strong>{activeBranch}</strong>{$t('game.newBranch.freshDesc2')}</span></span>
+        <span class="ctext"><span class="ctitle">{$t('game.newBranch.freshTitle')}</span><span class="cdesc">{$t('game.newBranch.freshDesc', { branch: activeBranch })}</span></span>
         <span class="radio" aria-hidden="true"></span>
       </button>
     </div>

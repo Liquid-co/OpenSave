@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recentlyPlayed, backdropGame, backdropCycle, playedFromReport, syncState, waitingSummary } from './libraryhome.js';
+import { recentlyPlayed, backdropGame, backdropCycle, playedFromReport, syncState } from './libraryhome.js';
 
 const g = (id, extra = {}) => ({ id, name: id, ...extra });
 
@@ -79,24 +79,6 @@ describe('syncState', () => {
     expect(syncState({ peers: { laptop }, undecided: 2 }).kind).toBe('offline');
     const s = syncState({ peers: { deck, laptop } });
     expect([s.kind, s.paired, s.online, s.lastAt]).toEqual(['synced', 2, 1, Date.parse(deck.lastSynced)]);
-  });
-});
-
-describe('waitingSummary', () => {
-  it('counts the list behind the bell by kind, in its order, and leaves out an update', () => {
-    const items = [
-      { id: 'conflict:a' },
-      { id: 'conflict:b' },
-      { id: 'missing:c' },
-      { id: 'new:Hades,Celeste,Balatro' },
-      { id: 'update:2.5.1' }
-    ];
-    expect(waitingSummary(items)).toEqual([
-      { kind: 'conflict', n: 2 },
-      { kind: 'missing', n: 1 },
-      { kind: 'new', n: 3 }
-    ]);
-    expect(waitingSummary(undefined)).toEqual([]);
   });
 });
 

@@ -6,6 +6,8 @@
 // a copy OpenSave kept just before replacing your save is the one you want
 // after a sync went wrong, and it looked exactly like every other row.
 
+import { dateLocale } from './i18n.js';
+
 /** How a sync names the snapshot it keeps of another device's save
  *  (syncengine.MirrorCommentPrefix): "Synced from peer: Steam Deck (…)". */
 export const MIRROR_PREFIX = 'Synced from peer: ';
@@ -23,7 +25,7 @@ const dateTimeFmt = { day: 'numeric', month: 'short', hour: 'numeric', minute: '
 export function whenLabel(date, now = new Date()) {
   const d = date instanceof Date ? date : new Date(date);
   if (Number.isNaN(d.getTime())) return String(date);
-  return sameDay(d, now) ? d.toLocaleTimeString(undefined, timeFmt) : d.toLocaleString(undefined, dateTimeFmt);
+  return sameDay(d, now) ? d.toLocaleTimeString(dateLocale(), timeFmt) : d.toLocaleString(dateLocale(), dateTimeFmt);
 }
 
 function sameDay(a, b) {
@@ -37,12 +39,18 @@ export function dayLabel(date, now = new Date()) {
   const y = new Date(now);
   y.setDate(y.getDate() - 1);
   if (sameDay(d, y)) return 'Yesterday';
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString(dateLocale(), {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' })
   });
+}
+
+/** How many days back a moment is, by the calendar: 0 today, 1 yesterday. */
+export function daysBack(date, now = new Date()) {
+  const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.round((midnight(now) - midnight(new Date(date))) / 86_400_000);
 }
 
 /** Swaps any snapshot IDs in a comment for the time they name. */
@@ -72,9 +80,26 @@ const plainTitles = [
   [/^after playing \((.+)\)$/i, (m) => `After playing (${m[1]})`, 'afterPlaying', (m) => ({ length: m[1] })],
   // The copy a sync keeps of the other device's snapshot (syncengine,
   // recordMirrorSnapshot): "Synced from peer: Steam Deck (Auto backup)".
-  [/^synced from peer: (.+?)(?: \(.*\))?$/i, (m) => `Synced from ${m[1]}`, 'mirror', (m) => ({ device: m[1] })],
+  [/^synced from peer: (.+)$/i, (m) => `Synced from ${beforeLastBrackets(m[1])}`, 'mirror', (m) => ({ device: beforeLastBrackets(m[1]) })],
   [/^branch "(.+)" created from "(.+)"$/i, (m) => `Start of ${m[1]}, copied from ${m[2]}`, 'branchStart', (m) => ({ branch: m[1], from: m[2] })]
 ];
+
+/** `s` without the brackets it ends in: what the snapshot was called on the
+ *  other device. A device can have brackets in its name too ("Steam Deck
+ *  (docked)"), and keeps them. As mirrorDevice says it (daemon/activity.go). */
+function beforeLastBrackets(s) {
+  if (s.endsWith(')')) {
+    let depth = 0;
+    for (let i = s.length - 1; i > 0; i--) {
+      if (s[i] === ')') depth++;
+      if (s[i] === '(') depth--;
+      if (depth > 0) continue;
+      if (s[i - 1] === ' ') return s.slice(0, i - 1);
+      break;
+    }
+  }
+  return s.split(' (')[0];
+}
 
 function plainTitle(comment) {
   for (const [re, say] of plainTitles) {

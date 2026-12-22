@@ -59,6 +59,18 @@
     transform: translateX(15px);
     background: var(--on-accent);
   }
+  /* For a thumb, on a Steam Deck. */
+  :global(:root[data-deck='on']) .sw {
+    width: 50px;
+    height: 29px;
+  }
+  :global(:root[data-deck='on']) .knob {
+    width: 23px;
+    height: 23px;
+  }
+  :global(:root[data-deck='on']) .on .knob {
+    transform: translateX(21px);
+  }
   .sw:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;

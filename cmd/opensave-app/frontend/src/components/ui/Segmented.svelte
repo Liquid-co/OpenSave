@@ -12,7 +12,7 @@
   const dispatch = createEventDispatcher();
 </script>
 
-<div class="seg" role="radiogroup" aria-label={label || undefined} use:slidingIndicator={{ mode: 'fill', className: 'seg-mark' }}>
+<div class="seg" class:off={disabled} role="radiogroup" aria-label={label || undefined} use:slidingIndicator={{ mode: 'fill', className: 'seg-mark' }}>
   {#each options as o (o.id)}
     <button role="radio" aria-checked={value === o.id} class:on={value === o.id} {disabled} on:click={() => dispatch('change', o.id)}>
       {#if o.icon}<svelte:component this={o.icon} size={14} />{/if}{o.label}
@@ -30,6 +30,13 @@
     border-radius: calc(10px * var(--round, 1));
     background: var(--bg);
     border: 1px solid var(--border);
+    transition: opacity 0.15s;
+  }
+  .off {
+    opacity: 0.55;
+  }
+  .off button {
+    cursor: default;
   }
   button {
     position: relative;
@@ -56,6 +63,11 @@
   button.on {
     color: var(--text);
     font-weight: 600;
+  }
+  /* For a thumb, on a Steam Deck. */
+  :global(:root[data-deck='on']) button {
+    height: 38px;
+    padding: 0 16px;
   }
   /* The marker (lib/motion.js slidingIndicator) behind the one picked. */
   .seg :global(.seg-mark) {

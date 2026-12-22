@@ -166,6 +166,9 @@ describe('SORTS', () => {
       rowOf(game({ id: 's', name: 'Moving' }), 'syncing')
     ];
     expect(names(sortRows(rows, 'attention'))).toEqual(['Clash', 'Failed', 'Moving', 'Fine']);
+    // One that needs you for a reason its state does not say.
+    const damaged = rows.map((r) => (r.game.name === 'Fine' ? { ...r, needsYou: true } : r));
+    expect(names(sortRows(damaged, 'attention'))).toEqual(['Clash', 'Fine', 'Failed', 'Moving']);
   });
 
   it('snapshots, size and added: largest or newest first', () => {

@@ -21,7 +21,7 @@
   import Spinner from '../../components/ui/Spinner.svelte';
   import { restoreProgressText } from '../../lib/restoreprogress.js';
   import { leftOutNames } from '../../lib/restore.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import ArrowLeft from 'lucide-svelte/icons/arrow-left';
   import Play from 'lucide-svelte/icons/play';
   import RefreshCw from 'lucide-svelte/icons/refresh-cw';
@@ -223,10 +223,10 @@
         · <span class="syncing"><Spinner size={11} /> {restoreProgressText(game.restoring, $t)}</span>
       {/if}
       {#if game.playingSince}
-        · <span class="playing">{$t('game.header.inSession', { time: new Date(game.playingSince).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</span>
+        · <span class="playing">{$t('game.header.inSession', { time: new Date(game.playingSince).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }) })}</span>
       {:else if game.lastPlayedAt}
         {@const w = agoKey(game.lastPlayedAt, now)}
-        · <span title={new Date(game.lastPlayedAt).toLocaleString()}>{$t('game.header.played', { when: w.text ?? $t(w.key, w.params), length: playLength(game.playtimeMs) })}</span>
+        · <span title={new Date(game.lastPlayedAt).toLocaleString(dateLocale())}>{$t('game.header.played', { when: w.text ?? $t(w.key, w.params), length: playLength(game.playtimeMs) })}</span>
       {/if}
       {#if game.installed === 'not-found'}
         · <span title={$t('game.header.notFoundTitle')}>{$t('game.header.notFound')}</span>
@@ -237,7 +237,7 @@
         {#each syncedWith as d, i (d.id)}
           {@const w = agoKey(d.at, now)}
           {#if i > 0}<span class="sep">·</span>{/if}
-          <span class="device" title={d.at ? $t('game.header.lastSyncedTitle', { name: d.name, when: new Date(d.at).toLocaleString() }) : $t('game.header.neverSyncedTitle', { name: d.name })}>
+          <span class="device" title={d.at ? $t('game.header.lastSyncedTitle', { name: d.name, when: new Date(d.at).toLocaleString(dateLocale()) }) : $t('game.header.neverSyncedTitle', { name: d.name })}>
             {d.name}
             <span class:never={!d.at}>{d.at ? $t('game.header.syncedAgo', { when: w.text ?? $t(w.key, w.params) }) : $t('game.header.neverSynced')}</span>
           </span>

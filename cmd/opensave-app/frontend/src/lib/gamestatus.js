@@ -203,10 +203,16 @@ export const SORTS = {
     })
   },
   attention: {
-    label: 'Needs attention first',
+    label: 'Needs you first',
     compare: (a, b) => {
-      const x = URGENCY[a.status?.state] ?? 9;
-      const y = URGENCY[b.status?.state] ?? 9;
+      // One that needs you for a reason its state does not say (a snapshot
+      // found damaged, a newer save in the cloud) goes after those it does.
+      const urgency = (r) => {
+        const rank = URGENCY[r.status?.state] ?? 9;
+        return r.needsYou ? Math.min(rank, 2.5) : rank;
+      };
+      const x = urgency(a);
+      const y = urgency(b);
       return x === y ? byName(a, b) : x - y;
     }
   },

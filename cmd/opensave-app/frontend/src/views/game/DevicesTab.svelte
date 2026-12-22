@@ -14,7 +14,7 @@
   import { providerConfigured } from '../../lib/cloudproviders.js';
   import { gameState, newestCopy, copyTime } from '../../lib/backupsview.js';
   import { timeAgoParts } from '../../lib/timeago.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import CopiesDialog from '../backups/CopiesDialog.svelte';
   import LinkedCopies from './LinkedCopies.svelte';
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
@@ -75,7 +75,7 @@
     }
   }
   async function putBack(c) {
-    const when = new Date(copyTime(c)).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const when = new Date(copyTime(c)).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     if (!(await askConfirm($t('backups.putBackBody', { game: game.name, when }), { title: $t('backups.putBackTitle', { game: game.name }), confirmText: $t('backups.putBack') }))) return;
     run($t('backups.putBackDone', { game: game.name }), () => api.post(`/api/cloud/restore/${game.id}`, { fileName: c.name }), { key: restoreKey(game.id) });
   }

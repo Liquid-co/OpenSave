@@ -6,7 +6,7 @@
 // the same reasons: it is about this screen and the person in front of it,
 // and it takes effect as it is chosen rather than when a form is saved.
 import { writable } from 'svelte/store';
-import { normalizeHex, hsvToHex, hexToHsv, hexToRgb, lighten, darken, luminance, contrast, onAccent, MIN_CONTRAST, DARK_INK, accentFill, TEXT_CONTRAST } from './colour.js';
+import { normalizeHex, hsvToHex, hexToHsv, hexToRgb, lighten, darken, luminance, contrast, onAccent, MIN_CONTRAST, DARK_INK, accentFill, TEXT_CONTRAST, LABEL_CONTRAST } from './colour.js';
 export { normalizeHex, hsvToHex, hexToHsv, hexToRgb, lighten, darken, luminance, contrast, onAccent, MIN_CONTRAST, DARK_INK, accentFill, TEXT_CONTRAST };
 import { LOOKS, FAMILIES, DEFAULT_FAMILY, lookFor, lookVars } from './themes.js';
 import { sanitizeTheme, deriveLook, MAX_THEMES, FONTS } from './customthemes.js';
@@ -223,12 +223,13 @@ const TEXT_SURFACE = { dark: '#17171a', light: '#ffffff' };
 
 /** The accent as text or an icon on the page: itself where it reads, and
  *  otherwise lightened (dark theme) or darkened (light) just enough to. A
- *  yellow is fine on dark grey and unreadable on white. */
-export function accentText(hex, theme = 'dark', surface = TEXT_SURFACE[theme] ?? TEXT_SURFACE.dark) {
+ *  yellow is fine on dark grey and unreadable on white. `least` is the
+ *  contrast it must reach: LABEL_CONTRAST for a small label. */
+export function accentText(hex, theme = 'dark', surface = TEXT_SURFACE[theme] ?? TEXT_SURFACE.dark, least = MIN_CONTRAST) {
   const shift = theme === 'light' ? darken : lighten;
   for (let amount = 0; amount <= 1; amount += 0.05) {
     const c = amount === 0 ? hex : shift(hex, amount);
-    if (contrast(c, surface) >= MIN_CONTRAST) return c;
+    if (contrast(c, surface) >= least) return c;
   }
   return theme === 'light' ? DARK_INK : '#ffffff';
 }
@@ -243,6 +244,7 @@ export function accentVars(accent, theme = 'dark', { surface, themeAccent } = {}
     '--accent-rgb': hexToRgb(hex).join(', '),
     '--on-accent': onAccent(hex),
     '--accent-text': accentText(hex, theme, surface),
+    '--accent-label': accentText(hex, theme, surface, LABEL_CONTRAST),
     '--accent-fill': accentFill(hex),
     // Hovering moves the fill away from its label, never towards it, so the
     // label reads at least as well under the pointer.

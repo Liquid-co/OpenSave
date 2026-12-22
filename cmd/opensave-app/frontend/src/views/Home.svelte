@@ -17,6 +17,7 @@
   import { recentlyPlayed, backdropGame, playedFromReport } from '../lib/libraryhome.js';
   import { recentHidden } from '../lib/recenthidden.js';
   import { libraryHeadline } from '../lib/headline.js';
+  import { needsYou } from '../lib/needsyou.js';
   import { libraryView } from '../lib/libraryview.js';
   import { rise, collapse } from '../lib/motion.js';
   import Skeleton from '../components/ui/Skeleton.svelte';
@@ -73,10 +74,10 @@
     }
   }
 
-  // Opened from the new-games card. A token rather than a flag: this
-  // statement re-runs whenever the scan closes, and a flag still set would
-  // start the scan all over again. Waits for the dialog to exist, which it
-  // does not on the first pass.
+  // Asked for from what needs you (lib/needsyou.js): new games found. A
+  // token rather than a flag: this statement re-runs whenever the scan
+  // closes, and a flag still set would start the scan all over again. Waits
+  // for the dialog to exist, which it does not on the first pass.
   let handledScan = null;
   $: if (scanner && params.scan && params.scan !== handledScan) {
     handledScan = params.scan;
@@ -118,7 +119,7 @@
   // More than fit across: the row turns into a belt to drag through.
   $: recent = recentlyPlayed($visibleGames, played, 12, $recentHidden);
   $: lit = backdropGame($visibleGames, played, $recentHidden);
-  $: headline = libraryHeadline(rows);
+  $: headline = libraryHeadline(rows, $needsYou, $t);
 
   // Where each game's save stands — the summary and the cards read the same
   // answer, so the two can never disagree. "4 min ago" must not freeze at
@@ -161,6 +162,7 @@
       default: return parts.label;
     }
   }
+  $: asked = new Set($needsYou.map((x) => x.gameId));
   $: rows = $visibleGames.map((game) => {
     const parts = gameStatusParts(game, {
       peers: $peers,
@@ -168,7 +170,7 @@
       conflicted: conflicted.has(game.id),
       now
     });
-    return { game, status: { ...parts, label: statusLine(parts, now, $t) } };
+    return { game, status: { ...parts, label: statusLine(parts, now, $t) }, needsYou: asked.has(game.id) };
   });
   // The setup guide, until everything in it is done or skipped, or it is put
   // away. Games are counted as tracked, not as shown, so a game on its way out
@@ -187,7 +189,7 @@
   <div class="title-block">
     <h1 class="page-title">{$t('home.title')}</h1>
     {#if $stateLoaded && $visibleGames.length > 0}
-      <p class="sub" role="status">{#key headline.key + JSON.stringify(headline.params)}<span class="swap" in:rise={{ y: 4, duration: 200 }}>{$t(headline.key, headline.params)}</span>{/key}</p>
+      <p class="sub" role="status">{#key headline}<span class="swap" in:rise={{ y: 4, duration: 200 }}>{headline}</span>{/key}</p>
     {/if}
   </div>
   <div class="head-actions">
@@ -223,6 +225,8 @@
 
 <ScanDialog bind:this={scanner} bind:scanning />
 
+{#if $stateLoaded}<NeedsYou />{/if}
+
 {#if !$stateLoaded}
   <Skeleton kind="tiles" count={6} />
 {:else if showGuide && $visibleGames.length === 0}
@@ -239,7 +243,7 @@
       <button class="btn" on:click={trackFolder}><FolderPlus size={16} />{$t('home.welcome.trackManually')}</button>
     </div>
     <p class="welcome-hint">
-      {#each segments($t('home.welcome.hint'), { devices: $t('home.devices'), cloud: $t('home.cloudBackup') }, ['devices', 'cloud']) as part}
+      {#each segments($t('home.welcome.hint'), { devices: $t('home.devices'), cloud: $t('sidebar.nav.backups') }, ['devices', 'cloud']) as part}
         {#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}
       {/each}
     </p>
@@ -248,12 +252,9 @@
   {#if showGuide}
     <SetupGuide {scanning} on:scan={() => scanner.start()} on:add={trackFolder} />
   {/if}
-  <div class="top">
-    <NeedsYou />
-    {#if $libraryView.overview && recent.length}
-      <div transition:collapse><RecentlyPlayed items={recent} /></div>
-    {/if}
-  </div>
+  {#if $libraryView.overview && recent.length}
+    <div class="recent" transition:collapse><RecentlyPlayed items={recent} /></div>
+  {/if}
   <LibraryGrid {rows} />
 {/if}
 </div>
@@ -264,11 +265,8 @@
   .library {
     position: relative;
   }
-  .top {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    margin-bottom: 26px;
+  .recent {
+    padding-bottom: 26px;
   }
   .head {
     display: flex;

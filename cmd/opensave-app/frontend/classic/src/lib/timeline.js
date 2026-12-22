@@ -3,6 +3,7 @@
 // play sessions, restores — said as a person would say it.
 import { snapshotKind, whenLabel } from './snapshots.js';
 import { fmtSize, playLength, plural } from './format.js';
+import { dateLocale } from './i18n.js';
 
 /** The filters over the timeline, and the kinds each shows. */
 // A conflict and an emptied save are things that happened to a sync, so they
@@ -10,7 +11,7 @@ import { fmtSize, playLength, plural } from './format.js';
 // what is waiting on you now is the bell's to say.
 export const TIMELINE_FILTERS = {
   all: { label: 'Everything', kinds: null },
-  syncs: { label: 'Syncs', kinds: ['received', 'sent', 'deleted', 'cloud-pulled', 'conflict', 'emptied'] },
+  syncs: { label: 'Syncs', kinds: ['received', 'sent', 'deleted', 'cloud-pulled', 'conflict', 'emptied', 'auto-sync-off', 'auto-sync-on'] },
   snapshots: { label: 'Snapshots', kinds: ['snapshot', 'restored'] },
   play: { label: 'Play', kinds: ['played'] }
 };
@@ -44,6 +45,10 @@ export function describe(item, now = new Date()) {
       return { icon: 'alert', title: 'Every save file was deleted here', detail: item.files ? `${files} kept on your other devices until you chose` : '', tone: 'warn' };
     case 'conflict':
       return { icon: 'alert', title: `Different here and on ${item.device}`, detail: 'Needed a decision', tone: 'warn' };
+    case 'auto-sync-off':
+      return { icon: 'syncOff', title: item.device ? `${item.device} turned automatic sync off` : 'Automatic sync turned off', detail: 'On all your devices', tone: 'muted' };
+    case 'auto-sync-on':
+      return { icon: 'sync', title: item.device ? `${item.device} turned automatic sync back on` : 'Automatic sync turned back on', detail: 'On all your devices', tone: 'muted' };
     case 'played':
       return { icon: 'play', title: item.durationMs ? `Played for ${playLength(item.durationMs)}` : 'Played', detail: item.device ? `On ${item.device}` : 'On this device', tone: 'ok' };
     case 'snapshot': {
@@ -96,7 +101,7 @@ function dayName(d, now) {
   const diff = Math.round((start(now) - start(d)) / 86_400_000);
   if (diff === 0) return 'Today';
   if (diff === 1) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+  return d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
 
 /** Where a game was last played, in words: this device, or another. */

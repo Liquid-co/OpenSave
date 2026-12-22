@@ -96,6 +96,11 @@
     position: relative;
     z-index: 40;
   }
+  /* A panel just opened from here lies over a device asking to pair
+     (PairingBanner), which is on top of everything else. */
+  .titlebar:has([aria-expanded='true']) {
+    z-index: 121;
+  }
   .lead {
     display: flex;
     align-items: center;

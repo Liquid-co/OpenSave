@@ -71,6 +71,10 @@
         return { title: { key: 'activity.event.emptied', params: {} }, detail: it.files ? { key: 'activity.event.keptElsewhere', params: { n: it.files } } : null };
       case 'conflict':
         return { title: { key: 'activity.event.conflict', params: { device, where } }, detail: { key: 'activity.event.neededDecision', params: {} } };
+      case 'auto-sync-off':
+        return { title: { key: 'activity.event.autoSyncOff', params: { device } }, detail: { key: 'activity.event.onAllDevices', params: {} } };
+      case 'auto-sync-on':
+        return { title: { key: 'activity.event.autoSyncOn', params: { device } }, detail: { key: 'activity.event.onAllDevices', params: {} } };
       default:
         return null;
     }

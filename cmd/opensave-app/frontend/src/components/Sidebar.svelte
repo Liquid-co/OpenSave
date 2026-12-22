@@ -24,11 +24,11 @@
   };
   import { settingsMenu } from '../lib/settingsmenu.js';
   import { slidingIndicator, sidebarSlide, gatedFlip, pop } from '../lib/motion.js';
-  import { view, navigate, settings, conflicts, locationConflicts, pairingRequests, syncActivity } from '../lib/stores.js';
+  import { view, navigate, settings, pairingRequests, syncActivity } from '../lib/stores.js';
+  import { needsYou } from '../lib/needsyou.js';
   import { gameCover } from '../lib/api.js';
   import CoverImage from './CoverImage.svelte';
   import { visibleGames } from '../lib/gameactions.js';
-  import { conflictedIds } from '../lib/gamestatus.js';
   import { openGameMenu } from '../lib/contextmenu.js';
   import { collections, FAVOURITES } from '../lib/collections.js';
   import { sidebar, sidebarShown } from '../lib/shell.js';
@@ -66,7 +66,7 @@
 
   // Set, not looked up by a function: markup calling one that reads a store
   // does not run it again when the store changes (lib/followed.test.js).
-  $: badges = { devices: $pairingRequests.length, home: conflictedIds($conflicts, $locationConflicts).size };
+  $: badges = { devices: $pairingRequests.length, home: $needsYou.length };
 
   function initials(name) {
     return name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
@@ -305,19 +305,26 @@
   }
   .nav-badge {
     margin-left: auto;
+    display: grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
     background: var(--accent-fill);
     color: var(--on-accent);
     border-radius: 999px;
     font-size: var(--text-xs);
     font-weight: 700;
-    padding: 1px 7px;
+    font-variant-numeric: tabular-nums;
   }
   .icons .nav-badge {
     position: absolute;
     top: 3px;
     right: 6px;
-    padding: 0 5px;
-    font-size: 0.65rem;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 10px;
   }
 
   .favourites {

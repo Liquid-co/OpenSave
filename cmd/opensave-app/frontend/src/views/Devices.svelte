@@ -94,23 +94,29 @@
   const pairNearby = (d) => run(() => askToPair(d.id, d.deviceName, { address: d.address, port: d.port }), $t('devices.pairingSentTo', { name: d.deviceName }));
   $: sentTo = (id) => waitingOn($sentPairings, id, $pairClock);
   async function unpair(peer) {
-    if (!(await askConfirm($t('devices.unpairConfirmBody', { name: peer.name }), { title: $t('devices.unpairConfirmTitle'), confirmText: $t('devices.unpairConfirmText'), danger: true }))) return;
+    if (!(await askConfirm($t('devices.unpairConfirmBody'), { title: $t('devices.unpairConfirmTitle', { name: peer.name }), confirmText: $t('devices.unpairConfirmText'), danger: true }))) return;
     run(() => api.del(`/api/peers/${peer.id}`), $t('devices.unpaired', { name: peer.name }));
   }
   async function repair(peer) {
-    if (!(await askConfirm($t('devices.repairConfirmBody', { name: peer.name }), { title: $t('devices.repairConfirmTitle'), confirmText: $t('devices.repairConfirmText') }))) return;
+    if (!(await askConfirm($t('devices.repairConfirmBody'), { title: $t('devices.repairConfirmTitle', { name: peer.name }), confirmText: $t('devices.repairConfirmText') }))) return;
     run(() => api.del(`/api/peers/${peer.id}`), $t('devices.repairedToast', { name: peer.name }));
   }
   async function trust(peer, box) {
     const allowed = box.checked;
     if (allowed) {
-      const ok = await askConfirm($t('devices.trustConfirmBody', { name: peer.name }), { title: $t('devices.trustConfirmTitle', { name: peer.name }), confirmText: $t('devices.trustConfirmText') });
+      const ok = await askConfirm($t('devices.trustConfirmBody'), { title: $t('devices.trustConfirmTitle', { name: peer.name }), confirmText: $t('devices.trustConfirmText') });
       if (!ok) {
         box.checked = false;
         return;
       }
     }
-    run(() => api.post(`/api/peers/${peer.id}/choose-folders`, { allowed }), allowed ? $t('devices.canChooseFolders', { name: peer.name }) : $t('devices.noLongerChooses', { name: peer.name }));
+    // The switch says what is so: back it goes if that could not be saved.
+    const save = () =>
+      api.post(`/api/peers/${peer.id}/choose-folders`, { allowed }).catch((e) => {
+        box.checked = !allowed;
+        throw e;
+      });
+    run(save, allowed ? $t('devices.canChooseFolders', { name: peer.name }) : $t('devices.noLongerChooses', { name: peer.name }));
   }
   async function updateFrom(peer) {
     const ok = await askConfirm($t('devices.updateConfirmBody', { name: peer.name, version: peer.appVersion }), { title: $t('devices.updateConfirmTitle'), confirmText: $t('devices.updateConfirmText') });
@@ -159,7 +165,7 @@
         <button class="btn primary" on:click={() => (adding = 'nearby')}><Plus size={16} />{$t('devices.add.title')}</button>
       </div>
     {:else}
-      <section class="grid" aria-label={$t('devices.paired')}>
+      <section class="grid" class:one={pairedList.length === 1} aria-label={$t('devices.paired')}>
         {#each pairedList as peer (peer.id)}
           <div class="cell" animate:gatedFlip in:pop={{ start: 0.96 }}>
             <DeviceCard
@@ -167,6 +173,7 @@
               {items}
               myVersion={version}
               {busy}
+              wide={pairedList.length === 1}
               on:unpair={() => unpair(peer)}
               on:repair={() => repair(peer)}
               on:update={() => updateFrom(peer)}
@@ -203,7 +210,6 @@
         <p class="cap">{$t('devices.page.nearbyNone')}</p>
       {/each}
       {#if nearby.length > 4}<button class="btn small ghost" on:click={() => (adding = 'nearby')}>{$t('devices.page.seeAll', { n: nearby.length })}</button>{/if}
-      <p class="cap">{$t('devices.page.nearbyHint')}</p>
     </section>
     <InternetSyncCard on:add={(e) => (adding = e.detail.way)} />
   </aside>
@@ -249,6 +255,7 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+    container: devices / inline-size;
   }
   .side {
     flex: 1 1 300px;
@@ -287,6 +294,10 @@
   .here-name {
     font-weight: 600;
     font-size: var(--text-lg);
+    overflow-wrap: anywhere;
+  }
+  .here-name .cap {
+    white-space: nowrap;
   }
   .cap {
     font-size: var(--text-sm);
@@ -298,6 +309,15 @@
     gap: 24px;
     margin: 0;
     flex-wrap: wrap;
+  }
+  /* No room for all of it on one line: the facts go under the name, and Rename
+     stays beside it rather than dropping under the picture on its own. */
+  @container devices (max-width: 660px) {
+    .here-facts {
+      order: 1;
+      flex-basis: 100%;
+      padding-left: 58px;
+    }
   }
   dt {
     font-size: var(--text-xs);
@@ -332,8 +352,14 @@
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
     gap: 14px;
   }
+  /* The only one has the row to itself (devices/DeviceCard `wide`). */
+  .grid.one {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .cell {
     display: grid;
+    /* No wider than its column, however long the device's name. */
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
   }
   .empty-paired {

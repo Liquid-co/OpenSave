@@ -1,14 +1,22 @@
 <script>
-  // Where the space goes: each game's share, the biggest snapshots, free
-  // space, and what clean-up would give back — before pressing it.
+  // Where the space goes, in rows of the settings menu: what the snapshots
+  // take on disk and what is left, what clean-up would give back, and the
+  // games that take the most, or the biggest single snapshots.
+  //
+  // Every size is what it takes on disk: older snapshots of a game share the
+  // files that did not change (snapshot/shared.go), so they take less than
+  // they add up to, and `saving` is by how much.
   import { onMount } from 'svelte';
   import BrushCleaning from 'lucide-svelte/icons/brush-cleaning';
-  import Layers from 'lucide-svelte/icons/layers';
   import Pin from 'lucide-svelte/icons/pin';
   import Trash2 from 'lucide-svelte/icons/trash-2';
+  import SettingRow from '../../components/ui/SettingRow.svelte';
+  import Segmented from '../../components/ui/Segmented.svelte';
   import { api, coverURL } from '../../lib/api.js';
   import { askConfirm, navigate, toast, gameList } from '../../lib/stores.js';
   import { fmtSize } from '../../lib/format.js';
+  import { collapse } from '../../lib/motion.js';
+  import { shownName, shownNames } from '../../lib/gamename.js';
   import { whenLabel } from '../../lib/snapshots.js';
   import { t } from '../../lib/i18n.js';
 
@@ -17,9 +25,20 @@
   let busy = false;
   let sharing = false;
 
-  async function load() {
+  const onDisk = (disk, whole) => (disk > 0 ? disk : whole);
+  export async function load() {
     try {
-      report = await api.get('/api/storage');
+      const r = await api.get('/api/storage');
+      const kept = r.games ?? [];
+      const names = shownNames(kept.map((g) => g.name));
+      const named = (id, name) => $gameList.find((g) => g.id === id)?.name ?? names[kept.findIndex((g) => g.gameId === id)] ?? shownName(name);
+      report = {
+        ...r,
+        used: onDisk(r.diskBytes, r.totalBytes),
+        saving: r.diskBytes > 0 ? Math.max(0, r.totalBytes - r.diskBytes) : 0,
+        games: kept.map((g) => ({ ...g, name: named(g.gameId, g.name), used: onDisk(g.diskBytes, g.bytes) })).sort((a, b) => b.used - a.used),
+        biggest: (r.biggest ?? []).map((s) => ({ ...s, gameName: named(s.gameId, s.gameName) }))
+      };
       error = '';
     } catch (e) {
       error = e.message;
@@ -27,11 +46,23 @@
   }
   onMount(load);
 
-  $: largest = Math.max(1, ...(report?.games ?? []).map((g) => g.bytes));
+  $: largest = Math.max(1, ...(report?.games ?? []).map((g) => g.used));
   // Each game by its cover, as everywhere else it is listed.
   $: coverOf = (gameId, name) => coverURL($gameList.find((g) => g.id === gameId)?.appId, true, name);
   let broken = new Set();
   const lost = (src) => (broken = new Set([...broken, src]));
+
+  // The first few of whichever list is asked for, the rest on asking.
+  const FIRST = 5;
+  let list = 'games';
+  let all = false;
+  $: lists = [
+    { id: 'games', label: $t('settings.storageUsage.byGame') },
+    { id: 'biggest', label: $t('settings.storageUsage.biggest') }
+  ];
+  $: rows = report?.[list] ?? [];
+  $: first = rows.length > FIRST + 1 ? rows.slice(0, FIRST) : rows;
+  $: rest = rows.slice(first.length);
 
   async function cleanUp() {
     busy = true;
@@ -66,8 +97,6 @@
     }
   }
 
-  $: saving = report && report.diskBytes > 0 ? Math.max(0, report.totalBytes - report.diskBytes) : 0;
-
   async function remove(s) {
     const pinned = s.pinned ? ` ${$t('settings.storageUsage.pinnedNote')}` : '';
     if (!(await askConfirm($t('settings.storageUsage.deleteConfirmBody', { size: fmtSize(s.bytes), game: s.gameName, when: whenLabel(s.timestamp), pinned }), { title: $t('settings.storageUsage.deleteConfirmTitle'), confirmText: $t('common.delete'), danger: true }))) return;
@@ -81,185 +110,149 @@
   }
 </script>
 
-{#if error}
-  <p class="hint">{$t('settings.storageUsage.readError', { error })}</p>
-{:else if !report}
-  <div class="skeleton" style="height: 120px"></div>
-{:else}
-  <div class="summary">
-    <div class="total">{fmtSize(report.totalBytes)}</div>
-    <button class="btn small" class:primary={report.reclaimable > 0} disabled={busy || report.reclaimable === 0} on:click={cleanUp}>
-      <BrushCleaning size={14} />
-      {#if busy}{$t('settings.storageUsage.cleaning')}{:else if report.reclaimable > 0}{$t('settings.storageUsage.cleanNow', { size: fmtSize(report.reclaimable) })}{:else}{$t('settings.storageUsage.cleanNone')}{/if}
-    </button>
-  </div>
-  <!-- The facts under the total, each with its name, as a game's page gives
-       its own. -->
-  <dl class="stats">
-    <div><dt>{$t('settings.storageUsage.statSnapshots')}</dt><dd>{report.snapshots}</dd></div>
-    {#if saving > 0}<div><dt>{$t('settings.storageUsage.statOnDisk')}</dt><dd>{fmtSize(report.diskBytes)}</dd></div>{/if}
-    {#if report.freeKnown}<div><dt>{$t('settings.storageUsage.statFree')}</dt><dd>{fmtSize(report.freeBytes)}</dd></div>{/if}
-  </dl>
-  {#if report.reclaimable > 0}
-    <p class="hint">
-      {$t('settings.storageUsage.reclaimHint', { n: report.reclaimableSnapshots })}
-    </p>
-  {/if}
-  <div class="sharing">
-    <Layers size={14} />
-    <p class="hint">
-      {#if saving > 0}
-        {$t('settings.storageUsage.savingLess', { size: fmtSize(saving) })}
-      {:else}
-        {$t('settings.storageUsage.sharingExplain')}
-      {/if}
-      {$t('settings.storageUsage.newestComplete')}
-    </p>
-    <button class="btn small ghost" disabled={sharing} on:click={shareNow}>{sharing ? $t('settings.storageUsage.sharing') : $t('settings.storageUsage.shareNow')}</button>
-  </div>
-
-  {#if report.games.length}
-    <ul class="games">
-      {#each report.games as g}
-        {@const src = coverOf(g.gameId, g.name)}
-        <li>
-          <button class="game" on:click={() => navigate('game', { gameId: g.gameId })} title={$t('settings.storageUsage.openGameTitle', { name: g.name })}>
-            <span class="art" aria-hidden="true">{#if src && !broken.has(src)}<img {src} alt="" loading="lazy" on:error={() => lost(src)} />{/if}</span>
-            <span class="name">{g.name}</span>
-            <span class="bar"><span style="width: {Math.max(2, (g.bytes / largest) * 100)}%"></span></span>
-            <span class="size">{fmtSize(g.bytes)}</span>
-            <span class="meta">
-              <span>{$t('home.tile.snapshots', { n: g.snapshots })}</span>
-              {#if g.pinned}<span>{$t('settings.storageUsage.pinnedCount', { n: g.pinned })}</span>{/if}
-              {#if g.diskBytes > 0 && g.diskBytes < g.bytes}<span>{$t('settings.storageUsage.onDisk', { size: fmtSize(g.diskBytes) })}</span>{/if}
-              {#if g.reclaimable}<span class="clean">{$t('settings.storageUsage.toClean', { size: fmtSize(g.reclaimable) })}</span>{/if}
-            </span>
+<SettingRow id="spaceUsed">
+  <svelte:fragment slot="below">
+    {#if error}
+      <p class="note">{$t('settings.storageUsage.readError', { error })}</p>
+    {:else if !report}
+      <div class="skeleton" style="height: 120px"></div>
+    {:else}
+      <div class="summary">
+        <div class="total">{fmtSize(report.used)}</div>
+        <dl>
+          <div><dt>{$t('settings.storageUsage.statSnapshots')}</dt><dd>{report.snapshots}</dd></div>
+          {#if report.saving > 0}<div><dt>{$t('settings.storageUsage.statSaved')}</dt><dd>{fmtSize(report.saving)}</dd></div>{/if}
+          {#if report.freeKnown}<div><dt>{$t('settings.storageUsage.statFree')}</dt><dd>{fmtSize(report.freeBytes)}</dd></div>{/if}
+        </dl>
+        {#if report.reclaimable > 0}
+          <button class="btn small primary" disabled={busy} title={$t('settings.storageUsage.reclaimHint', { n: report.reclaimableSnapshots })} on:click={cleanUp}>
+            <BrushCleaning size={14} />{busy ? $t('settings.storageUsage.cleaning') : $t('settings.storageUsage.cleanNow', { size: fmtSize(report.reclaimable) })}
           </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
+        {/if}
+      </div>
 
-  {#if report.biggest.length}
-    <h4>{$t('settings.storageUsage.biggest')}</h4>
-    <ul class="biggest">
-      {#each report.biggest as s}
-        {@const src = coverOf(s.gameId, s.gameName)}
-        <li>
-          <span class="art small" aria-hidden="true">{#if src && !broken.has(src)}<img {src} alt="" loading="lazy" on:error={() => lost(src)} />{/if}</span>
-          <span class="what">
-            <span class="name">{s.gameName}</span>
-            <span class="meta"><span>{whenLabel(s.timestamp)}</span>{#if s.note}<span class="note">{s.note}</span>{/if}</span>
-          </span>
-          {#if s.pinned}<span class="pinned"><Pin size={11} />{$t('settings.storageUsage.pinnedBadge')}</span>{/if}
-          <span class="size">{fmtSize(s.bytes)}</span>
-          <button class="btn small ghost icon" title={$t('settings.storageUsage.deleteSnapshotTitle')} aria-label={$t('settings.storageUsage.deleteSnapshotAria')} on:click={() => remove(s)}><Trash2 size={14} /></button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-{/if}
+      {#if report.snapshots > 0}
+        <Segmented options={lists} value={list} label={$t('settings.storage.spaceUsed')} on:change={(e) => ((list = e.detail), (all = false))} />
+        {#each [first, all ? rest : []] as part, p}
+          {#if part.length}
+            <ul transition:collapse={{ duration: p ? 200 : 0 }}>
+              {#each part as r (r.snapshotId ?? r.gameId)}
+                {@const name = r.gameName ?? r.name}
+                {@const src = coverOf(r.gameId, name)}
+                <li>
+                  <span class="art" aria-hidden="true">{#if src && !broken.has(src)}<img {src} alt="" loading="lazy" on:error={() => lost(src)} />{/if}</span>
+                  <button class="name" title={$t('settings.storageUsage.openGameTitle', { name })} on:click={() => navigate('game', { gameId: r.gameId })}>{name}</button>
+                  {#if r.snapshotId}
+                    <span class="what">{whenLabel(r.timestamp)}{#if r.pinned}<Pin size={12} aria-label={$t('settings.storageUsage.pinnedBadge')} />{/if}{#if r.note}<span class="said">{r.note}</span>{/if}</span>
+                    <span class="size">{fmtSize(r.bytes)}</span>
+                    <button class="btn small ghost icon" title={$t('settings.storageUsage.deleteSnapshotTitle')} aria-label={$t('settings.storageUsage.deleteSnapshotAria')} on:click={() => remove(r)}><Trash2 size={14} /></button>
+                  {:else}
+                    <span class="bar"><span style="width: {Math.max(2, (r.used / largest) * 100)}%"></span></span>
+                    <span class="count">{$t('home.tile.snapshots', { n: r.snapshots })}</span>
+                    <span class="size">{fmtSize(r.used)}</span>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {/each}
+        {#if rest.length}
+          <button class="btn small ghost all" aria-expanded={all} on:click={() => (all = !all)}>{all ? $t('settings.storageUsage.fewer') : $t('settings.storageUsage.showAll', { n: rows.length })}</button>
+        {/if}
+      {/if}
+    {/if}
+  </svelte:fragment>
+</SettingRow>
+
+<SettingRow id="shareFiles" label={$t('settings.storageUsage.shareLabel')} hint={$t('settings.storageUsage.shareHint')}>
+  <button class="btn small" disabled={sharing} on:click={shareNow}>{sharing ? $t('settings.storageUsage.sharing') : $t('settings.storageUsage.shareNow')}</button>
+</SettingRow>
 
 <style>
+  .note {
+    font-size: var(--text-md);
+    color: var(--text-dim);
+  }
   .summary {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .stats {
-    display: flex;
     flex-wrap: wrap;
-    gap: 6px 28px;
-    margin: 8px 0 12px;
-  }
-  .stats dt {
-    font-size: var(--text-xs);
-    color: var(--text-faint);
-  }
-  .stats dd {
-    margin-top: 1px;
-    font-size: var(--text-md);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  .sharing {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    margin: 4px 0 8px;
-    color: var(--text-muted);
-  }
-  .sharing :global(svg) {
-    flex: none;
-    margin-top: 2px;
-  }
-  .sharing .hint {
-    flex: 1;
-    margin: 0;
-  }
-  .sharing strong {
-    color: var(--text);
-    font-weight: 600;
-  }
-  .sharing .btn {
-    flex: none;
+    gap: 10px 32px;
+    padding: 5px 0 16px;
   }
   .total {
     font-size: var(--text-2xl);
     font-weight: 700;
     letter-spacing: -0.01em;
     line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  dl {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 28px;
+  }
+  dt {
+    font-size: var(--text-sm);
+    color: var(--text-dim);
+  }
+  dd {
+    margin-top: 1px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  ul:first-of-type {
+    padding-top: 8px;
+  }
+  /* One line each, both lists the same height, so choosing the other moves
+     nothing below. */
+  li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 42px;
   }
   .art {
     width: 24px;
     height: 32px;
-    flex-shrink: 0;
+    flex: none;
     border-radius: calc(4px * var(--round, 1));
     background: var(--bg-active);
     overflow: hidden;
-  }
-  .art.small {
-    width: 21px;
-    height: 28px;
   }
   .art img {
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
-  .games,
-  .biggest {
-    list-style: none;
-    margin-top: 12px;
-  }
-  .game {
-    display: grid;
-    grid-template-columns: 24px minmax(120px, 200px) 1fr 80px;
-    grid-template-rows: auto auto;
-    column-gap: 12px;
-    align-items: center;
-    width: 100%;
-    padding: 7px 8px;
-    border: none;
-    border-radius: calc(8px * var(--round, 1));
+  .name {
+    flex: 0 1 190px;
+    min-width: 0;
+    padding: 4px 0;
+    border: 0;
     background: transparent;
     color: var(--text);
     font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .game:hover {
-    background: var(--bg-hover);
-  }
-  .game .name {
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     font-weight: 600;
+    text-align: left;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .name:hover {
+    color: var(--accent-text);
   }
   .bar {
+    flex: 1;
+    min-width: 60px;
     height: 8px;
     border-radius: 999px;
     background: var(--bg-active);
@@ -271,79 +264,45 @@
     border-radius: 999px;
     background: var(--accent);
   }
+  .count,
+  .what,
   .size {
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     font-variant-numeric: tabular-nums;
-    text-align: right;
     white-space: nowrap;
   }
-  .game .art {
-    grid-row: 1 / 3;
-  }
-  .game .meta {
-    grid-column: 2 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 12px;
-    font-size: var(--text-xs);
-    color: var(--text-faint);
-    margin-top: 2px;
-  }
-  .meta .clean {
-    color: var(--accent-text);
-  }
-  h4 {
-    margin: 18px 0 0;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-faint);
-  }
-  .biggest li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 6px 8px;
-    border-radius: calc(8px * var(--round, 1));
-  }
-  .biggest li:hover {
-    background: var(--bg-hover);
-  }
-  .biggest .size {
-    width: 76px;
-    font-weight: 600;
+  .count {
+    width: 92px;
+    color: var(--text-dim);
+    text-align: right;
   }
   .what {
     flex: 1;
     min-width: 0;
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-dim);
   }
-  .what .name {
-    font-size: var(--text-sm);
+  .what :global(svg) {
+    flex: none;
+    color: var(--accent-text);
   }
-  .what .meta {
-    display: flex;
-    gap: 12px;
-    min-width: 0;
-    font-size: var(--text-xs);
-    color: var(--text-faint);
-    white-space: nowrap;
-  }
-  .what .note {
+  .said {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .pinned {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 0 7px;
-    border-radius: 999px;
-    background: var(--accent-soft);
-    color: var(--accent-text);
-    font-size: var(--text-xs);
+  .size {
+    width: 72px;
     font-weight: 600;
+    text-align: right;
+  }
+  .all {
+    margin: 4px 0 2px -10px;
+  }
+  @container app (max-width: 820px) {
+    .count {
+      display: none;
+    }
   }
 </style>

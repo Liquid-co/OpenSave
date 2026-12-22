@@ -1,12 +1,27 @@
 // Central app state, fed by the daemon's init dump + live WS updates.
 import { writable, derived, get } from 'svelte/store';
 import { notifyPrefs } from './notifyprefs.js';
-import { arrivalMessage, arrivalNote, incompleteSnapshotsMessage, newGamesNote } from './notifications.js';
+import { arrivalMessage, arrivalNote, autoSyncMessage, incompleteSnapshotsMessage, newGamesNote, turnedElsewhere } from './notifications.js';
 import { toDesktop } from './notify.js';
 import { t } from './i18n.js';
 
 // When each game's arrival was last said (lib/notifications.js).
 const arrivalShown = {};
+// Auto-sync switches turned on other devices, about to be said: several can
+// come at once, when two devices meet again, and are one toast.
+const switchesTurned = new Map();
+function sayTurned(ev) {
+  const key = `${ev.kind}:${ev.device}`;
+  const { ids = new Set(), timer } = switchesTurned.get(key) ?? {};
+  clearTimeout(timer);
+  ids.add(ev.gameId);
+  const say = () => {
+    switchesTurned.delete(key);
+    const names = [...ids].map((id) => get(games)[id]?.name).filter(Boolean);
+    if (names.length) toast(autoSyncMessage(ev, names, get(t)), 'info', { ttl: 8000 });
+  };
+  switchesTurned.set(key, { ids, timer: setTimeout(say, 500) });
+}
 // New games already told about, by folder, so a list that shrinks or comes
 // round again is not announced twice.
 const newGamesSeen = new Set();
@@ -212,6 +227,7 @@ export function applyMessage(msg) {
     case 'activity': {
       lastActivity.set(data);
       activityTick.update((n) => n + 1);
+      if (turnedElsewhere(data)) sayTurned(data);
       const said = get(notifyPrefs).arrivals ? arrivalMessage(data, get(games), arrivalShown) : null;
       if (said) {
         toast(said, 'info', { action: { label: 'Open', run: () => navigate('game', { gameId: data.gameId }) } });

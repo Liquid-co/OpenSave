@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayLabel, groupByDay, humanizeComment, newestSave, snapIdTime, snapshotKind, titleOf, whenLabel } from './snapshots.js';
+import { dayLabel, daysBack, groupByDay, humanizeComment, newestSave, snapIdTime, snapshotKind, titleOf, whenLabel } from './snapshots.js';
 import { translate } from './i18n.js';
 import zhHans from '../locales/zh-Hans.json';
 
@@ -29,6 +29,8 @@ describe('whenLabel and dayLabel', () => {
     expect(dayLabel(at(24, 1), now)).toBe('Today');
     expect(dayLabel(at(23, 23), now)).toBe('Yesterday');
     expect(dayLabel(at(20, 12), now)).not.toMatch(/Today|Yesterday/);
+    // By the calendar, whatever the hour.
+    expect([at(24, 1), at(23, 23), at(20, 12)].map((d) => daysBack(d, now))).toEqual([0, 1, 4]);
   });
 });
 
@@ -51,6 +53,10 @@ describe('snapshotKind', () => {
   it('names the copy a sync keeps by the device it came from', () => {
     expect(snapshotKind(auto('Synced from peer: Steam Deck (Auto backup)'))).toMatchObject({ kind: 'other', title: 'Synced from Steam Deck' });
     expect(snapshotKind(auto('Synced from peer: Living Room PC')).title).toBe('Synced from Living Room PC');
+    // A device's own brackets are part of its name.
+    expect(snapshotKind(auto('Synced from peer: Steam Deck (docked) (Auto backup)')).title).toBe('Synced from Steam Deck (docked)');
+    expect(snapshotKind(auto('Synced from peer: Steam Deck (docked) (boss (hard mode))')).title).toBe('Synced from Steam Deck (docked)');
+    expect(snapshotKind(auto('Synced from peer: Steam Deck (lost :()')).title).toBe('Synced from Steam Deck');
   });
 
   it('calls one the person took theirs, titled by their comment', () => {

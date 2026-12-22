@@ -8,6 +8,7 @@
   import { api, coverURL } from '../../lib/api.js';
   import Modal from '../../components/ui/Modal.svelte';
   import { withUndo, hiddenKeys } from '../../lib/undo.js';
+  import { shownName } from '../../lib/gamename.js';
   import { t } from '../../lib/i18n.js';
   import Chevron from '../../components/ui/Chevron.svelte';
   import ScanSearch from 'lucide-svelte/icons/scan-search';
@@ -62,7 +63,9 @@
       // list failed with "i is not iterable" — which says nothing.
       if (!Array.isArray(results)) throw new Error($t('home.scan.badResponse'));
       fillMissingAppIds(results);
-      scanResults = results;
+      // Tracked under the name the scan gave (trackAs): the game's id is made
+      // from it, and the same folder on another device gives the same one.
+      scanResults = results.map((r) => ({ ...r, trackAs: r.name, name: shownName(r.name) }));
     } catch (e) {
       toast(e.message, 'error');
     } finally {
@@ -188,7 +191,7 @@
   // reported rather than swallowed.
   async function trackAsOneGame(primary, extras) {
     const created = await api.post('/api/games', {
-      name: primary.name,
+      name: primary.trackAs,
       savePath: primary.savePath,
       appId: primary.appId ?? ''
     });

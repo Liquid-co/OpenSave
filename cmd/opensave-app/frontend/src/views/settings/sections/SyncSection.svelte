@@ -1,12 +1,11 @@
 <script>
-  // Sync: what syncs on its own, which games a new device's saves count as,
-  // and how fast saves may move.
+  // Sync: what happens when a game is new here, how games are matched with
+  // your other devices, and how fast saves may move over the internet.
   import Select from '../../../components/ui/Select.svelte';
   import SettingGroup from '../../../components/ui/SettingGroup.svelte';
   import SettingRow from '../../../components/ui/SettingRow.svelte';
   import Switch from '../../../components/ui/Switch.svelte';
-  import MoreInfo from '../../../components/ui/MoreInfo.svelte';
-  import { t, segments } from '../../../lib/i18n.js';
+  import { t } from '../../../lib/i18n.js';
 
   export let draft;
   export let save = () => {};
@@ -15,32 +14,20 @@
     draft[key] = e.detail;
     save();
   };
+  // In KB/s, 0 being no limit. A speed set another way is listed too.
+  const SPEEDS = [0, 100, 500, 1024, 5120, 10240];
+  $: speeds = SPEEDS.includes(draft.speedLimit) ? SPEEDS : [...SPEEDS, draft.speedLimit].sort((a, b) => a - b);
+  const inWords = (kb) => (kb >= 1024 ? `${+(kb / 1024).toFixed(1)} MB/s` : `${kb} KB/s`);
 </script>
 
-<SettingGroup>
-  <SettingRow id="autoSyncOnTrack" label={$t('settings.sync.autoSyncOnTrack')}>
+<SettingGroup title={$t('settings.sync.newGames')}>
+  <SettingRow id="autoSyncOnTrack" label={$t('settings.sync.autoSyncOnTrack')} hint={$t('settings.sync.autoSyncOnTrackHint')}>
     <Switch checked={draft.autoSyncOnTrack} label={$t('settings.sync.autoSyncOnTrack')} on:change={flip('autoSyncOnTrack')} />
   </SettingRow>
   <SettingRow id="detectNewGames" label={$t('settings.sync.detectNewGames')} hint={$t('settings.sync.detectNewGamesHint')}>
     <Switch checked={draft.detectNewGames} label={$t('settings.sync.detectNewGames')} on:change={flip('detectNewGames')} />
   </SettingRow>
-  <SettingRow id="matchByAppId" label={$t('settings.sync.matchByAppId')}>
-    <svelte:fragment slot="hint">
-      {$t('settings.sync.matchByAppIdHint')}
-      <MoreInfo>{$t('settings.sync.matchByAppIdMore')}</MoreInfo>
-    </svelte:fragment>
-    <Switch checked={draft.matchByAppId} label={$t('settings.sync.matchByAppId')} on:change={flip('matchByAppId')} />
-  </SettingRow>
-</SettingGroup>
-
-<SettingGroup>
-  <SettingRow id="unknownGame" label={$t('settings.sync.unknownGameLabel')} control="s-unknown-game">
-    <svelte:fragment slot="hint">
-      {$t('settings.sync.unknownGameHint')}
-      <MoreInfo>
-        {#each segments($t('settings.sync.unknownGameMore'), { askMe: $t('settings.sync.askShort') }, ['askMe']) as part}{#if part.bold}<em>{part.text}</em>{:else}{part.text}{/if}{/each}
-      </MoreInfo>
-    </svelte:fragment>
+  <SettingRow id="unknownGame" label={$t('settings.sync.unknownGameLabel')} hint={$t('settings.sync.unknownGameHint')} more={$t('settings.sync.unknownGameMore')} control="s-unknown-game">
     <Select
       id="s-unknown-game"
       bind:value={draft.unknownGameFromPeer}
@@ -50,18 +37,13 @@
       ]}
     />
   </SettingRow>
+</SettingGroup>
+
+<SettingGroup title={$t('settings.sync.acrossDevices')}>
+  <SettingRow id="matchByAppId" label={$t('settings.sync.matchByAppId')} hint={$t('settings.sync.matchByAppIdHint')} more={$t('settings.sync.matchByAppIdMore')}>
+    <Switch checked={draft.matchByAppId} label={$t('settings.sync.matchByAppId')} on:change={flip('matchByAppId')} />
+  </SettingRow>
   <SettingRow id="speedLimit" label={$t('settings.sync.bandwidthLimit')} hint={$t('settings.sync.speedHint')} control="s-limit">
-    <Select
-      id="s-limit"
-      bind:value={draft.speedLimit}
-      options={[
-        [0, 'unlimited'],
-        [100, 'low'],
-        [500, 'medium'],
-        [1024, 'high'],
-        [5120, 'veryHigh'],
-        [10240, 'ultra']
-      ].map(([value, k]) => ({ value, label: $t('settings.sync.speed.' + k) }))}
-    />
+    <Select id="s-limit" bind:value={draft.speedLimit} options={speeds.map((v) => ({ value: v, label: v > 0 ? inWords(v) : $t('settings.sync.noLimit') }))} />
   </SettingRow>
 </SettingGroup>

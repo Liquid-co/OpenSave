@@ -4,7 +4,7 @@
   import { navigate, toast, askConfirm, settings } from '../../lib/stores.js';
   import { api } from '../../lib/api.js';
   import { fmtSize } from '../../lib/format.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import Spinner from '../../components/ui/Spinner.svelte';
   import Cloud from 'lucide-svelte/icons/cloud';
   import RefreshCw from 'lucide-svelte/icons/refresh-cw';
@@ -80,7 +80,7 @@
         {#each snaps as snap (snap.name)}
           <tr>
             <td><span class="badge offline">{snap.branch}</span></td>
-            <td class="mono">{new Date(snap.createdTime).toLocaleString()}</td>
+            <td class="mono">{new Date(snap.createdTime).toLocaleString(dateLocale())}</td>
             <td class="mono">{fmtSize(snap.sizeBytes)}</td>
             <td class="right">
               <button class="btn small primary" disabled={$busy} on:click={() => restore(snap)}>{$t('game.snapshots.restore')}</button>

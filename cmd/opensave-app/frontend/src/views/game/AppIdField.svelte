@@ -8,7 +8,7 @@
   import { onDestroy } from 'svelte';
   import { api } from '../../lib/api.js';
   import { t } from '../../lib/i18n.js';
-  import MoreInfo from '../../components/ui/MoreInfo.svelte';
+  import SettingRow from '../../components/ui/SettingRow.svelte';
   import CircleCheck from 'lucide-svelte/icons/circle-check';
 
   export let value = '';
@@ -22,6 +22,7 @@
   onDestroy(() => clearTimeout(timer));
 
   $: schedule(value ?? '');
+  $: problem = error ? '' : check?.state === 'unknown' || check?.state === 'unreachable' ? check.state : '';
 
   function schedule(raw) {
     const id = String(raw).trim();
@@ -55,52 +56,28 @@
   }
 </script>
 
-<div class="field">
-  <label for="c-appid">{$t('game.appId.label')}</label>
+<SettingRow label={$t('game.appId.label')} hint={$t('game.appId.hint')} control="c-appid">
   <!-- What Steam calls the number, beside it: the answer sits where the
        question was typed. -->
-  <div class="id-row">
-    <input id="c-appid" inputmode="numeric" placeholder={$t('game.appId.placeholder')} bind:value aria-describedby="c-appid-check" />
-    <span id="c-appid-check" class="verdict" aria-live="polite">
-      {#if check?.state === 'checking'}
-        <span class="chip quiet">{$t('game.appId.checking')}</span>
-      {:else if check?.state === 'found'}
-        <span class="chip ok"><CircleCheck size={14} />{$t('game.appId.foundPrefix')}&nbsp;<strong>{check.name}</strong></span>
-      {/if}
-    </span>
-  </div>
-  <span class="hint">
-    {$t('game.appId.hint')}
-    <MoreInfo>
-      {$t('game.appId.moreInfo1')}<code>AppData</code>{$t('game.appId.moreInfo2')}
-    </MoreInfo>
+  <span id="c-appid-check" class="verdict" aria-live="polite">
+    {#if check?.state === 'checking'}
+      <span class="chip quiet">{$t('game.appId.checking')}</span>
+    {:else if check?.state === 'found'}
+      <span class="chip ok" title={check.name}><CircleCheck size={14} /><span>{check.name}</span></span>
+    {/if}
   </span>
-  {#if error}<span class="hint hint-error">{error}</span>{/if}
-  {#if check?.state === 'unknown'}
-    <span class="hint appid-check warn">
-      {$t('game.appId.unknown1')}
-      <code>store.steampowered.com/app/<strong>1091500</strong>/…</code>{$t('game.appId.unknown2')}
-    </span>
-  {:else if check?.state === 'unreachable'}
-    <span class="hint appid-check warn">
-      {$t('game.appId.unreachable')}
-    </span>
-  {/if}
-</div>
+  <input id="c-appid" class:invalid={!!error} inputmode="numeric" placeholder={$t('game.appId.placeholder')} bind:value aria-describedby="c-appid-check" />
+  <svelte:fragment slot="below">
+    {#if error}<p class="note bad" role="alert">{error}</p>{:else if problem}<p class="note">{$t('game.appId.' + problem)}</p>{/if}
+  </svelte:fragment>
+</SettingRow>
 
 <style>
-  .field {
-    margin-bottom: 14px;
-  }
-  .id-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .id-row input {
-    width: 180px;
+  input {
     font-variant-numeric: tabular-nums;
+  }
+  .invalid {
+    border-color: var(--danger);
   }
   .verdict {
     min-width: 0;
@@ -114,29 +91,31 @@
     padding: 4px 11px;
     border-radius: 999px;
     font-size: var(--text-sm);
+    font-weight: 600;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  }
+  .chip :global(svg) {
+    flex: none;
   }
   .chip.ok {
     background: rgba(var(--success-rgb), 0.12);
     color: var(--success);
   }
-  .chip.ok strong {
+  .chip.ok span {
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .chip.quiet {
+    font-weight: 400;
     color: var(--text-faint);
   }
-  .appid-check {
-    display: block;
-    margin-top: 4px;
-  }
-  .appid-check.warn {
+  .note {
+    padding-bottom: 4px;
+    text-align: right;
+    font-size: var(--text-md);
     color: var(--warn);
   }
-  .hint-error {
-    color: var(--danger);
+  .note.bad {
+    color: var(--danger-text);
   }
 </style>

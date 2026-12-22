@@ -231,6 +231,15 @@ describe('accent colours', () => {
     }
   });
 
+  it('makes the accent a small label that reads, in either theme', () => {
+    for (const id of Object.keys(ACCENTS)) {
+      expect(contrast(accentVars(id, 'dark')['--accent-label'], '#17171a'), `${id} on dark`).toBeGreaterThanOrEqual(6);
+      expect(contrast(accentVars(id, 'light')['--accent-label'], '#ffffff'), `${id} on light`).toBeGreaterThanOrEqual(6);
+    }
+    // What the page starts with before the settings are read (app.css).
+    expect(accentVars('violet', 'dark')['--accent-label']).toBe('#a78af7');
+  });
+
   it('leaves the accents there have always been exactly as they were', () => {
     for (const id of ['violet', 'blue', 'teal', 'green', 'orange', 'rose']) {
       for (const theme of ['dark', 'light']) {

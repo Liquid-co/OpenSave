@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import en from '../locales/en.json';
 import zhHans from '../locales/zh-Hans.json';
 import zhHant from '../locales/zh-Hant.json';
-import { LOCALES, loadLocale, pluralRulesFor, resolveLocale, sanitizeLocale, scriptFor, segments, translate } from './i18n.js';
+import { LOCALES, dateLocale, dateLocaleFor, loadLocale, locale, pluralRulesFor, resolveLocale, sanitizeLocale, scriptFor, segments, translate } from './i18n.js';
 
 // The catalogs are flat, dot-keyed objects; a plural value is one value that
 // must expose an "other" form. Comparing top-level keys is enough.
@@ -124,6 +124,27 @@ describe('locale choice', () => {
     expect(scriptFor('zh-Hant-HK')).toBe('zh-Hant');
     expect(scriptFor('en-US')).toBe(null);
     expect(scriptFor('')).toBe(null);
+  });
+
+  it('writes dates in the language of the app, the way the computer writes it', () => {
+    expect(dateLocaleFor('en', 'en-GB')).toBe('en-GB');
+    expect(dateLocaleFor('en', 'en-US')).toBe('en-US');
+    expect(dateLocaleFor('zh-Hant', 'zh-HK')).toBe('zh-HK');
+    // Another language on the computer: the app's, and English the international way.
+    expect(dateLocaleFor('en', 'de-DE')).toBe('en-GB');
+    expect(dateLocaleFor('en', 'zh-CN')).toBe('en-GB');
+    expect(dateLocaleFor('en', '')).toBe('en-GB');
+    expect(dateLocaleFor('zh-Hans', 'en-US')).toBe('zh-Hans');
+    expect(dateLocaleFor('zh-Hans', 'zh-TW')).toBe('zh-Hans');
+  });
+
+  it('follows the language as it is changed', () => {
+    const day = () => new Date(2026, 11, 24).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long' });
+    locale.set('zh-Hans');
+    expect(day()).toBe('12月24日');
+    locale.set('en');
+    expect(day()).toContain('December');
+    locale.set('system');
   });
 
   it('survives storage that refuses to read', () => {

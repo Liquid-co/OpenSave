@@ -21,8 +21,7 @@
   import CoverImage from '../components/CoverImage.svelte';
   import DefaultCover from '../components/ui/DefaultCover.svelte';
   import Play from 'lucide-svelte/icons/play';
-  import CircleCheck from 'lucide-svelte/icons/circle-check';
-  import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
+  import StatusIcon from '../components/StatusIcon.svelte';
 
   export let params = {};
 
@@ -30,6 +29,13 @@
   let scanner;
   let scanning = false;
   let showTrack = false;
+  // Asked for from what needs you: new games found, looked at in the scan. A
+  // token, as in Home: a flag still set would start it again and again.
+  let handledScan = null;
+  $: if (scanner && params.scan && params.scan !== handledScan) {
+    handledScan = params.scan;
+    scanner.start();
+  }
 
   let played = {};
   onMount(async () => {
@@ -85,8 +91,8 @@
       {#if kicker}<div class="kicker">{kicker}</div>{/if}
       <h1>{game.name}</h1>
       {#if status}
-        <div class="state s-{status.kind}">
-          {#if status.kind === 'conflict'}<TriangleAlert size={20} />{:else}<CircleCheck size={20} />{/if}
+        <div class="state">
+          <StatusIcon kind={status.kind} size={20} />
           {heroStatusText(status, $t, ago)}
         </div>
       {/if}
@@ -188,12 +194,6 @@
     align-items: center;
     gap: 10px;
     font-size: var(--text-lg);
-  }
-  .state :global(svg) {
-    color: var(--success);
-  }
-  .s-conflict :global(svg) {
-    color: var(--warn);
   }
   .actions {
     display: flex;

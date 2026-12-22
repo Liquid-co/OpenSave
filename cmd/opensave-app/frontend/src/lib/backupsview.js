@@ -86,5 +86,23 @@ export function shelfOrder(games = []) {
   );
 }
 
+const sharesFactor = (a, b) => (b ? sharesFactor(b, a % b) : a > 1);
+
+/**
+ * The covers behind the header, `across` in each of `rows` rows: every game
+ * once before any comes round again, not in the order they are listed below,
+ * and never one next to or under itself while there are two or more.
+ */
+export function coverWall(games = [], across = 4, rows = 3) {
+  const n = games.length;
+  if (!n) return [];
+  let step = Math.max(1, Math.round(n * 0.38));
+  while (sharesFactor(step, n)) step++;
+  // Whole rounds in every row would put each game under itself, so each row
+  // starts one game later.
+  const shift = across % n ? 0 : 1;
+  return Array.from({ length: across * rows }, (_, i) => games[(i * step + Math.floor(i / across) * shift) % n]);
+}
+
 /** How many edges the stack behind a cover shows: more copies, more edges. */
 export const stackEdges = (copies) => (copies >= 5 ? 2 : copies >= 2 ? 1 : 0);

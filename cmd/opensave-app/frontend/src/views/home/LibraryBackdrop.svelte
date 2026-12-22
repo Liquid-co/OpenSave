@@ -16,12 +16,16 @@
   // the one before, and only then is the old one taken away. A cover is
   // loaded before it is shown, so a slow or missing one never leaves a gap.
   //
+  // On a dark theme a bright cover is held back to a set light (coverHold), its
+  // colour kept, so words on it stay easy to read: a yellow one lit the page.
+  //
   // Art marked explicit is never used, blurred or not.
   import { onDestroy, onMount } from 'svelte';
   import { appearance } from '../../lib/appearance.js';
   import { motionOn } from '../../lib/motion.js';
   import { gameCover } from '../../lib/api.js';
   import { backdropCycle } from '../../lib/libraryhome.js';
+  import { coverHold } from '../../lib/covertint.js';
 
   /** The game to start on (being played, or played last), or null. */
   export let game = null;
@@ -129,11 +133,14 @@
 
   // Each canvas paints its own cover once it is on the page; a new cover is a
   // new canvas (keyed below), so one is never painted over.
-  function painted(node, url) {
-    node.style.zIndex = String(++layer);
+  function painted(sheet, url) {
+    sheet.style.zIndex = String(++layer);
+    const node = sheet.querySelector('canvas');
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
+      const hold = await coverHold(url);
       if (!node.isConnected) return;
+      sheet.style.setProperty('--hold', (1 - hold).toFixed(3));
       const box = node.getBoundingClientRect();
       const aspect = box.width > 0 && box.height > 0 ? box.width / box.height : 460 / 215;
       const W = Math.round(Math.min(MAX_W, Math.max(MIN_W, box.width / SCALE)));
@@ -151,7 +158,7 @@
       c.imageSmoothingQuality = 'high';
       c.filter = `blur(${BLUR}px) saturate(1.25) brightness(0.8)`;
       c.drawImage(img, (W - w) / 2, (H - h) * FOCUS_Y, w, h);
-      requestAnimationFrame(() => node.classList.add('ready'));
+      requestAnimationFrame(() => sheet.classList.add('ready'));
     };
     img.onerror = () => bad.add(url);
     img.src = url;
@@ -169,7 +176,7 @@
            (transitions are local to the block that holds them). -->
       {#if src}
         {#key src}
-          <canvas use:painted={src} out:stay={{ duration: $motionOn ? FADE : 0 }}></canvas>
+          <span class="sheet" use:painted={src} out:stay={{ duration: $motionOn ? FADE : 0 }}><canvas></canvas></span>
         {/key}
       {/if}
     </div>
@@ -204,18 +211,34 @@
   }
   /* Painted to this shape already; if the window changes shape afterwards,
      scaled evenly and cropped rather than stretched. */
+  .sheet,
   canvas {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
-    object-position: 50% 40%;
+  }
+  .sheet {
     opacity: 0;
     transition: opacity var(--fade) ease;
   }
-  canvas:global(.ready) {
+  .sheet:global(.ready) {
     opacity: 1;
+  }
+  canvas {
+    object-fit: cover;
+    object-position: 50% 40%;
+  }
+  /* What a bright cover is held back by. On a light page it helps instead. */
+  .sheet::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: var(--hold, 0);
+  }
+  :global([data-theme='light']) .sheet::after {
+    display: none;
   }
   .grain {
     position: absolute;

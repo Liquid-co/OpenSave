@@ -1,9 +1,9 @@
 <script>
-  // Whether every snapshot can still be restored: when they were last read
-  // back, what was found, what to do about what was found, and how often it
+  // Whether every snapshot can still be restored, in rows of the settings
+  // menu: what the last check found, what to do about it, and how often it
   // happens by itself. See daemon/verify.go and daemon/repair.go.
-  import Switch from '../../components/ui/Switch.svelte';
   import Select from '../../components/ui/Select.svelte';
+  import SettingRow from '../../components/ui/SettingRow.svelte';
   import { onMount } from 'svelte';
   import FileCheck from 'lucide-svelte/icons/file-check';
   import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
@@ -11,15 +11,8 @@
   import Trash2 from 'lucide-svelte/icons/trash-2';
   import { api } from '../../lib/api.js';
   import { games, navigate, toast, askConfirm, settings } from '../../lib/stores.js';
+  import { collapse } from '../../lib/motion.js';
   import { timeAgoParts } from '../../lib/timeago.js';
-
-  // timeAgo's facts as a catalog key and its params, ready for $t.
-  const agoKey = (at, now = Date.now()) => {
-    const p = timeAgoParts(at, now);
-    if (p.kind === 'invalid') return { text: p.text };
-    const { kind, ...params } = p;
-    return { key: 'timeAgo.' + kind, params };
-  };
   import { whenLabel } from '../../lib/snapshots.js';
   import { t } from '../../lib/i18n.js';
 
@@ -102,171 +95,136 @@
     }
   }
 
-  // How often it happens by itself: a daemon setting (verify_every_days).
-  $: EVERY = [
-    [1, $t('settings.snapshotChecks.everyDay')],
-    [3, $t('settings.snapshotChecks.every3Days')],
-    [7, $t('settings.snapshotChecks.everyWeek')],
-    [14, $t('settings.snapshotChecks.every2Weeks')],
-    [30, $t('settings.snapshotChecks.everyMonth')]
+  // What the last check found, in a name and a line.
+  $: damaged = summary?.damaged ?? [];
+  $: ago = (ms) => {
+    const { kind, text, ...params } = timeAgoParts(new Date(ms).toISOString(), Date.now());
+    return kind === 'invalid' ? text : $t('timeAgo.' + kind, params);
+  };
+  $: found = !summary
+    ? { label: '—', hint: '' }
+    : damaged.length
+      ? { label: $t('settings.snapshotChecks.damaged', { n: damaged.length }), hint: $t('settings.snapshotChecks.damagedHint') }
+      : summary.lastCheckedMs
+        ? {
+            label: $t('settings.snapshotChecks.ok'),
+            hint: $t(summary.checked >= summary.total ? 'settings.snapshotChecks.okAll' : 'settings.snapshotChecks.okSome', { n: summary.total, checked: summary.checked, when: ago(summary.lastCheckedMs) })
+          }
+        : { label: $t('settings.snapshotChecks.notChecked'), hint: '' };
+
+  // How often it happens by itself: a daemon setting (verify_every_days),
+  // 0 for never.
+  const EVERY = { 1: 'everyDay', 3: 'every3Days', 7: 'everyWeek', 14: 'every2Weeks', 30: 'everyMonth' };
+  $: every = $settings?.verifyEveryDays ?? 7;
+  $: shown = every;
+  $: often = [
+    { value: 0, label: $t('settings.never') },
+    ...[...new Set([...Object.keys(EVERY).map(Number), ...(every > 0 ? [every] : [])])]
+      .sort((a, b) => a - b)
+      .map((n) => ({ value: n, label: n in EVERY ? $t('settings.snapshotChecks.' + EVERY[n]) : $t('settings.snapshotChecks.everyNDays', { n }) }))
   ];
   async function setEvery(days) {
     try {
       const saved = await api.post('/api/settings', { verifyEveryDays: days });
       settings.set(saved?.deviceName !== undefined ? saved : { ...$settings, verifyEveryDays: days });
     } catch (e) {
+      shown = every;
       toast(e.message, 'error');
     }
   }
-  $: every = $settings?.verifyEveryDays ?? 7;
-  $: auto = every > 0;
-  let lastEvery = 7;
-  $: if (every > 0) lastEvery = every;
-  $: nextAt = auto && $settings?.lastVerifyMs ? $settings.lastVerifyMs + every * 86_400_000 : 0;
+  $: next = (ms) => {
+    const n = Math.round((ms - Date.now()) / 86_400_000);
+    return $t('settings.snapshotChecks.' + (n <= 0 ? 'nextSoon' : n === 1 ? 'nextTomorrow' : 'nextIn'), { n });
+  };
+  $: everyHint =
+    every <= 0 ? $t('settings.snapshotChecks.stillChecked') : $settings?.lastVerifyMs ? next($settings.lastVerifyMs + every * 86_400_000) : $t('settings.snapshotChecks.nextSoon');
 
-  const iso = (ms) => new Date(ms).toISOString();
   $: nameOf = (id) => $games[id]?.name ?? id;
   // The damaged, by game: a list of every row reads as a wall of paths.
   $: byGame = Object.entries(
-    (summary?.damaged ?? []).reduce((acc, s) => {
+    damaged.reduce((acc, s) => {
       (acc[s.gameId] ??= []).push(s);
       return acc;
     }, {})
   ).sort((a, b) => b[1].length - a[1].length);
-  function inWords(ms) {
-    const days = Math.round((ms - Date.now()) / 86_400_000);
-    if (days <= 0) return $t('settings.snapshotChecks.soon');
-    return days === 1 ? $t('settings.snapshotChecks.tomorrow') : $t('settings.snapshotChecks.inDays', { n: days });
-  }
 </script>
 
-<div class="checks">
-  {#if summary}
-    <div class="state" class:bad={summary.damaged.length}>
-      {#if summary.damaged.length}
-        <TriangleAlert size={18} />
-        <span>
-          <strong>{$t('settings.snapshotChecks.damagedStrong', { n: summary.damaged.length })}</strong>
-          {$t('settings.snapshotChecks.damagedBody')}
-        </span>
-      {:else if summary.lastCheckedMs}
-        {@const w = agoKey(iso(summary.lastCheckedMs))}
-        <FileCheck size={18} />
-        <span>
-          <strong>{$t('settings.snapshotChecks.okStrong')}</strong>
-          {$t('settings.snapshotChecks.okBody', { checked: summary.checked, total: summary.total, when: w.text ?? $t(w.key, w.params) })}
-        </span>
-      {:else}
-        <FileCheck size={18} />
-        <span>{$t('settings.snapshotChecks.notChecked')}</span>
-      {/if}
-    </div>
-
-    {#if summary.damaged.length}
-      <ul class="bygame">
-        {#each byGame as [gameId, list] (gameId)}
-          <li>
-            <button class="linklike" on:click={() => navigate('game', { gameId, snapshot: list[0].id })}>{nameOf(gameId)}</button>
-            <span class="count">{$t('settings.snapshotChecks.countLine', { n: list.length, when: whenLabel(list[list.length - 1].timestamp) })}{list.length > 1 ? $t('settings.snapshotChecks.rangeSuffix', { when: whenLabel(list[0].timestamp) }) : ''}</span>
-          </li>
-        {/each}
-      </ul>
-      <div class="fix">
-        <button class="btn small primary" disabled={repairing || removing} on:click={repair}>
-          <CloudDownload size={14} />{repairing ? $t('settings.snapshotChecks.looking') : $t('settings.snapshotChecks.lookCloud')}
-        </button>
-        <button class="btn small" disabled={repairing || removing} on:click={removeDamaged}>
-          <Trash2 size={14} />{removing ? $t('settings.snapshotChecks.removing') : $t('settings.snapshotChecks.removeHistory')}
-        </button>
-        <button class="linklike quiet" on:click={() => (details = !details)}>{details ? $t('settings.snapshotChecks.hideDetails') : $t('settings.snapshotChecks.details')}</button>
-      </div>
-      <p class="hint">
-        {$t('settings.snapshotChecks.fixHint')}
-      </p>
-      {#if details}
-        <ul class="damaged">
-          {#each summary.damaged as s (s.id)}
+<SettingRow id="canRestore" label={found.label} hint={found.hint}>
+  <span slot="icon" class="mark" class:bad={damaged.length}>
+    {#if damaged.length}<TriangleAlert size={18} />{:else}<FileCheck size={18} />{/if}
+  </span>
+  <button class="btn small" disabled={checking} on:click={checkNow}>{checking ? $t('settings.snapshotChecks.checking') : $t('settings.snapshotChecks.checkNow')}</button>
+  <svelte:fragment slot="below">
+    {#if damaged.length}
+      <div class="damaged">
+        <ul>
+          {#each byGame as [gameId, list] (gameId)}
             <li>
-              <button class="linklike" on:click={() => navigate('game', { gameId: s.gameId, snapshot: s.id })}>
-                {nameOf(s.gameId)} — {whenLabel(s.timestamp)}
-              </button>
-              <span class="why">{s.problem}</span>
+              <button class="linklike" on:click={() => navigate('game', { gameId, snapshot: list[0].id })}>{nameOf(gameId)}</button>
+              <span>{$t('settings.snapshotChecks.countLine', { n: list.length, when: whenLabel(list[list.length - 1].timestamp) })}{list.length > 1 ? $t('settings.snapshotChecks.rangeSuffix', { when: whenLabel(list[0].timestamp) }) : ''}</span>
             </li>
           {/each}
         </ul>
-      {/if}
+        <div class="fix">
+          <button class="btn small primary" disabled={repairing || removing} on:click={repair}>
+            <CloudDownload size={14} />{repairing ? $t('settings.snapshotChecks.looking') : $t('settings.snapshotChecks.lookCloud')}
+          </button>
+          <button class="btn small" disabled={repairing || removing} on:click={removeDamaged}>
+            <Trash2 size={14} />{removing ? $t('settings.snapshotChecks.removing') : $t('settings.snapshotChecks.removeHistory')}
+          </button>
+          <button class="btn small ghost" aria-expanded={details} on:click={() => (details = !details)}>{details ? $t('settings.snapshotChecks.hideDetails') : $t('settings.snapshotChecks.details')}</button>
+        </div>
+        {#if details}
+          <ul transition:collapse>
+            {#each damaged as s (s.id)}
+              <li class="one">
+                <button class="linklike" on:click={() => navigate('game', { gameId: s.gameId, snapshot: s.id })}>{nameOf(s.gameId)} — {whenLabel(s.timestamp)}</button>
+                <span class="why">{s.problem}</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
     {/if}
-  {/if}
+  </svelte:fragment>
+</SettingRow>
 
-  <div class="schedule">
-    <!-- A switch, as every other on-or-off setting on this page is. -->
-    <span class="toggle">
-      <Switch checked={auto} label={$t('settings.snapshotChecks.checkAuto')} on:change={(e) => setEvery(e.detail ? lastEvery : 0)} />
-      <span aria-hidden="true">{$t('settings.snapshotChecks.checkAuto')}</span>
-    </span>
-    {#if auto}
-      <Select
-        value={every}
-        label={$t('settings.snapshotChecks.howOftenAria')}
-        options={[
-          ...EVERY.map(([days, label]) => ({ value: days, label })),
-          ...(EVERY.some(([d]) => d === every) ? [] : [{ value: every, label: $t('settings.snapshotChecks.everyNDays', { n: every }) }])
-        ]}
-        on:change={(e) => setEvery(e.detail)}
-      />
-      <span class="hint">{nextAt ? $t('settings.snapshotChecks.nextAt', { when: inWords(nextAt) }) : $t('settings.snapshotChecks.firstLater')} {$t('settings.snapshotChecks.scheduleHint')}</span>
-    {:else}
-      <span class="hint">{$t('settings.snapshotChecks.stillChecked')}</span>
-    {/if}
-  </div>
-
-  <div class="actions">
-    <button class="btn small" disabled={checking} on:click={checkNow}>{checking ? $t('settings.snapshotChecks.checking') : $t('settings.snapshotChecks.checkNow')}</button>
-    <span class="hint">{$t('settings.snapshotChecks.checkHint')}</span>
-  </div>
-</div>
+<SettingRow id="checkEvery" label={$t('settings.snapshotChecks.checkAuto')} hint={everyHint} control="s-check-every">
+  <Select id="s-check-every" bind:value={shown} options={often} on:change={(e) => setEvery(e.detail)} />
+</SettingRow>
 
 <style>
-  .checks {
+  .mark {
+    display: grid;
+    color: var(--success);
+  }
+  .mark.bad {
+    color: var(--danger);
+  }
+  .damaged {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    padding: 8px 0 4px;
   }
-  .state {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-    font-size: var(--text-sm);
-    color: var(--text-dim);
-  }
-  .state :global(svg) {
-    flex-shrink: 0;
-    margin-top: 1px;
-    color: var(--success);
-  }
-  .state.bad :global(svg) {
-    color: var(--danger);
-  }
-  .state strong {
-    color: var(--text);
-  }
-  .bygame {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  ul {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: var(--text-sm);
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-md);
   }
-  .bygame li {
+  li {
     display: flex;
-    gap: 10px;
     align-items: baseline;
+    gap: 12px;
+    color: var(--text-dim);
   }
-  .count {
-    color: var(--text-faint);
-    font-size: var(--text-xs);
+  .one {
+    flex-direction: column;
+    gap: 1px;
   }
   .fix {
     display: flex;
@@ -274,64 +232,22 @@
     align-items: center;
     gap: 8px;
   }
-  .fix + .hint {
-    margin: -4px 0 0;
-  }
-  .damaged {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: var(--text-xs);
-  }
-  .damaged li {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
   .why {
+    font-size: var(--text-sm);
     color: var(--danger-text);
-    font-size: var(--text-xs);
     word-break: break-all;
   }
   .linklike {
-    background: none;
-    border: none;
     padding: 0;
-    font: inherit;
+    border: 0;
+    background: none;
     color: var(--text);
+    font: inherit;
+    font-weight: 600;
     text-align: left;
     cursor: pointer;
-    text-decoration: underline;
   }
-  .linklike.quiet {
-    color: var(--text-faint);
-    font-size: var(--text-xs);
-  }
-  .schedule {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    padding-top: 12px;
-    border-top: 1px solid var(--border);
-  }
-  .toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    font-size: var(--text-sm);
-  }
-  .schedule .hint,
-  .actions .hint {
-    margin: 0;
-  }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
+  .linklike:hover {
+    color: var(--accent-text);
   }
 </style>

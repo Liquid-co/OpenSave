@@ -121,6 +121,10 @@ export function setOnlyChosen(text, on, hasRegistry = false) {
  *  what an existing list means. */
 export const hasRules = (text) => firstRuleIndex(ruleLines((text ?? '').replace(/\r\n/g, '\n'))) >= 0;
 
+/** How many rules the list holds, for saying so in a few words. */
+export const countRules = (text) =>
+  ruleLines((text ?? '').replace(/\r\n/g, '\n')).filter((l) => l.trim() !== '' && !l.trim().startsWith('#')).length;
+
 /**
  * The rules a restore applies, as the daemon builds them
  * (daemon.RestoreIgnoreText): the sync list, then the restore list, read
