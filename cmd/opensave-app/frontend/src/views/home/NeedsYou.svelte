@@ -60,7 +60,6 @@
       {#if $needsYou.some((x) => x.tone === 'warn')}<TriangleAlert size={16} class="mark" />{:else}<Bell size={16} />{/if}
       <h2 id="needs-you">{$t('notifications.needsYou')}</h2>
       <span class="count">{$needsYou.length}</span>
-      <span class="same">{$t('home.needs.sameList')}</span>
     </header>
     {#each list as item, i (item.id)}
       <div transition:collapse>
@@ -130,11 +129,6 @@
     font-variant-numeric: tabular-nums;
     color: var(--text-faint);
   }
-  .same {
-    margin-left: auto;
-    font-size: var(--text-sm);
-    color: var(--text-faint);
-  }
   .row {
     display: flex;
     align-items: center;
@@ -187,9 +181,6 @@
   }
   /* In a narrow window the buttons go under the words, in line with them. */
   @container app (max-width: 720px) {
-    .same {
-      display: none;
-    }
     .row {
       flex-wrap: wrap;
     }

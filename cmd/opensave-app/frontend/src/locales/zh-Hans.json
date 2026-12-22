@@ -1269,7 +1269,6 @@
   "home.recent.removed": "已将 {game} 从最近游玩中移除",
   "home.needs.title": "{n} 件事需要你处理",
   "home.needs.review": "查看",
-  "home.needs.sameList": "与铃铛中的列表相同，集中在一处",
   "home.needs.showAll": "显示全部 {n} 项",
   "home.needs.spaceLabel": "存储",
   "home.needs.line.conflict": "本机和 {device} 上的存档不一样。两份都不会被删除。",

@@ -1458,7 +1458,6 @@
     "other": "{n} things need you"
   },
   "home.needs.review": "Review",
-  "home.needs.sameList": "The same list as the bell, in one place",
   "home.needs.showAll": "Show all {n}",
   "home.needs.spaceLabel": "Storage",
   "home.needs.line.conflict": "Its saves here and on {device} are different. Neither one is deleted.",
