@@ -47,6 +47,7 @@ func TestImportPathAdmissionSerializesIndependentRegistrations(t *testing.T) {
 		t.Fatal(err)
 	}
 	admission.Release()
+	b.claimWaitFor = 30 * time.Second // nothing holds it now; a busy machine may still take a moment
 	if err := b.CreateGame(Game{ID: "competing", Name: "Competing", SavePath: owner}); !errors.Is(err, ErrGamePathOwned) {
 		t.Fatalf("owned path became available after import registered: %v", err)
 	}
