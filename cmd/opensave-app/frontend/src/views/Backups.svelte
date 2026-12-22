@@ -250,7 +250,7 @@
           {#if !on}
             <div class="quiet-box"><CloudOff size={22} /><p>{$t('backups.offList')}</p></div>
           {:else if !listable}
-            <div class="quiet-box"><CloudOff size={22} /><p>{$t('backups.hero.webhookSub')}</p></div>
+            <div class="quiet-box"><CloudOff size={22} /><p>{$t('backups.webhookList')}</p></div>
           {:else if readError && !overview}
             <div class="quiet-box"><CloudOff size={22} /><p>{$t('backups.readFailed')}</p></div>
           {:else if !overview}

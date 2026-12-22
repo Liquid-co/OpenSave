@@ -220,8 +220,8 @@
   }
   .facts {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 28px;
     padding: 10px 12px;
     border-radius: calc(12px * var(--round, 1));
     background: var(--bg-hover);

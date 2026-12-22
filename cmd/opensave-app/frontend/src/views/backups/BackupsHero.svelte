@@ -1,6 +1,7 @@
 <script>
   // The top of Backups: where backups go, and how many games have the save
-  // they are at now in the cloud, over a slanted wall of your own covers.
+  // they are at now in the cloud, on a calm left half; a slanted wall of your
+  // own covers fades in from there to the right.
   // "Safe" means exactly that: the snapshot this PC's save is at is up there
   // (lib/backupsview.js, gameState).
   //
@@ -17,12 +18,13 @@
   import RotateCw from 'lucide-svelte/icons/rotate-cw';
   import Power from 'lucide-svelte/icons/power';
   import { providerById, isEmail, isOAuth } from '../../lib/cloudproviders.js';
-  import { backupSummary } from '../../lib/backupsview.js';
+  import { backupSummary, coverWall } from '../../lib/backupsview.js';
   import { timeAgoParts } from '../../lib/timeago.js';
   import { gameCover } from '../../lib/api.js';
   import { t } from '../../lib/i18n.js';
   import ProviderIcon from '../cloud/ProviderIcon.svelte';
   import CoverImage from '../../components/CoverImage.svelte';
+  import DefaultCover from '../../components/ui/DefaultCover.svelte';
 
   export let config;
   export let games = [];
@@ -95,7 +97,7 @@
       : !loaded
         ? ''
         : [
-            sum.lastMs ? $t('backups.hero.last', { ago: ago(sum.lastMs) }) : $t('backups.hero.nothingYet'),
+            sum.lastMs ? $t('backups.hero.last', { ago: ago(sum.lastMs) }) : sum.tracked ? $t('backups.hero.nothingYet') : '',
             sum.waiting.length === 1
               ? $t('backups.hero.oneWaiting', { game: sum.waiting[0] })
               : sum.waiting.length > 1
@@ -105,25 +107,34 @@
             .filter(Boolean)
             .join(' ');
 
-  // The wall: fifteen tiles, your games over and over if there are fewer.
-  $: wall = tracked.length ? Array.from({ length: 15 }, (_, i) => tracked[(i * 4 + 1) % tracked.length]) : [];
+  // The wall: as many covers across as its part of the header has room for,
+  // and enough rows to reach the bottom wherever its tilt and drift take it.
+  const GAP = 12;
+  let room = 0;
+  let tall = 0;
+  $: wide = room * 0.62;
+  $: across = Math.min(8, Math.max(4, Math.floor(wide / 130)));
+  $: rowTall = ((wide - GAP * (across - 1)) / across) * 1.5 + GAP;
+  $: rows = rowTall > GAP ? Math.ceil((tall + 60 + wide * 0.053) / rowTall) : 2;
+  $: wall = coverWall(tracked, across, rows);
 </script>
 
-<section class="hero" aria-labelledby="backups-hero">
+<section class="hero" aria-labelledby="backups-hero" bind:clientWidth={room} bind:clientHeight={tall}>
   {#if wall.length}
     <div class="wall-in" aria-hidden="true">
-      <div class="wall">
+      <div class="wall" style="--across: {across}">
         {#each wall as g, i (i)}
-          <span class="tile"><CoverImage src={gameCover(g, true)} alt="" /></span>
+          <span class="tile"><DefaultCover name={g.name} /><CoverImage src={gameCover(g, true)} alt="" /></span>
         {/each}
       </div>
     </div>
+    <span class="calm" aria-hidden="true"></span>
   {/if}
   <div class="body">
     <div class="where">
-      <span class="logo" class:brand={!!provider?.img}><ProviderIcon {provider} size={provider?.img ? 20 : 18} /></span>
+      <span class="logo" class:brand={!!provider?.img}><ProviderIcon {provider} size={16} /></span>
       <span class="pname">{$t('cloud.provider.' + config.provider)}</span>
-      {#if where}<span class="addr" title={where}>{where}</span>{/if}
+      {#if where}<span class="addr" class:mono={!isOAuth(config.provider)} title={where}>{where}</span>{/if}
     </div>
     {#key phase}
       <div in:arrive={{ y: 6 }}>
@@ -145,7 +156,7 @@
       {:else}
         <button class="btn primary" class:busy={!!uploading} disabled={!!uploading || !loaded || sum.tracked === 0} on:click={() => dispatch('backup')}><span class="arrow"><ArrowUp size={15} /></span>{uploading ? $t('backups.hero.backingUp') : $t('backups.hero.backUpNow')}</button>
       {/if}
-      <button class="btn glass" on:click={() => dispatch('change')}>{$t('backups.hero.changeWhere')}</button>
+      <button class="btn" on:click={() => dispatch('change')}>{$t('backups.hero.changeWhere')}</button>
     </div>
   </div>
   {#if uploading}
@@ -157,8 +168,10 @@
 
 <style>
   .hero {
+    /* How much of it, from the left, is kept for the words. */
+    --words: 52%;
     position: relative;
-    min-height: 220px;
+    min-height: 252px;
     border-radius: var(--radius-xl);
     overflow: hidden;
     border: 1px solid var(--border);
@@ -176,25 +189,38 @@
       transform: translateX(70px);
     }
   }
-  /* Your covers, slanted, fading out towards the words. A mask rather than
-     a colour over them, so it fades into whatever the theme's panel is. */
+  /* Your covers, slanted, running off the top, the right and the bottom. The
+     tilt lowers the left end by a twentieth of the wall's own width, so the
+     wider it is, the higher it starts. */
   .wall {
     position: absolute;
-    right: -40px;
-    top: -70px;
-    width: 560px;
+    right: -36px;
+    top: -4px;
+    margin-top: -3.3%;
+    width: 62%;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(var(--across), minmax(0, 1fr));
     gap: 12px;
-    transform: rotate(-9deg);
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 30%, rgba(0, 0, 0, 0.85) 70%, #000 100%);
-    mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 30%, rgba(0, 0, 0, 0.85) 70%, #000 100%);
+    transform: rotate(-6deg);
     animation: drift 40s linear infinite alternate;
   }
   @keyframes drift {
     to {
-      transform: rotate(-9deg) translateY(-26px);
+      transform: rotate(-6deg) translateY(-26px);
     }
+  }
+  /* The panel's own colour over them: whole behind the words, gone by the
+     right edge. */
+  .calm {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      var(--bg-raised) calc(var(--words) - 10%),
+      color-mix(in srgb, var(--bg-raised) 86%, transparent) calc(var(--words) + 4%),
+      color-mix(in srgb, var(--bg-raised) 25%, transparent) calc(var(--words) + 26%),
+      transparent
+    );
   }
   .tile {
     position: relative;
@@ -205,31 +231,32 @@
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
   }
   .tile :global(img) {
+    position: relative;
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
   .body {
     position: relative;
-    min-height: 220px;
-    padding: 22px 26px;
+    width: var(--words);
+    min-height: 250px;
+    padding: 24px 0 24px 28px;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    gap: 16px;
-    max-width: 560px;
+    gap: 20px;
   }
   .where {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
+    font-size: var(--text-md);
   }
   .logo {
-    width: 32px;
-    height: 32px;
+    width: 26px;
+    height: 26px;
     flex: none;
-    border-radius: calc(9px * var(--round, 1));
+    border-radius: calc(6px * var(--round, 1));
     display: grid;
     place-items: center;
     background: var(--bg-active);
@@ -244,11 +271,14 @@
   }
   .addr {
     min-width: 0;
-    font-size: var(--text-md);
     color: var(--text-faint);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .addr.mono {
+    font-family: 'Cascadia Mono', Consolas, monospace;
+    font-size: var(--text-sm);
   }
   h1 {
     font-size: var(--text-2xl);
@@ -261,11 +291,14 @@
     margin-top: 8px;
     color: var(--text-dim);
     max-width: 480px;
+    /* An error can hold an address with nowhere of its own to break. */
+    overflow-wrap: anywhere;
   }
   .actions {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+    margin-top: auto;
   }
   /* While uploads run, the arrow rises out of the button and comes back. */
   .arrow {
@@ -298,12 +331,18 @@
     transform-origin: left;
     transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .glass {
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.14);
+  /* Windows high contrast drops gradients, and with it what keeps the words
+     off the covers. */
+  @media (forced-colors: active) {
+    .calm {
+      forced-color-adjust: none;
+      background: linear-gradient(90deg, Canvas calc(var(--words) + 2%), transparent calc(var(--words) + 26%));
+    }
   }
-  :global([data-theme='light']) .glass {
-    background: rgba(20, 20, 40, 0.05);
-    border-color: rgba(20, 20, 40, 0.12);
+  /* Narrow: more of it for the words, and the covers a glimpse beside them. */
+  @container app (max-width: 900px) {
+    .hero {
+      --words: 66%;
+    }
   }
 </style>
