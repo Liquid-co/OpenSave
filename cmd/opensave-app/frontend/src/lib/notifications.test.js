@@ -186,7 +186,7 @@ describe('incompleteSnapshotsMessage', () => {
 
   it('names the game and the files it holds open', () => {
     expect(incompleteSnapshotsMessage({ gameName: 'Hades', files: ['save.lock'], count: 1 }, t)).toBe(
-      "Hades isn't being backed up — Close the game: it keeps save.lock open"
+      'Not being backed up — Close Hades: it keeps save.lock open'
     );
   });
 

@@ -176,13 +176,16 @@
     const { now, fresh } = newlyEmptied(emptiedBefore, all);
     emptiedBefore = now;
     for (const g of fresh) {
-      toast($t('app.emptiedBody', { name: g.name }), 'warning', {
+      toast('', 'warning', {
+        title: g.name,
+        detail: $t('app.emptiedToast'),
+        game: g.id,
         ttl: 15000,
         action: { label: $t('app.choose'), run: () => navigate('game', { gameId: g.id }) }
       });
       demandAttention('emptied', {
         title: g.name,
-        body: $t('app.emptiedBody', { name: g.name }),
+        body: $t('app.emptiedBody'),
         game: g
       });
     }
