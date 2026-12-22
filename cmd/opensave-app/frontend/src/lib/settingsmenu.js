@@ -18,6 +18,10 @@ export function sectionFor(params = {}) {
   return FROM_TAB[asked] ?? 'general';
 }
 
+/** Whether OpenSave can wait in the system tray: not on macOS, where closing
+ *  the window quits it (cmd/opensave-app/tray_other.go). */
+export const HAS_TRAY = !/Mac/i.test(globalThis.navigator?.platform ?? '');
+
 /** null while closed; {section, focus} while open. `focus` is a setting's
  *  id to bring into view (a search result, a link to one setting). */
 export const settingsMenu = writable(null);
@@ -49,6 +53,7 @@ export const SETTINGS_INDEX = [
   ['general', '', {
     language: ['settings.language'],
     startOnBoot: ['settings.general.startOnBoot', 'settings.general.startOnBootHint'],
+    ...(HAS_TRAY ? { closeToTray: ['settings.general.closeToTray', 'settings.general.closeToTrayHint'] } : {}),
     betas: ['settings.general.offerBetas', 'settings.general.betasStable'],
     setupGuide: ['settings.general.setupGuide', 'settings.general.setupGuideHint']
   }],

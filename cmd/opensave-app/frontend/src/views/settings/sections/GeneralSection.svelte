@@ -1,6 +1,7 @@
 <script>
   // General: this device — its name, kind and id — and OpenSave itself: its
-  // language, starting with the computer, betas and the setup guide.
+  // language, starting with the computer, going on in the tray once closed,
+  // betas and the setup guide.
   import Select from '../../../components/ui/Select.svelte';
   import SettingGroup from '../../../components/ui/SettingGroup.svelte';
   import SettingRow from '../../../components/ui/SettingRow.svelte';
@@ -8,6 +9,7 @@
   import Copy from 'lucide-svelte/icons/copy';
   import Check from 'lucide-svelte/icons/check';
   import { locale, LOCALES, t, SYSTEM_LOCALE } from '../../../lib/i18n.js';
+  import { HAS_TRAY } from '../../../lib/settingsmenu.js';
   import { showSetupAgain } from '../../../lib/setup.js';
   import { navigate } from '../../../lib/stores.js';
 
@@ -69,6 +71,18 @@
       }}
     />
   </SettingRow>
+  {#if HAS_TRAY}
+    <SettingRow id="closeToTray" label={$t('settings.general.closeToTray')} hint={$t('settings.general.closeToTrayHint')}>
+      <Switch
+        checked={draft.closeToTray}
+        label={$t('settings.general.closeToTray')}
+        on:change={(e) => {
+          draft.closeToTray = e.detail;
+          save();
+        }}
+      />
+    </SettingRow>
+  {/if}
   <SettingRow id="betas" label={$t('settings.general.offerBetas')} hint={betaHint}>
     <Switch
       checked={betas}

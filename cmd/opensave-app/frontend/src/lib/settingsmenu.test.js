@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { get } from 'svelte/store';
-import { sectionFor, searchSettings, SETTINGS_INDEX, SECTIONS, settingsMenu, openSettings, closeSettings } from './settingsmenu.js';
+import { sectionFor, searchSettings, SETTINGS_INDEX, SECTIONS, HAS_TRAY, settingsMenu, openSettings, closeSettings } from './settingsmenu.js';
 import en from '../locales/en.json';
 import hans from '../locales/zh-Hans.json';
 import hant from '../locales/zh-Hant.json';
@@ -87,6 +87,7 @@ describe('searchSettings', () => {
     ['deduplicate', 'shareFiles'],
     ['boot', 'startOnBoot'],
     ['tray', 'startOnBoot'],
+    ...(HAS_TRAY ? [['tray', 'closeToTray'], ['minimize', 'closeToTray'], ['quit', 'closeToTray']] : []),
     ['zoom', 'size'],
     ['columns', 'tilesPerRow'],
     ['exclude', 'excludePaths'],
