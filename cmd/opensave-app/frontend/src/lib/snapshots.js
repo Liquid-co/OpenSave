@@ -45,6 +45,12 @@ export function dayLabel(date, now = new Date()) {
   });
 }
 
+/** How many days back a moment is, by the calendar: 0 today, 1 yesterday. */
+export function daysBack(date, now = new Date()) {
+  const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.round((midnight(now) - midnight(new Date(date))) / 86_400_000);
+}
+
 /** Swaps any snapshot IDs in a comment for the time they name. */
 export function humanizeComment(comment, now = new Date()) {
   return (comment ?? '').replace(/snap_\d{12,}/g, (id) => {

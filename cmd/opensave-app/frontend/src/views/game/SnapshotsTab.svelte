@@ -2,7 +2,9 @@
   // History: every snapshot of this game, newest first and grouped by day.
   // Each row has one action, Restore; the rest (its files, comparing it,
   // pinning, a note, deleting) is in its ⋯ menu. The coloured edge says why
-  // it was taken, as everywhere snapshots are listed.
+  // it was taken, as everywhere snapshots are listed; the words for it are
+  // beside the title only when it was not just the save changing, so the rows
+  // that stand out are the ones that differ.
   //
   // Taking one: Take snapshot (above the tabs, or the page's ⋯ menu) opens a
   // line at the top to name it; Enter takes it, named or not.
@@ -14,10 +16,9 @@
   import { api, native } from '../../lib/api.js';
   import { restoreKey } from '../../lib/toasts.js';
   import { fmtSize } from '../../lib/format.js';
-  import { groupByDay, kindWords, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
+  import { daysBack, groupByDay, kindWords, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
   import { askRestore } from '../../lib/restore.js';
   import { t } from '../../lib/i18n.js';
-  import { timeAgoParts } from '../../lib/timeago.js';
   import { collapse } from '../../lib/motion.js';
   import Camera from 'lucide-svelte/icons/camera';
   import Pin from 'lucide-svelte/icons/pin';
@@ -38,16 +39,20 @@
   export let focus = null;
   /** Changes when Take snapshot was asked for elsewhere on the page. */
   export let takeRequest = 0;
+  /** Device name to colour slot (activityview.deviceSlots). */
+  export let slots = new Map();
   const { busy, run } = runner;
 
   // snapshotKind's fixed titles and tag, said in the reader's language.
   const kindSay = kindWords;
   $: say = (x) => x.text ?? $t(x.key, x.params);
-  $: agoKey = (at, now = Date.now()) => {
-    const p = timeAgoParts(at, now);
-    if (p.kind === 'invalid') return p.text;
-    const { kind, ...params } = p;
-    return $t('timeAgo.' + kind, params);
+  // A title that names a device, in three: before it, the device, after it.
+  // Where the name goes is the language's to say.
+  $: named3 = (title) => (title.key === 'snapshots.title.mirror' ? [...$t(title.key, { device: '\n' }).split('\n').map((x) => x.trim()), title.params.device] : null);
+  // How long ago a day was, for as long as that says more than its date.
+  $: back = (snap) => {
+    const n = daysBack(snap.timestamp, now);
+    return n > 1 && n <= 30 ? $t('timeAgo.daysAgo', { n }) : '';
   };
 
   // ── Opened on one ──
@@ -206,19 +211,30 @@
   <div bind:this={listEl} class="days">
     {#each groups as group, gi (group.day)}
       <section class="group" style="--g: {Math.min(gi, 6)}">
-        <h4 class="day">{group.day === 'Today' ? $t('snapshots.day.today') : group.day === 'Yesterday' ? $t('snapshots.day.yesterday') : group.day}</h4>
+        <h4 class="day">
+          {group.day === 'Today' ? $t('snapshots.day.today') : group.day === 'Yesterday' ? $t('snapshots.day.yesterday') : group.day}
+          <span>{back(group.snaps[0])}</span>
+        </h4>
         <div class="list">
           {#each group.snaps as snap, si (snap.id)}
             {@const k = snapshotKind(snap, now)}
             {@const s = kindSay(k)}
+            {@const from = named3(s.title)}
             <div class="row kind-{k.kind}" class:flash={flashing === snap.id} class:fresh={fresh.has(snap.id)} data-snap={snap.id} style="--i: {Math.min(si, 10)}">
-              <div class="when" title={new Date(snap.timestamp).toLocaleString()}>
-                <span class="time">{new Date(snap.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
-                <span class="ago">{agoKey(snap.timestamp, now.getTime())}</span>
-              </div>
+              <span class="time" title={new Date(snap.timestamp).toLocaleString()}>{new Date(snap.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
               <div class="info">
                 <div class="title">
-                  <span class="title-text">{say(s.title)}</span>
+                  {#if from}
+                    <span class="said" title={say(s.title)}>
+                      {#if from[0]}<span class="title-text whole">{from[0]}</span>{/if}
+                      <span class="from"><i style="background: var(--device-{slots.get(from[2]) ?? 5}, var(--device-other))"></i><span>{from[2]}</span></span>
+                      {#if from[1]}<span class="title-text whole">{from[1]}</span>{/if}
+                    </span>
+                  {:else}
+                    <span class="title-text" title={say(s.title)}>{say(s.title)}</span>
+                  {/if}
+                  {#if ['manual', 'session', 'safety'].includes(k.kind)}<span class="tag kind">{say(s.label)}</span>{/if}
+                  {#if branchCount > 1}<span class="tag">{snap.branch}</span>{/if}
                   {#if snap.id === latestId}<span class="tag latest">{$t('game.snapshots.latest')}</span>{/if}
                   {#if snap.problem}<span class="tag damaged" title={snap.problem}>{$t('game.snapshots.damaged')}</span>{/if}
                   {#if snap.pinned}<span class="tag pinned"><Pin size={10} strokeWidth={2.6} />{$t('game.snapshots.pinnedTag')}</span>{/if}
@@ -236,11 +252,6 @@
                 {:else if snap.note}
                   <button class="note" title={$t('game.snapshots.editNote')} on:click={() => startNote(snap)}>{snap.note}</button>
                 {/if}
-                <div class="meta">
-                  <span class="tag kind">{say(s.label)}</span>
-                  {#if branchCount > 1}<span class="tag">{snap.branch}</span>{/if}
-                  <span>{fmtSize(snap.sizeBytes)}</span>
-                </div>
               </div>
               <div class="actions">
                 <button
@@ -249,6 +260,7 @@
                   title={snap.problem ? $t('game.snapshots.cannotRestore', { problem: snap.problem }) : undefined}
                   on:click={() => rollback(snap)}>{$t('game.snapshots.restore')}</button
                 >
+                <span class="size">{fmtSize(snap.sizeBytes)}</span>
                 <span class="more-wrap">
                   <button
                     class="more"
@@ -299,15 +311,23 @@
   .days {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 14px;
   }
   .day {
-    margin: 0 0 8px 2px;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0 0 6px;
     font-size: var(--text-md);
     font-weight: 600;
-    color: var(--text-faint);
+    color: var(--text-dim);
     animation: arrive 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
     animation-delay: calc(var(--g) * 50ms);
+  }
+  .day span {
+    font-size: var(--text-sm);
+    font-weight: 400;
+    color: var(--text-faint);
   }
   .list {
     display: flex;
@@ -321,7 +341,7 @@
     display: flex;
     align-items: center;
     gap: 16px;
-    min-height: 56px;
+    min-height: 52px;
     padding: 8px 12px 8px 16px;
     border-top: 1px solid var(--border);
     box-shadow: inset 3px 0 0 transparent;
@@ -375,19 +395,13 @@
       background: transparent;
     }
   }
-  .when {
-    display: flex;
-    flex-direction: column;
-    width: 82px;
-    flex-shrink: 0;
-  }
   .time {
+    flex: none;
+    width: 76px;
+    font-size: var(--text-md);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-  }
-  .ago {
-    font-size: var(--text-xs);
-    color: var(--text-faint);
+    white-space: nowrap;
   }
   .info {
     flex: 1;
@@ -396,8 +410,17 @@
     flex-direction: column;
     gap: 3px;
   }
+  /* What does not fit beside the title goes under it, before the title is cut
+     short. */
   .title {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+  }
+  .said {
+    display: inline-flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
@@ -408,20 +431,46 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .meta {
-    display: flex;
+  .title-text.whole {
+    flex: none;
+  }
+  /* The device a save came over from, in its colour everywhere. */
+  .from {
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    font-size: var(--text-xs);
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--text-sm);
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  .from i {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .from span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .size {
+    min-width: 62px;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
     color: var(--text-faint);
   }
   .tag {
     flex: none;
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
     border: 1px solid var(--border-strong);
     border-radius: 999px;
-    padding: 0 7px;
     font-size: var(--text-xs);
-    line-height: 1.6;
+    font-weight: 600;
     color: var(--text-dim);
     white-space: nowrap;
   }
@@ -446,9 +495,7 @@
     color: var(--success);
   }
   .tag.pinned {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
+    gap: 4px;
     border-color: transparent;
     background: var(--accent-soft);
     color: var(--accent-text);
@@ -479,7 +526,7 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 10px;
     flex-shrink: 0;
   }
   /* Restore shows on the row pointed at, or the one with focus inside;
@@ -498,12 +545,33 @@
       opacity: 1;
     }
   }
+  /* Narrow: Restore comes in the size's place, and the title gets its room. */
+  @media (hover: hover) {
+    @container app (max-width: 900px) {
+      .actions {
+        display: grid;
+        grid-template-columns: auto auto;
+      }
+      .restore,
+      .size {
+        grid-area: 1 / 1;
+      }
+      .size {
+        transition: opacity 0.15s;
+      }
+      .row:hover .size,
+      .row:focus-within .size,
+      .row.flash .size {
+        opacity: 0;
+      }
+    }
+  }
   .more-wrap {
     position: relative;
   }
   .more {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
     display: grid;
     place-items: center;
     border: 0;

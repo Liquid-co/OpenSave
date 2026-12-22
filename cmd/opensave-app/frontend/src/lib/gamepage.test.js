@@ -3,6 +3,8 @@ import {
   timelineWindow,
   dayOf,
   playByDay,
+  laneMarks,
+  dotsOf,
   snapshotsByDay,
   branchOrigin,
   branchMarks,
@@ -49,27 +51,84 @@ describe('playByDay', () => {
   });
   it('counts the time on the day it was played, and the longest day', () => {
     const { lanes, most } = playByDay(items, 'elden', 'Gaming PC', win);
-    expect(lanes[0].days[13]).toEqual({ ms: 3 * H, sessions: 1, arrived: 0 });
-    expect(lanes[1].days[12]).toEqual({ ms: H, sessions: 1, arrived: 0 });
+    expect(lanes[0].days[13]).toMatchObject({ ms: 3 * H, sessions: 1, playedAt: NOW - 2 * H, arrived: 0, came: 0 });
+    expect(lanes[1].days[12]).toMatchObject({ ms: H, sessions: 1, playedAt: NOW - 30 * H, arrived: 0, came: 0 });
     expect(most).toBe(3 * H);
   });
   it('splits a session that ran past midnight between the two days', () => {
     const midnight = win.dayStarts[13];
     const { lanes } = playByDay([{ kind: 'played', gameId: 'elden', atMs: midnight + H, durationMs: 3 * H }], 'elden', 'Gaming PC', win);
-    expect(lanes[0].days[12]).toEqual({ ms: 2 * H, sessions: 1, arrived: 0 });
-    expect(lanes[0].days[13]).toEqual({ ms: H, sessions: 1, arrived: 0 });
+    expect(lanes[0].days[12]).toMatchObject({ ms: 2 * H, sessions: 1, playedAt: midnight });
+    expect(lanes[0].days[13]).toMatchObject({ ms: H, sessions: 1, playedAt: midnight + H });
   });
   it('marks the day a newer save came from a device that told no session', () => {
     const { lanes, most } = playByDay([{ kind: 'received', gameId: 'elden', atMs: NOW - 2 * H, device: 'Steam Deck' }], 'elden', 'Gaming PC', win);
     expect(lanes.map((l) => l.device)).toEqual(['Gaming PC', 'Steam Deck']);
-    expect(lanes[1].days[13]).toEqual({ ms: 0, sessions: 0, arrived: 1 });
+    expect(lanes[1].days[13]).toMatchObject({ ms: 0, sessions: 0, arrived: 1, came: 0 });
     expect(most).toBe(0);
+  });
+  it('says when the save came over, and to which device', () => {
+    const at = (h, kind, device) => ({ kind, gameId: 'elden', atMs: NOW - h * H, device });
+    const { lanes } = playByDay([at(1, 'received', 'Steam Deck'), at(2, 'sent', 'Laptop'), at(3, 'received', 'Laptop'), at(4, 'received', 'Steam Deck')], 'elden', 'Gaming PC', win);
+    expect(lanes.map((l) => [l.device, l.days[13].came, l.days[13].from, l.days[13].cameAt])).toEqual([
+      ['Gaming PC', 3, ['Steam Deck', 'Laptop'], NOW - H],
+      ['Steam Deck', 0, [], 0],
+      ['Laptop', 1, ['Gaming PC'], NOW - 2 * H]
+    ]);
   });
   it('keeps this device’s lane when it never played the game', () => {
     const { lanes, most } = playByDay([], 'elden', 'Gaming PC', win);
     expect(lanes.map((l) => l.device)).toEqual(['Gaming PC']);
     expect(lanes[0].days.every((d) => d.ms === 0 && d.sessions === 0)).toBe(true);
     expect(most).toBe(0);
+  });
+});
+
+describe('laneMarks', () => {
+  const marks = (items) => laneMarks(playByDay(items.map((i) => ({ gameId: 'elden', ...i })), 'elden', 'Gaming PC', win));
+  it('spreads a day evenly, in the order things happened on whichever device', () => {
+    // Played on the Deck, the save came here, played here, the Deck took it.
+    const [pc, deck] = marks([
+      { kind: 'sent', device: 'Steam Deck', atMs: NOW - H },
+      { kind: 'played', atMs: NOW - 1.1 * H, durationMs: H },
+      { kind: 'received', device: 'Steam Deck', atMs: NOW - 3 * H },
+      { kind: 'played', device: 'Steam Deck', atMs: NOW - 3.1 * H, durationMs: 2 * H }
+    ]);
+    const at = (part) => (13 + part) / 14;
+    expect(deck.marks.map((m) => [m.kind, m.x])).toEqual([['play', at(1 / 8)], ['came', at(7 / 8)]]);
+    expect(pc.marks.map((m) => [m.kind, m.x])).toEqual([['came', at(3 / 8)], ['play', at(5 / 8)]]);
+    expect(deck.marks[0].share).toBe(1);
+    expect(pc.marks[1].share).toBe(0.5);
+  });
+  it('puts the only thing of a day in the middle of it', () => {
+    const [pc] = marks([{ kind: 'played', atMs: win.dayStarts[4] + H, durationMs: H }]);
+    expect(pc.marks).toEqual([expect.objectContaining({ kind: 'play', day: 4, x: 4.5 / 14, n: 1 })]);
+  });
+  it('shows play nobody timed as just that, before the save that tells of it', () => {
+    const [pc, deck] = marks([{ kind: 'received', device: 'Steam Deck', atMs: NOW - H }, { kind: 'received', device: 'Steam Deck', atMs: NOW - 2 * H }]);
+    expect(deck.marks.map((m) => [m.kind, m.n])).toEqual([['guess', 2]]);
+    expect(pc.marks.map((m) => [m.kind, m.n, m.from])).toEqual([['came', 2, ['Steam Deck']]]);
+    expect(deck.marks[0].x).toBeLessThan(pc.marks[0].x);
+    // Once it is timed, it is not guessed at as well.
+    expect(marks([{ kind: 'received', device: 'Steam Deck', atMs: NOW - H }, { kind: 'played', device: 'Steam Deck', atMs: NOW - 2 * H, durationMs: H }])[1].marks.map((m) => m.kind)).toEqual(['play']);
+  });
+});
+
+describe('dotsOf', () => {
+  const day = (...kinds) => kinds.map((kind, ms) => ({ snap: { kind }, ms }));
+  const kindOf = (s) => s.kind;
+  const seen = (list) => {
+    const { dots, more } = dotsOf(list, kindOf);
+    return [dots.map((m) => m.ms), more];
+  };
+  it('draws a few as they are', () => {
+    expect(seen(day('auto', 'safety', 'auto', 'auto'))).toEqual([[0, 1, 2, 3], 0]);
+    expect(seen([])).toEqual([[], 0]);
+  });
+  it('shows each sort a busy day has before a second of any, still in order', () => {
+    expect(seen(day('safety', 'auto', 'auto', 'auto', 'auto', 'auto'))).toEqual([[0, 4, 5], 3]);
+    expect(seen(day('manual', 'auto', 'session', 'auto', 'safety', 'auto'))).toEqual([[0, 2, 4], 3]);
+    expect(seen(day('auto', 'auto', 'auto', 'auto', 'auto'))).toEqual([[2, 3, 4], 2]);
   });
 });
 

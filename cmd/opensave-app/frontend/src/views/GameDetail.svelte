@@ -195,7 +195,7 @@
               this={tb.component}
               {game}
               {runner}
-              {...tb.id === 'history' ? { focus: focusSnap, takeRequest } : tb.id === 'branches' ? { here } : {}}
+              {...tb.id === 'history' ? { focus: focusSnap, takeRequest, slots } : tb.id === 'branches' ? { here } : {}}
             />
           </div>
         {/if}
@@ -219,7 +219,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    margin: 20px 0 16px;
+    margin: 12px 0;
     border-bottom: 1px solid var(--border);
     animation: arrive 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) 0.18s backwards;
   }
@@ -255,18 +255,14 @@
     background: var(--game-accent, var(--accent));
   }
   .count {
-    min-width: 20px;
-    padding: 0 6px;
-    border-radius: 999px;
-    border: 1px solid var(--border-strong);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    line-height: 1.6;
-    color: var(--text-dim);
-    text-align: center;
+    font-size: var(--text-sm);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-faint);
   }
   .take {
-    margin-bottom: 6px;
+    height: 32px;
+    margin-bottom: 4px;
   }
   /* On the Steam Deck, L1 and R1 sit either side of the tabs. */
   :global([data-deck='on']) .tabs {

@@ -1888,10 +1888,11 @@
   "game.timeline.title": "Where this save has been",
   "game.timeline.span": "Last two weeks",
   "game.timeline.newBranch": "New branch",
+  "game.timeline.cameOver": "Save came over",
   "game.timeline.thisPc": "This PC",
   "game.timeline.snapshots": "Snapshots",
   "game.timeline.today": "Today",
-  "game.timeline.aria": "Play sessions on each device, and snapshots, over the last two weeks",
+  "game.timeline.aria": "Play on each device, the save coming over, and snapshots, over the last two weeks",
   "game.timeline.snapshotTip": "{title}, {when}",
   "game.timeline.playTip": {
     "one": "{device}, {day}: {length}",
@@ -1902,6 +1903,10 @@
     "other": "{n} snapshots, {day}"
   },
   "game.timeline.arrivedTip": "{device}, {day}: a newer save came from it. How long it was played there isn't recorded.",
+  "game.timeline.cameTip": {
+    "one": "{device}, {day}: the save came over from {from}",
+    "other": "{device}, {day}: the save came over from {from}, {n} times"
+  },
   "game.timeline.branchTip": "Branch {name} began here",
   "game.timeline.empty": "Not played or snapshotted in the last two weeks.",
   "game.history.more": "More for {snap}",

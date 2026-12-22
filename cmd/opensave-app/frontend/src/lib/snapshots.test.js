@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayLabel, groupByDay, humanizeComment, newestSave, snapIdTime, snapshotKind, titleOf, whenLabel } from './snapshots.js';
+import { dayLabel, daysBack, groupByDay, humanizeComment, newestSave, snapIdTime, snapshotKind, titleOf, whenLabel } from './snapshots.js';
 import { translate } from './i18n.js';
 import zhHans from '../locales/zh-Hans.json';
 
@@ -29,6 +29,8 @@ describe('whenLabel and dayLabel', () => {
     expect(dayLabel(at(24, 1), now)).toBe('Today');
     expect(dayLabel(at(23, 23), now)).toBe('Yesterday');
     expect(dayLabel(at(20, 12), now)).not.toMatch(/Today|Yesterday/);
+    // By the calendar, whatever the hour.
+    expect([at(24, 1), at(23, 23), at(20, 12)].map((d) => daysBack(d, now))).toEqual([0, 1, 4]);
   });
 });
 
