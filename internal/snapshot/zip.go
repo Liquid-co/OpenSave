@@ -47,6 +47,9 @@ func zipPathCapturing(sourcePath, outPath string, reuse *reuseSource) (skipped [
 	if err != nil {
 		return nil, nil, fmt.Errorf("source path does not exist: %w", err)
 	}
+	if err := checkOutside(outPath, sourcePath, nil); err != nil {
+		return nil, nil, err
+	}
 
 	out, err := os.Create(outPath)
 	if err != nil {

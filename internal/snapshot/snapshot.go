@@ -254,7 +254,20 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 		return store.Snapshot{}, err
 	}
 
+	// Every save location the game has, not just the main one. A game with
+	// none produces exactly the archive it always did.
+	src := game.SavePath
+	var extraRoots map[string]string
+	if from != "" {
+		src = from
+	} else if roots, err := m.Store.GameRootPaths(gameID); err == nil {
+		extraRoots = roots
+	}
+
 	backupDir := filepath.Join(settings.BackupsDir, gameID, branch)
+	if err := checkOutside(filepath.Join(backupDir, "a.zip"), src, extraRoots); err != nil {
+		return store.Snapshot{}, err
+	}
 	if err := os.MkdirAll(backupDir, 0o777); err != nil {
 		return store.Snapshot{}, fmt.Errorf("create backup dir: %w", err)
 	}
@@ -267,22 +280,12 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 	// and made them fight over one file. A counter cannot be frozen.
 	stagingPath := filepath.Join(backupDir,
 		fmt.Sprintf(".staging-%d-%d.zip", os.Getpid(), m.stagingSeq.Add(1)))
-	// Every save location the game has, not just the main one. A game with
-	// none produces exactly the archive it always did.
-	src := game.SavePath
-	var extraRoots map[string]string
 	if from == "" {
-		roots, rootsErr := m.Store.GameRootPaths(gameID)
-		if rootsErr == nil {
-			extraRoots = roots
-		}
 		// Refresh the registry capture before archiving it. The capture is a
 		// file in one of the game's locations, so the zip picks it up with
 		// everything else — but the file is only as current as the last time it
 		// was written, and the registry has changed since the game was played.
 		m.refreshRegistryCapture(game, settings, extraRoots)
-	} else {
-		src = from
 	}
 	// The game's own save, onto its branch: unchanged files are copied from
 	// the branch's previous snapshot rather than compressed again (reuse.go).

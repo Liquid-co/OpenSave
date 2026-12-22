@@ -68,6 +68,9 @@ func zipRootsCapturing(primary string, extra map[string]string, outPath string, 
 		names = append(names, name)
 	}
 	sort.Strings(names) // stable entry order between runs
+	if err := checkOutside(outPath, primary, extra); err != nil {
+		return nil, nil, err
+	}
 
 	f, err := os.Create(outPath)
 	if err != nil {

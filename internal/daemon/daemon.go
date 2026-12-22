@@ -173,6 +173,7 @@ func New(opts Options) (*Daemon, error) {
 		s.Close()
 		return fail(fmt.Errorf("initialize settings: %w", err))
 	}
+	repairSnapshotsFolder(s, paths, log)
 
 	snaps := snapshot.New(s)
 	snaps.Log = log.Log
@@ -928,6 +929,9 @@ func (d *Daemon) trackGameAdmitted(ctx context.Context, game store.Game, admissi
 		}
 		game.ID = id
 	}
+	if err := d.checkHoldsNoSnapshots(abs, game.ID); err != nil {
+		return store.Game{}, err
+	}
 
 	// Never clear tombstones or notify peers until the ownership decision
 	// has committed. Rejected or ambiguous writes must have no effects.
@@ -1193,7 +1197,7 @@ func (d *Daemon) checkSavePathShape(abs string) error {
 				logging.Quote(abs), d.Paths.HomeDir)
 		}
 	}
-	return nil
+	return d.checkHoldsNoSnapshots(abs, "")
 }
 
 // ImportArchive records a backup's archive for a game that is tracked here as

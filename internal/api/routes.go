@@ -213,6 +213,26 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The two folders snapshots are kept in, when they change. One that cannot
+	// hold them is said now, and not found out when a snapshot is needed.
+	if before, err := s.Daemon.Store.GetSettings(); err == nil {
+		if current.BackupsDir != before.BackupsDir {
+			if strings.TrimSpace(current.BackupsDir) == "" {
+				current.BackupsDir = s.Daemon.Paths.BackupsDir // emptied: the usual one
+			} else if current.BackupsDir, err = s.Daemon.CheckSnapshotsFolder(current.BackupsDir); err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+		if current.SyncBackupsDir != before.SyncBackupsDir {
+			if strings.TrimSpace(current.SyncBackupsDir) == "" {
+				current.SyncBackupsDir = "" // emptied: with the others
+			} else if current.SyncBackupsDir, err = s.Daemon.CheckSnapshotsFolder(current.SyncBackupsDir); err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+	}
 	prevSyncCode := ""
 	prevRelayURL := ""
 	prevStartOnBoot := false
