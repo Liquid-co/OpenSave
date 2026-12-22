@@ -60,6 +60,16 @@ func staysPut(t *testing.T, gameID, rel string, from, to *testutil.TestDaemon) {
 	}
 }
 
+// settled waits for the devices to be done with each other: none is syncing,
+// and what follows a sync is over too. A device that took files says so, and
+// the other then asks about the game once more; turned in that moment, the
+// switch goes along with the answer.
+func settled(t *testing.T, gameID string, devices ...*testutil.TestDaemon) {
+	t.Helper()
+	testutil.SettleSync(t, gameID, devices...)
+	time.Sleep(syncSettleWindow)
+}
+
 // goesOverWhenAsked presses "Sync now".
 func goesOverWhenAsked(t *testing.T, gameID, rel string, by, from, to *testutil.TestDaemon) {
 	t.Helper()
@@ -135,7 +145,7 @@ func TestAutoSync_OffOnOneDeviceIsOffOnTheOther_OverTheRelay(t *testing.T) {
 // makes up for it, whichever device makes it: the request says how it is on
 // the device that asks, and the answer how it is on the other.
 func toldByARequestAndByItsAnswer(t *testing.T, a, b *testutil.TestDaemon, gameID string) {
-	testutil.SettleSync(t, gameID, a, b)
+	settled(t, gameID, a, b)
 	withoutAWord := func(on bool) {
 		t.Helper()
 		if err := a.Daemon.Store.SetAutoSync(gameID, on); err != nil {
@@ -189,7 +199,7 @@ func outOfReach(d, to *testutil.TestDaemon) (back func()) {
 // two talk, before a save moves — whichever of them starts.
 func TestAutoSync_LearnedOnceBackTogether(t *testing.T) {
 	a, b, gameID := pairAndTrack(t, "AutoAway", map[string]string{"slot1.sav": "one"})
-	testutil.SettleSync(t, gameID, a, b)
+	settled(t, gameID, a, b)
 
 	back := outOfReach(a, b)
 	turnAutoSync(a, gameID, false)
@@ -207,6 +217,7 @@ func TestAutoSync_LearnedOnceBackTogether(t *testing.T) {
 		t.Fatal("B's save reached A, where the game was set not to sync by itself")
 	}
 	goesOverWhenAsked(t, gameID, "b1.sav", b, b, a)
+	settled(t, gameID, a, b)
 
 	// On again the same way: A's own next sync brings B along.
 	back = outOfReach(a, b)
@@ -243,7 +254,7 @@ func TestAutoSync_LearnedFromAThirdDevice(t *testing.T) {
 			t.Fatalf("setup: the save never reached %s", d.Name())
 		}
 	}
-	testutil.SettleSync(t, gameID, a, b, c)
+	settled(t, gameID, a, b, c)
 
 	outOfReach(a, c)
 	outOfReach(c, a)
@@ -347,6 +358,7 @@ func TestAutoSync_SyncAllAndLaunchesLeaveItAlone(t *testing.T) {
 	}
 	for _, how := range []string{"all", "launch"} {
 		// Not known here yet: the other device says so as it is asked.
+		settled(t, gameID, a, b)
 		back := outOfReach(a, b)
 		turnAutoSync(a, gameID, false)
 		time.Sleep(syncSettleWindow)
