@@ -346,8 +346,9 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 	// minutes of transfer. Run it in the background and report the outcome
 	// via the "conflict-resolved" WS broadcast, so the modal's button click
 	// returns instantly instead of freezing the UI until the pull finishes.
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	// As a sync, which quitting the app stops and waits for (GoSync).
+	s.Daemon.P2P.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()
 		branchName, err := s.Daemon.P2P.Sync.ResolveConflict(ctx, gameID, body.PeerID, body.Resolution)
 
@@ -361,7 +362,7 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 		s.Hub.Broadcast("conflict-resolved", payload)
 		s.BroadcastGamesUpdate()
 		s.BroadcastPeersUpdate()
-	}()
+	})
 
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "status": "applying", "resolution": body.Resolution})
 }

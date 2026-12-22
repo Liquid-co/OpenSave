@@ -1046,8 +1046,8 @@ func (e *Engine) refreshLineageAfterDeletion(gameID string, peer syncengine.Peer
 	e.deleteRefresh[key] = false
 	e.deleteRefreshMu.Unlock()
 
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	e.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		for {
 			e.Sync.RefreshLineage(ctx, gameID, peer)
@@ -1062,7 +1062,7 @@ func (e *Engine) refreshLineageAfterDeletion(gameID string, peer syncengine.Peer
 			e.deleteRefresh[key] = false // consume the request and go round again
 			e.deleteRefreshMu.Unlock()
 		}
-	}()
+	})
 }
 
 func (e *Engine) handleSyncEvent(w http.ResponseWriter, r *http.Request) {
@@ -1109,11 +1109,11 @@ func (e *Engine) handleSyncEvent(w http.ResponseWriter, r *http.Request) {
 		answerNow(w)
 		e.reports.once(body.Data, func() {
 			if peer, ok := e.requestPeer(r); ok {
-				go func() {
-					ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				e.GoSync(func(ctx context.Context) {
+					ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 					defer cancel()
 					e.Sync.ConfirmInSync(ctx, gameID, peer, claimedHash)
-				}()
+				})
 			}
 		})
 		return
@@ -1306,11 +1306,11 @@ func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data m
 // report, in the background so the report is answered at once. A variable so
 // a test can run it in line and look at the result without racing it.
 var refreshAfterPull = func(e *Engine, gameID string, peer syncengine.Peer) {
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	e.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		e.Sync.RefreshLineage(ctx, gameID, peer)
-	}()
+	})
 }
 
 // stringsFromEventData pulls a []string out of a sync-event payload, which
