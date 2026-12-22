@@ -97,6 +97,10 @@ type Result struct {
 	Direction string `json:"direction"`
 	PeerID    string `json:"peerId,omitempty"`
 	PeerName  string `json:"peerName,omitempty"`
+
+	// same is that this device saw the two hold the same save when the sync
+	// ended, in every location they share.
+	same bool
 }
 
 // Engine orchestrates sync runs. Construct with New.
@@ -443,17 +447,24 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 		// its own changes instead of detecting the conflict and asking.
 		switch res.Status {
 		case "conflict", "error", "unwritable", "peer_playing", "shape_mismatch":
-		case "peer_missing", "peer_awaiting_folder", "peer_holding", "peer_new_folder":
-			// The two devices talked and finished, which is what the
-			// per-device stamp has always recorded. But nothing of THIS game
-			// moved — the peer does not track it, or is still waiting to be
-			// told where to keep it — so the per-game stamp stays where it
-			// was. "Synced with Deck just now" on a game the Deck does not
-			// hold would be the exact wrong answer to the question it exists
-			// to answer.
-			_ = e.Store.UpdatePeerLastSynced(peer.ID, syncedNow())
 		default:
-			e.recordSynced(gameID, peer.ID)
+			if res.same {
+				e.recordSynced(gameID, peer.ID)
+				continue
+			}
+			// The two devices talked and finished, which is what the
+			// per-device stamp has always recorded. But the two do not hold
+			// the same save of THIS game, as far as this device has seen, so
+			// the per-game stamp stays where it was. The peer does not track
+			// it, or is still waiting to be told where to keep it — "Synced
+			// with Deck just now" on a game the Deck does not hold would be
+			// the exact wrong answer to the question the stamp exists to
+			// answer. Or it was asked to take this device's save, or to
+			// delete files, and has not yet: it may be asking its own user
+			// about it, or never get to it. Its report says when it has
+			// (RefreshLineage), and so does the next sync that finds the two
+			// the same.
+			_ = e.Store.UpdatePeerLastSynced(peer.ID, syncedNow())
 		}
 	}
 
@@ -934,9 +945,9 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		// The primary location agreeing says nothing about the others, which
 		// are read through the gate — so the branch hold goes first.
 		releaseAligned()
-		e.syncExtraRoots(ctx, gameID, game, peer, remoteData)
+		rootsAgree := e.syncExtraRoots(ctx, gameID, game, peer, remoteData)
 		e.noteSameSave(ctx, gameID, peer, remoteData, false)
-		return Result{Status: "in_sync", Direction: "none"}, nil
+		return Result{Status: "in_sync", Direction: "none", same: rootsAgree}, nil
 	}
 
 	if emptiedUnconfirmed(remoteData.Manifest.Files, decision, remoteData.DeletionConfirmed) {
@@ -1096,6 +1107,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// every subsequent one-sided edit into a false conflict. So record what
 	// was handed over, and let the next sync prove the push landed by
 	// observing the peer holding exactly it.
+	same := false
 	switch {
 	case handedOverDeletion:
 		// The peer was asked to delete in a sync of its own; nothing has been
@@ -1103,6 +1115,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	case !decision.HasPush() &&
 		len(decision.FilesToDeleteOnPeer) == 0 && len(decision.DirsToDeleteOnPeer) == 0:
 		_ = e.Store.SetAgreedHash(gameID, peer.ID, remoteData.Manifest.ManifestHash())
+		same = true
 	case handedOver != "":
 		// What the peer was actually offered, from step 9.
 		_ = e.Store.SetPushedHash(gameID, peer.ID, handedOver)
@@ -1116,12 +1129,14 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// Extra locations sync last and on their own terms, so the primary save —
 	// the thing anyone actually opened the app about — is already settled and
 	// recorded before any of them is touched.
-	e.syncExtraRoots(ctx, gameID, game, peer, remoteData)
+	rootsAgree := e.syncExtraRoots(ctx, gameID, game, peer, remoteData)
 	if !decision.HasPush() {
 		e.noteSameSave(ctx, gameID, peer, remoteData, false)
 	}
 
-	return e.classifyResult(decision), nil
+	res := e.classifyResult(decision)
+	res.same = same && rootsAgree
+	return res, nil
 }
 
 func (e *Engine) classifyResult(d Decision) Result {
@@ -1550,8 +1565,8 @@ func (e *Engine) RefreshLineage(ctx context.Context, gameID string, peer Peer) {
 	// verified convergence — ratchet the merge-base. It is also the moment
 	// the sync this side started actually finished, on both sides, checked
 	// here against our own files and clock — the same footing ConfirmInSync
-	// stamps on. The push itself was stamped when it was handed over; this
-	// moves the time to when the peer really held it.
+	// stamps on. The push itself said nothing of the game (SyncGame): this is
+	// when the peer is known to hold it.
 	//
 	// Stamped only if the game's other locations agree as well. The time says
 	// the game was confirmed the same on both devices, and it is what a

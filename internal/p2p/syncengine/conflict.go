@@ -218,7 +218,10 @@ func (e *Engine) markResolvedLocal(ctx context.Context, gameID string, peer Peer
 	}
 	_ = e.Store.SetAgreedHash(gameID, peer.ID, local.ManifestHash())
 	_ = e.Store.SetLastManifestHash(gameID, e.contentHashOf(gameID, local, game.SavePath))
-	e.recordSynced(gameID, peer.ID)
+	// The device, not the game: the peer holds its own version until it takes
+	// this one, which it may ask its user about first. The game is stamped once
+	// it has (SyncGame).
+	_ = e.Store.UpdatePeerLastSynced(peer.ID, syncedNow())
 	return nil
 }
 

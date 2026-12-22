@@ -79,27 +79,36 @@ func (e *Engine) sharedRoots(gameID string, remoteData ManifestResponse) []share
 // been dealt with by the time this runs, and reporting the game as failed
 // because a mods folder was unreadable would be a lie about the thing the
 // user actually cares about.
-func (e *Engine) syncExtraRoots(ctx context.Context, gameID string, game store.Game, peer Peer, remoteData ManifestResponse) {
+//
+// It reports whether both devices hold the same in every one of them now. One
+// that failed, waits on a decision, or was only offered to the peer does not
+// count.
+func (e *Engine) syncExtraRoots(ctx context.Context, gameID string, game store.Game, peer Peer, remoteData ManifestResponse) bool {
+	agree := true
 	for _, sr := range e.sharedRoots(gameID, remoteData) {
-		if err := e.syncOneRoot(ctx, gameID, game, peer, sr, remoteData); err != nil {
+		same, err := e.syncOneRoot(ctx, gameID, game, peer, sr, remoteData)
+		if err != nil {
 			e.Log("warn", fmt.Sprintf("could not sync the %q location of %q with %q: %v",
 				sr.root.Name, game.Name, peer.Name, err))
 		}
+		agree = agree && same
 	}
+	return agree
 }
 
-func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game, peer Peer, sr sharedRoot, remoteData ManifestResponse) error {
+// syncOneRoot reports whether the location is the same on both devices now.
+func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game, peer Peer, sr sharedRoot, remoteData ManifestResponse) (same bool, err error) {
 	if e.hasRootConflict(gameID, sr.root.Name) {
 		// Already waiting on a decision. Syncing past it would answer the
 		// question on the user's behalf, which is the one thing a conflict
 		// exists to stop happening.
-		return nil
+		return false, nil
 	}
 
 	// Not read part-way through a write (settle.go).
 	local, err := e.ReadManifest(ctx, gameID, sr.root.Path)
 	if err != nil {
-		return fmt.Errorf("read %s: %w", sr.root.Path, err)
+		return false, fmt.Errorf("read %s: %w", sr.root.Path, err)
 	}
 
 	// The game's exclusion rules apply here exactly as they do to the main
@@ -122,7 +131,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	if why := shapeClash(LocalShape(sr.root.Path), FileName(sr.root.Path), local.Files,
 		remoteData.ExtraShapes[sr.root.Name], remote.Files); why != "" {
 		e.noteShapeClash(gameID, game.Name+" ("+sr.root.Name+")", peer, why)
-		return nil
+		return false, nil
 	}
 
 	// A push is proven once the peer is seen holding exactly what was handed
@@ -159,7 +168,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 
 	fileList, dirList, err := e.Store.GetSyncStateForRoot(gameID, peer.ID, sr.root.Name)
 	if err != nil {
-		return err
+		return false, err
 	}
 	lineageFiles, lineageDirs := toSet(fileList), toSet(dirList)
 	// Without this an exclusion added to a location that had already
@@ -201,7 +210,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	if !decision.HasChanges() {
 		e.persistRootLineage(gameID, peer.ID, sr.root.Name, local, remote)
 		_ = e.Store.SetAgreedHashForRoot(gameID, peer.ID, sr.root.Name, local.RootHash(delta.PrimaryRoot))
-		return nil
+		return true, nil
 	}
 	if DetectConflict(judged, remote, e.lastSyncMsOf(gameID, peer.ID, sr.root.Name), base) &&
 		!OnlyBehind(judged, remote, lineageFiles) {
@@ -213,7 +222,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 			"both devices changed the %q save location of %q since they last agreed — waiting for a decision",
 			sr.root.Name, game.Name))
 		e.registerRootConflict(gameID, sr, peer, local)
-		return nil
+		return false, nil
 	}
 
 	// A "root" manifest reuses the primary field names, so the response fed
@@ -232,7 +241,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	if emptiedUnconfirmed(remote.Files, decision, remoteData.DeletionConfirmed) {
 		e.Log("info", fmt.Sprintf("%q holds none of the %q save location of %q now, and has not confirmed deleting it — keeping this device's copies",
 			peer.Name, sr.root.Name, game.Name))
-		return nil
+		return false, nil
 	}
 
 	e.keepHeldFiles(gameID, sr.root.Name, game.Name, peer, &decision)
@@ -241,10 +250,10 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	// New files with no existing local copy need no safety snapshot.
 	if atRisk := filesAtRisk(local, decision); len(atRisk) > 0 {
 		if err := e.requireRootSafety(gameID, sr.root.Name, "replace local files during sync", local, atRisk); err != nil {
-			return fmt.Errorf("%d local file(s) at risk: %w", len(atRisk), err)
+			return false, fmt.Errorf("%d local file(s) at risk: %w", len(atRisk), err)
 		}
 	}
-	e.handOverEmptying(gameID, peer, local.Files, &decision)
+	handedOverDeletion := e.handOverEmptying(gameID, peer, local.Files, &decision)
 
 	// Held across the whole apply, as for the main folder: from the first
 	// deletion to the last pull this location is a mixture nobody holds
@@ -263,7 +272,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	if len(decision.FilesToPull) > 0 {
 		if err := e.pullFiles(ctx, peer, gameID, game, sr.root, local, rootResp, decision.FilesToPull); err != nil {
 			applied()
-			return err
+			return false, err
 		}
 	}
 	applied()
@@ -291,13 +300,17 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	if !decision.HasPush() &&
 		len(decision.FilesToDeleteOnPeer) == 0 && len(decision.DirsToDeleteOnPeer) == 0 {
 		_ = e.Store.SetAgreedHashForRoot(gameID, peer.ID, sr.root.Name, remote.RootHash(delta.PrimaryRoot))
-	} else if freshErr == nil {
+		// Not when the peer was asked to delete all of it in a sync of its
+		// own: it holds the files until it has.
+		return !handedOverDeletion, nil
+	}
+	if freshErr == nil {
 		// Recorded in the filtered view too, since that is what the next pass
 		// compares it against.
 		_ = e.Store.SetPushedHashForRoot(gameID, peer.ID, sr.root.Name,
 			filterManifest(fresh, rules).RootHash(delta.PrimaryRoot))
 	}
-	return nil
+	return false, nil
 }
 
 func (e *Engine) persistRootLineage(gameID, peerID, root string, local, remote delta.Manifest) {
