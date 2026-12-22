@@ -935,20 +935,7 @@ func (d *Daemon) trackGameAdmitted(ctx context.Context, game store.Game, admissi
 	if game.ActiveBranch == "" {
 		game.ActiveBranch = "main"
 	}
-	if game.MaxSnapshots == 0 {
-		// Inherit the global default retention limit.
-		game.MaxSnapshots = 20
-		if s, err := d.Store.GetSettings(); err == nil && s.DefaultMaxSnapshots > 0 {
-			game.MaxSnapshots = s.DefaultMaxSnapshots
-		}
-	}
-	if game.MaxManualSnapshots == 0 {
-		// Manual snapshots default to being kept forever; a global default is
-		// only applied when the user has set one.
-		if s, err := d.Store.GetSettings(); err == nil && s.DefaultMaxManualSnapshots > 0 {
-			game.MaxManualSnapshots = s.DefaultMaxManualSnapshots
-		}
-	}
+	game = d.Store.WithNewGameLimits(game)
 	if game.CoverURL == "" {
 		game.CoverURL = SteamCoverURL(game.AppID)
 	}
@@ -1418,7 +1405,7 @@ func (d *Daemon) UnlinkGame(aliasID string) error {
 	}
 	restored := store.Game{
 		ID: aliasID, Name: alias.Name, SavePath: alias.SavePath, AppID: alias.AppID,
-		ActiveBranch: "main", AutoSync: true, MaxSnapshots: 20,
+		ActiveBranch: "main", AutoSync: true,
 	}
 	if restored.Name == "" {
 		restored.Name = aliasID

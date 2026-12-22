@@ -101,13 +101,27 @@ func (s *Store) CreateGameContext(ctx context.Context, g Game) error {
 	return s.createGameWithoutClaimLock(g)
 }
 
+// WithNewGameLimits gives a game that does not say how many snapshots it keeps
+// the numbers the settings have for new games, where 0 is all of them.
+func (s *Store) WithNewGameLimits(g Game) Game {
+	auto, manual := 20, 0
+	if settings, err := s.GetSettings(); err == nil {
+		auto, manual = settings.DefaultMaxSnapshots, settings.DefaultMaxManualSnapshots
+	}
+	if g.MaxSnapshots == 0 {
+		g.MaxSnapshots = auto
+	}
+	if g.MaxManualSnapshots == 0 {
+		g.MaxManualSnapshots = manual
+	}
+	return g
+}
+
 func (s *Store) createGameWithoutClaimLock(g Game) error {
 	if g.ActiveBranch == "" {
 		g.ActiveBranch = "main"
 	}
-	if g.MaxSnapshots == 0 {
-		g.MaxSnapshots = 20
-	}
+	g = s.WithNewGameLimits(g)
 
 	prepared, err := s.prepareNativePaths(g.SavePath)
 	if err != nil {

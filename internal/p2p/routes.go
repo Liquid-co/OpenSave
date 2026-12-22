@@ -695,7 +695,7 @@ func (e *Engine) ensureManifestGame(gameID string, q manifestGameQuery, peerID, 
 
 	game := store.Game{
 		ID: gameID, Name: q.Name, SavePath: localPath, ActiveBranch: "main",
-		AutoSync: true, MaxSnapshots: 5,
+		AutoSync: true,
 		// Carry the cover art from the requesting peer so the game
 		// doesn't show as a blank tile on this device.
 		AppID:    q.AppID,
