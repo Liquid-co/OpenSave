@@ -5,7 +5,7 @@
   import { navigate } from '../lib/stores.js';
   import { backdropClose } from '../lib/backdrop.js';
   import { DISCORD_URL, GITHUB_URL } from '../lib/links.js';
-  import { t } from '../lib/i18n.js';
+  import { t, dateLocale } from '../lib/i18n.js';
   import logoUrl from '../assets/logo.png';
   import X from 'lucide-svelte/icons/x';
   import ExternalLink from 'lucide-svelte/icons/external-link';
@@ -30,7 +30,7 @@
   }
 
   $: buildLabel =
-    info?.buildTime && info.buildTime !== '0' ? new Date(Number(info.buildTime)).toLocaleString() : '';
+    info?.buildTime && info.buildTime !== '0' ? new Date(Number(info.buildTime)).toLocaleString(dateLocale()) : '';
 
   function onKeydown(e) {
     if (e.key === 'Escape') onClose();

@@ -7,7 +7,7 @@
   import { api, gameCover } from '../../lib/api.js';
   import { cloudTiles } from '../../lib/cloudproviders.js';
   import { fmtSize } from '../../lib/format.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import Modal from '../../components/ui/Modal.svelte';
   import ModalFoot from '../../components/ui/ModalFoot.svelte';
   import ModalLoading from '../../components/ui/ModalLoading.svelte';
@@ -202,7 +202,7 @@
           <div class="row">
             <div class="info">
               <div class="name">{f.snapshotId} <span class="badge offline">{f.branch}</span></div>
-              <div class="meta">{fmtSize(f.sizeBytes)} · {new Date(f.createdTime).toLocaleString()}</div>
+              <div class="meta">{fmtSize(f.sizeBytes)} · {new Date(f.createdTime).toLocaleString(dateLocale())}</div>
             </div>
             <button
               class="btn small primary"

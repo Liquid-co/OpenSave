@@ -6,7 +6,7 @@
   import { api } from '../lib/api.js';
   import { demandAttention } from '../lib/notify.js';
   // `fmtTime` below has a parameter named `t`, so the translator comes in aliased.
-  import { t as i18n, segments } from '../lib/i18n.js';
+  import { t as i18n, segments, dateLocale } from '../lib/i18n.js';
   import Chevron from './ui/Chevron.svelte';
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
   import Monitor from 'lucide-svelte/icons/monitor';
@@ -168,8 +168,8 @@
     }
   }
 
-  const fmtTime = (t) => (t ? new Date(t).toLocaleString() : '—');
-  const fmtMs = (ms) => (ms ? new Date(ms).toLocaleString() : $i18n('conflict.unknown'));
+  const fmtTime = (t) => (t ? new Date(t).toLocaleString(dateLocale()) : '—');
+  const fmtMs = (ms) => (ms ? new Date(ms).toLocaleString(dateLocale()) : $i18n('conflict.unknown'));
   const fmtSize = (n) =>
     n < 0 ? '—' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B';
   const diffIcon = (s) => (s === 'changed' ? '✱' : s === 'only-remote' ? '+' : '−');

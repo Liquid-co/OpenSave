@@ -19,7 +19,7 @@
   import { asText, feedByDay, filterEntries, linkGames } from '../lib/activity.js';
   import { PERIODS, periodStart, deviceSlots, activityStats, barParts } from '../lib/activityview.js';
   import { playLength } from '../lib/format.js';
-  import { t as i18n } from '../lib/i18n.js';
+  import { t as i18n, dateLocale } from '../lib/i18n.js';
   import SearchInput from '../components/ui/SearchInput.svelte';
   import FilterTabs from '../components/ui/FilterTabs.svelte';
   import Dropdown from '../components/ui/Dropdown.svelte';
@@ -126,8 +126,8 @@
   });
 
   const icons = { success: Check, info: Dot, warn: Exclamation, error: X };
-  const fmtClock = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  const fmtStamp = (t) => new Date(t).toLocaleTimeString();
+  const fmtClock = (t) => new Date(t).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' });
+  const fmtStamp = (t) => new Date(t).toLocaleTimeString(dateLocale());
 
   async function copyShown() {
     try {
@@ -268,7 +268,7 @@
                 {:else}{part.text}{/if}
               {/each}
             </span>
-            <span class="clock" title={new Date(entry.timestamp).toLocaleString()}>{fmtClock(entry.timestamp)}</span>
+            <span class="clock" title={new Date(entry.timestamp).toLocaleString(dateLocale())}>{fmtClock(entry.timestamp)}</span>
           </div>
         {/each}
       </div>

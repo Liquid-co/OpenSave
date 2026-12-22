@@ -20,7 +20,7 @@
   import { fmtSize } from '../../lib/format.js';
   import { titleOf, dayLabel } from '../../lib/snapshots.js';
   import { copyKind, copyTime, gameState } from '../../lib/backupsview.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
 
   export let game;
   export let busy = false;
@@ -40,7 +40,7 @@
 
   let deleting = '';
   async function remove(c) {
-    const when = new Date(copyTime(c)).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const when = new Date(copyTime(c)).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     if (!(await askConfirm($t('backups.deleteBody', { game: game.gameName, when }), { title: $t('backups.deleteTitle'), confirmText: $t('common.delete'), danger: true }))) return;
     deleting = c.name;
     try {
@@ -78,7 +78,7 @@
             <div class="day" style="--i: {Math.min(i, 12)}">{dayLabel(ms) === 'Today' ? $t('backups.today') : dayLabel(ms) === 'Yesterday' ? $t('backups.yesterday') : dayLabel(ms)}</div>
           {/if}
           <div class="row k-{d.kind}" style="--i: {Math.min(i, 12)}" out:collapse={{ duration: 220 }}>
-            <span class="time">{new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
+            <span class="time">{new Date(ms).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}</span>
             <span class="info">
               <span class="title">{d.title}</span>
               <span class="meta">

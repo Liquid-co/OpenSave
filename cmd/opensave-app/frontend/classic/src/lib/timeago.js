@@ -6,6 +6,8 @@
 // unparseable is returned as it came, so a wrong-looking value can be
 // reported instead of vanishing.
 
+import { dateLocale } from './i18n.js';
+
 const SEC = 1000;
 const MIN = 60 * SEC;
 const HOUR = 60 * MIN;
@@ -25,7 +27,7 @@ export function timeAgo(iso, now = Date.now()) {
   if (d < DAY) return `${Math.round(d / HOUR)} hours ago`;
   if (d < 36 * HOUR) return 'yesterday';
   if (d < 7 * DAY) return `${Math.round(d / DAY)} days ago`;
-  return 'on ' + new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return 'on ' + new Date(t).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 // The newest of several stamps, or null when there are none. Used where one
@@ -59,5 +61,5 @@ export function timeAgoParts(iso, now = Date.now()) {
   if (d < DAY) return { kind: 'hoursAgo', n: Math.round(d / HOUR) };
   if (d < 36 * HOUR) return { kind: 'yesterday' };
   if (d < 7 * DAY) return { kind: 'daysAgo', n: Math.round(d / DAY) };
-  return { kind: 'onDate', date: new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) };
+  return { kind: 'onDate', date: new Date(t).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) };
 }

@@ -17,7 +17,7 @@
   import { gameState, shelfOrder, stackEdges, newestCopy, copyTime } from '../../lib/backupsview.js';
   import { gatedFlip, gated } from '../../lib/motion.js';
   import { fade } from 'svelte/transition';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import CoverImage from '../../components/CoverImage.svelte';
   import DefaultCover from '../../components/ui/DefaultCover.svelte';
 
@@ -37,10 +37,10 @@
     const d = new Date(ms);
     const now = new Date();
     const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86_400_000);
-    if (days === 0) return $t('backups.todayAt', { time: d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) });
+    if (days === 0) return $t('backups.todayAt', { time: d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' }) });
     if (days === 1) return $t('backups.yesterday');
-    if (days > 1 && days < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
-    return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+    if (days > 1 && days < 7) return d.toLocaleDateString(dateLocale(), { weekday: 'long' });
+    return d.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
   }
 
   $: lines = (g) => {

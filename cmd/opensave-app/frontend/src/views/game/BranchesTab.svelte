@@ -13,7 +13,7 @@
   import { branchOrigin, latestOf, devicesOn } from '../../lib/gamepage.js';
   import { timeAgoParts } from '../../lib/timeago.js';
   import { gatedFlip, pop } from '../../lib/motion.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import NewBranchDialog from './NewBranchDialog.svelte';
   import Dropdown from '../../components/ui/Dropdown.svelte';
   import Plus from 'lucide-svelte/icons/plus';
@@ -32,7 +32,7 @@
     .map((b) => ({ b, origin: branchOrigin(b), latest: latestOf(b), on: devicesOn(b.name, game, $peers, hereName) }))
     .sort((x, y) => Number(y.b.name === game.activeBranch) - Number(x.b.name === game.activeBranch) || (y.latest?.timestamp ?? '').localeCompare(x.latest?.timestamp ?? ''));
 
-  const day = (ms) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+  const day = (ms) => new Date(ms).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
   const ago = (iso) => {
     const p = timeAgoParts(iso);
     if (p.kind === 'invalid') return p.text;

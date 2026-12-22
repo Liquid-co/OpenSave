@@ -3,6 +3,7 @@
 // play sessions, restores — said as a person would say it.
 import { snapshotKind, whenLabel } from './snapshots.js';
 import { fmtSize, playLength, plural } from './format.js';
+import { dateLocale } from './i18n.js';
 
 /** The filters over the timeline, and the kinds each shows. */
 // A conflict and an emptied save are things that happened to a sync, so they
@@ -96,7 +97,7 @@ function dayName(d, now) {
   const diff = Math.round((start(now) - start(d)) / 86_400_000);
   if (diff === 0) return 'Today';
   if (diff === 1) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+  return d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
 
 /** Where a game was last played, in words: this device, or another. */

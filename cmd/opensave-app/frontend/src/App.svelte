@@ -293,10 +293,11 @@
              app.css (still, with animations off); moving between two games
              is the same page and does not. The page being left goes at once
              and the next is there at once: nothing waits on an animation to
-             be seen, so a click answers even when frames come slowly. -->
+             be seen, so a click answers even when frames come slowly.
+             And by language, for the dates on it (lib/i18n.js, dateLocale). -->
         <!-- Behind the Deck's Settings page: out of reach of the D-pad. -->
         <div class="views" aria-hidden={deck && $settingsMenu ? 'true' : undefined} inert={deck && $settingsMenu ? true : undefined}>
-          {#key $view.name}
+          {#key `${$view.name} ${$locale}`}
             <div class="view">
               <svelte:component this={deck && $view.name === 'home' ? DeckHome : views[$view.name] ?? Home} params={$view.params} />
             </div>

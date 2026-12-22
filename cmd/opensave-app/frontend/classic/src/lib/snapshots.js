@@ -6,6 +6,8 @@
 // a copy OpenSave kept just before replacing your save is the one you want
 // after a sync went wrong, and it looked exactly like every other row.
 
+import { dateLocale } from './i18n.js';
+
 /** A snapshot ID's own time: IDs are "snap_" and the creation time in ms. */
 export function snapIdTime(id) {
   const m = /^snap_(\d{12,})$/.exec(id ?? '');
@@ -19,7 +21,7 @@ const dateTimeFmt = { day: 'numeric', month: 'short', hour: 'numeric', minute: '
 export function whenLabel(date, now = new Date()) {
   const d = date instanceof Date ? date : new Date(date);
   if (Number.isNaN(d.getTime())) return String(date);
-  return sameDay(d, now) ? d.toLocaleTimeString(undefined, timeFmt) : d.toLocaleString(undefined, dateTimeFmt);
+  return sameDay(d, now) ? d.toLocaleTimeString(dateLocale(), timeFmt) : d.toLocaleString(dateLocale(), dateTimeFmt);
 }
 
 function sameDay(a, b) {
@@ -33,7 +35,7 @@ export function dayLabel(date, now = new Date()) {
   const y = new Date(now);
   y.setDate(y.getDate() - 1);
   if (sameDay(d, y)) return 'Yesterday';
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString(dateLocale(), {
     weekday: 'long',
     day: 'numeric',
     month: 'long',

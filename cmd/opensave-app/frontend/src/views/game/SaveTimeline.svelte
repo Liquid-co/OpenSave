@@ -21,7 +21,7 @@
   import { snapshotKind, titleOf } from '../../lib/snapshots.js';
   import { nameList } from '../../lib/notifications.js';
   import { playLength } from '../../lib/format.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import ArrowDown from 'lucide-svelte/icons/arrow-down';
   import GitBranch from 'lucide-svelte/icons/git-branch';
 
@@ -62,14 +62,14 @@
   ];
   $: kindsShown = new Set(snapDays.flat().map((m) => kindOf(m.snap)));
 
-  const when = (ms) => new Date(ms).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-  const dayName = (ms) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const when = (ms) => new Date(ms).toLocaleString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const dayName = (ms) => new Date(ms).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
   // Under each day its date: the month where a month begins (and on the
   // first), today as Today.
   $: dayLabel = (ms, i) => {
     if (i === days - 1) return $t('game.timeline.today');
     const d = new Date(ms);
-    return i === 0 || d.getDate() === 1 ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : String(d.getDate());
+    return i === 0 || d.getDate() === 1 ? d.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' }) : String(d.getDate());
   };
   $: name = (l) => (l.here ? $t('game.timeline.thisPc') : l.device);
   $: markTip = (l, m) => {

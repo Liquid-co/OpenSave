@@ -17,7 +17,7 @@
   import FilterTabs from '../../components/ui/FilterTabs.svelte';
   import { api, gameCover } from '../../lib/api.js';
   import { games, navigate, activityTick } from '../../lib/stores.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import { timeAgoParts } from '../../lib/timeago.js';
   import { playLength, fmtSize } from '../../lib/format.js';
   import { snapshotKind, whenLabel } from '../../lib/snapshots.js';
@@ -240,8 +240,8 @@
               <span class="line"><span class="gname">{game.name}</span> {said.title.text ?? $t(said.title.key, said.title.params)}{#if run.count > 1}<span class="count">×{run.count}</span>{/if}</span>
               {#if said.detail}<span class="sub">{said.detail.text ?? $t(said.detail.key, said.detail.params)}</span>{/if}
             </span>
-            <span class="clock" title={new Date(run.item.atMs).toLocaleString()}>
-              {new Date(run.item.atMs).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+            <span class="clock" title={new Date(run.item.atMs).toLocaleString(dateLocale())}>
+              {new Date(run.item.atMs).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}
             </span>
           </button>
         {/each}

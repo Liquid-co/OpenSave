@@ -18,7 +18,7 @@
   import { providerConfigured } from '../lib/cloudproviders.js';
   import { shownNames } from '../lib/gamename.js';
   import { gameState, SHELF_FILTERS, inFilter } from '../lib/backupsview.js';
-  import { t } from '../lib/i18n.js';
+  import { t, dateLocale } from '../lib/i18n.js';
   import Skeleton from '../components/ui/Skeleton.svelte';
   import FilterTabs from '../components/ui/FilterTabs.svelte';
   import CloudOff from 'lucide-svelte/icons/cloud-off';
@@ -124,7 +124,7 @@
   }
 
   async function putBack(g, c) {
-    const when = new Date(c.takenMs || Date.parse(c.createdTime)).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const when = new Date(c.takenMs || Date.parse(c.createdTime)).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     if (!(await askConfirm($t('backups.putBackBody', { game: g.gameName, when }), { title: $t('backups.putBackTitle', { game: g.gameName }), confirmText: $t('backups.putBack') }))) return;
     try {
       await api.post(`/api/cloud/restore/${g.gameId}`, { fileName: c.name });

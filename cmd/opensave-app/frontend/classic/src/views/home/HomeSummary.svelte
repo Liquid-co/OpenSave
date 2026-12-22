@@ -24,7 +24,7 @@
   import { api } from '../../lib/api.js';
   import { timeAgoParts } from '../../lib/timeago.js';
   import { libraryView } from '../../lib/libraryview.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import RecentActivity from './RecentActivity.svelte';
 
   // timeAgo's facts as a catalog key and its params, ready for $t.
@@ -189,7 +189,7 @@
     </button>
     <div
       class="fact"
-      title={newest ? $t('home.summary.lastSnapshotTitle', { name: newest.name, when: new Date(newest.at).toLocaleString() }) : ''}
+      title={newest ? $t('home.summary.lastSnapshotTitle', { name: newest.name, when: new Date(newest.at).toLocaleString(dateLocale()) }) : ''}
     >
       <span class="label">{$t('home.summary.lastSnapshot')}</span>
       <span class="value" class:quiet={!newest}><span class="v">{newestAgo ? (newestAgo.text ?? $t(newestAgo.key, newestAgo.params)) : $t('home.summary.noneYet')}</span></span>

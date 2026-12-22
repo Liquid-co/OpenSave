@@ -17,7 +17,7 @@
     return { title: { text: k.title }, label: { key: 'snapshots.kind.automatic' } };
   };
   import { askRestore } from '../../lib/restore.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import { timeAgoParts } from '../../lib/timeago.js';
 
   // timeAgo's facts as a catalog key and its params, ready for $t.
@@ -180,8 +180,8 @@
         {@const said = kindSay(k)}
         {@const w = agoKey(snap.timestamp, now.getTime())}
         <div class="row kind-{k.kind}" class:open={browsing?.snap.id === snap.id} class:flash={flashing === snap.id} data-snap={snap.id}>
-          <div class="when" title={new Date(snap.timestamp).toLocaleString()}>
-            <span class="time">{new Date(snap.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
+          <div class="when" title={new Date(snap.timestamp).toLocaleString(dateLocale())}>
+            <span class="time">{new Date(snap.timestamp).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}</span>
             <span class="ago">{w.text ?? $t(w.key, w.params)}</span>
           </div>
           <div class="info">

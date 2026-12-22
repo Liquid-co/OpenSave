@@ -11,7 +11,7 @@
   import FolderOpen from 'lucide-svelte/icons/folder-open';
   import { api, gameCover } from '../../lib/api.js';
   import { gameList, newGames } from '../../lib/stores.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import CoverImage from '../../components/CoverImage.svelte';
   import ExportDialog from '../cloud/ExportDialog.svelte';
   import ImportDialog from '../cloud/ImportDialog.svelte';
@@ -35,7 +35,7 @@
   $: label = $gameList.slice(0, 4);
   $: madeText = !last?.madeMs
     ? $t('backups.file.never')
-    : new Date(last.madeMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(new Date(last.madeMs).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+    : new Date(last.madeMs).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', ...(new Date(last.madeMs).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 
   let exporting = false;
   // The import dialog chooses its own file: the system picker in the app,

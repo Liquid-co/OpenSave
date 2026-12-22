@@ -19,7 +19,7 @@
   import { gameCover } from '../../lib/api.js';
   import { recentEvents, recentText } from '../../lib/overview.js';
   import { timeAgoParts } from '../../lib/timeago.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
 
   // timeAgo's facts as a catalog key and its params, ready for $t.
   const agoKey = (at, now = Date.now()) => {
@@ -67,7 +67,7 @@
     {:else}
       {#each shown as e (`${e.game.id}:${e.kind}:${e.at}`)}
         {@const w = agoKey(iso(e.at), now)}
-        <button class="item" on:click={() => navigate('game', { gameId: e.game.id })} title={new Date(e.at).toLocaleString()}>
+        <button class="item" on:click={() => navigate('game', { gameId: e.game.id })} title={new Date(e.at).toLocaleString(dateLocale())}>
           <span class="thumb"><span class="initials">{initials(e.game.name)}</span><CoverImage src={gameCover(e.game)} alt="" /></span>
           <span class="text">
             <span class="game">{e.game.name}</span>

@@ -6,7 +6,7 @@
   import { native } from '../lib/api.js';
   import { navigate } from '../lib/stores.js';
   import { DISCORD_URL, GITHUB_URL } from '../lib/links.js';
-  import { t } from '../lib/i18n.js';
+  import { t, dateLocale } from '../lib/i18n.js';
   import logoUrl from '../assets/logo.png';
   import ExternalLink from 'lucide-svelte/icons/external-link';
   import ScrollText from 'lucide-svelte/icons/scroll-text';
@@ -46,7 +46,7 @@
       {#if built}
         <div>
           <dt>{$t('about.builtLabel')}</dt>
-          <dd title={built.toLocaleString()}>{built.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</dd>
+          <dd title={built.toLocaleString(dateLocale())}>{built.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' })}</dd>
         </div>
       {/if}
       <div>

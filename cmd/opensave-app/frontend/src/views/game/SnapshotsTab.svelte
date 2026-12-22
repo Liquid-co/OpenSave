@@ -18,7 +18,7 @@
   import { fmtSize } from '../../lib/format.js';
   import { daysBack, groupByDay, kindWords, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
   import { askRestore } from '../../lib/restore.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import { collapse } from '../../lib/motion.js';
   import Camera from 'lucide-svelte/icons/camera';
   import Pin from 'lucide-svelte/icons/pin';
@@ -221,7 +221,7 @@
             {@const s = kindSay(k)}
             {@const from = named3(s.title)}
             <div class="row kind-{k.kind}" class:flash={flashing === snap.id} class:fresh={fresh.has(snap.id)} data-snap={snap.id} style="--i: {Math.min(si, 10)}">
-              <span class="time" title={new Date(snap.timestamp).toLocaleString()}>{new Date(snap.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
+              <span class="time" title={new Date(snap.timestamp).toLocaleString(dateLocale())}>{new Date(snap.timestamp).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}</span>
               <div class="info">
                 <div class="title">
                   {#if from}
