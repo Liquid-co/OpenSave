@@ -416,6 +416,9 @@ func (d *Daemon) sessionEnded(gameID string, started, ended time.Time) {
 		d.Log.Log("warn", fmt.Sprintf("could not keep %q as it was left: %v", game.Name, err))
 		return
 	}
+	if !game.AutoSync {
+		return // kept here; syncing it is what the setting says not to do
+	}
 	// Onward to the other devices, so it is there on the next one picked up.
 	// As a sync of the engine's (GoSync), which shutdown cancels and waits
 	// for: started on a goroutine of its own, it went on reading the
