@@ -110,6 +110,8 @@
   "settings.general.startup": "启动",
   "settings.general.startOnBoot": "开机时启动 OpenSave",
   "settings.general.startOnBootHint": "以最小化到系统托盘的方式启动，让同步在后台进行。",
+  "settings.general.closeToTray": "关闭窗口时继续在系统托盘中同步",
+  "settings.general.closeToTrayHint": "关闭窗口时，OpenSave 会隐藏到系统托盘并继续同步你的存档。关闭此项后，关闭窗口即退出 OpenSave。OpenSave 只在运行时同步。",
   "settings.general.updates": "更新",
   "settings.general.offerBetas": "向我提供测试版",
   "settings.general.betasOnPreRelease": "你正在运行 {version}，它本身是测试版，因此无论是否勾选此项，你都会收到更新的测试版——否则在正式版赶上之前你将无路可走。取消勾选后，一旦正式版比你当前的版本更新，你就会切换到正式版。",
