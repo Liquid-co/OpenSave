@@ -32,17 +32,17 @@
 </script>
 
 <SettingGroup title={$t('settings.general.thisDevice')}>
-  <SettingRow id="deviceName" label={$t('settings.general.deviceName')} control="s-name">
+  <SettingRow id="deviceName" label={$t('settings.general.deviceName')} hint={$t('settings.general.deviceNameHint')} control="s-name">
     <input id="s-name" class:invalid={unsaved.includes('deviceName')} bind:value={draft.deviceName} />
   </SettingRow>
-  <SettingRow id="deviceType" label={$t('settings.general.deviceType')} control="s-type">
+  <SettingRow id="deviceType" label={$t('settings.general.deviceType')} hint={$t('settings.general.typeHint')} control="s-type">
     <Select
       id="s-type"
       bind:value={draft.deviceType}
       options={['desktop', 'deck', 'handheld', 'mobile'].map((v) => ({ value: v, label: $t('settings.general.type.' + v) }))}
     />
   </SettingRow>
-  <SettingRow id="deviceId" label={$t('settings.general.deviceId')}>
+  <SettingRow id="deviceId" label={$t('settings.general.deviceId')} hint={$t('settings.general.deviceIdHint')}>
     <code class="id" title={draft.nodeId}>{draft.nodeId ?? ''}</code>
     <button class="icon-btn" title={$t('common.copy')} aria-label={$t('common.copy')} on:click={copyId}
       >{#if copied}<Check size={15} />{:else}<Copy size={15} />{/if}</button
@@ -79,7 +79,7 @@
       }}
     />
   </SettingRow>
-  <SettingRow id="setupGuide" label={$t('settings.general.setupGuide')}>
+  <SettingRow id="setupGuide" label={$t('settings.general.setupGuide')} hint={$t('settings.general.setupGuideHint')}>
     <button
       class="btn small"
       on:click={() => {
@@ -101,6 +101,11 @@
     white-space: nowrap;
     font-size: var(--text-sm);
     color: var(--text-dim);
+  }
+  @container app (max-width: 820px) {
+    .id {
+      max-width: 150px;
+    }
   }
   .icon-btn {
     width: 30px;

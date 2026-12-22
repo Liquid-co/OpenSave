@@ -43,13 +43,16 @@
 
   const setPref = (key) => (e) => notifyPrefs.update((p) => ({ ...p, [key]: e.detail }));
   const kinds = ['attention', 'message'].map((kind) => ({
-    title: { attention: 'settings.notifications.attention', message: 'settings.notifications.message' }[kind],
+    ...{
+      attention: { title: 'settings.notifications.attention', hint: 'settings.notifications.attentionHint' },
+      message: { title: 'settings.notifications.message', hint: 'settings.notifications.messageHint' }
+    }[kind],
     events: Object.keys(NOTIFY_EVENTS).filter((k) => NOTIFY_EVENTS[k].kind === kind)
   }));
 </script>
 
-{#each kinds as { title, events }}
-  <SettingGroup title={$t(title)}>
+{#each kinds as { title, hint, events }}
+  <SettingGroup title={$t(title)} hint={$t(hint)}>
     {#each events as key}
       <SettingRow id="notify-{key}" label={$t('notifyPrefs.event.' + key)}>
         <Switch checked={$notifyPrefs[key]} label={$t('notifyPrefs.event.' + key)} on:change={setPref(key)} />
@@ -65,7 +68,7 @@
   <SettingRow id="quietWhilePlaying" label={$t('settings.notifications.quiet')} hint={$t('settings.notifications.quietHint')}>
     <Switch checked={$notifyPrefs.quietWhilePlaying} label={$t('settings.notifications.quiet')} on:change={setPref('quietWhilePlaying')} />
   </SettingRow>
-  <SettingRow id="notifications" label={$t('settings.notifications.example')}>
+  <SettingRow id="notifications" label={$t('settings.notifications.example')} hint={$t('settings.notifications.exampleHint')}>
     <button class="btn small" disabled={showing} on:click={showMe}><BellRing size={14} />{$t('settings.notifications.showMe')}</button>
   </SettingRow>
 </SettingGroup>

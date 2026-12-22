@@ -17,10 +17,9 @@
   $: modes = Object.keys(CONTROLLER_MODES).map((id) => ({ id, label: $t('controller.mode.' + id) }));
   $: layouts = DECK_LAYOUTS.map((id) => ({ id, label: $t('settings.controller.deckLayout.' + id) }));
 
-  // Said only where the choice does not say it: on Automatic, whether it is
-  // on now.
+  // On Automatic, whether it is on now as well.
   $: active = controllerOn($appearance.controller, { deviceType: $settings?.deviceType, used: $padUsed });
-  $: state = $deckOn ? $t('settings.controller.onInDeck') : $appearance.controller !== 'auto' ? '' : $t(active ? 'settings.controller.onNow' : 'settings.controller.auto');
+  $: state = $deckOn ? $t('settings.controller.onInDeck') : $appearance.controller !== 'auto' ? $t('settings.controller.useHint') : $t(active ? 'settings.controller.onNow' : 'settings.controller.auto');
 </script>
 
 <SettingGroup>

@@ -41,13 +41,13 @@
 </script>
 
 <SettingGroup>
-  <SettingRow id="pairing" label={$t('settings.devices.pairing')}>
+  <SettingRow id="pairing" label={$t('settings.devices.pairing')} hint={$t('settings.devices.pairingHint')}>
     <button class="btn small" on:click={() => navigate('devices')}>{$t('settings.devices.open')}<ArrowRight size={14} /></button>
   </SettingRow>
 </SettingGroup>
 
 <SettingGroup title={$t('settings.sync.relay')}>
-  <SettingRow id="relayUrl" label={$t('settings.sync.relayUrl')} more={$t('settings.sync.relayUrlMore')} control="s-relay-url" long>
+  <SettingRow id="relayUrl" label={$t('settings.sync.relayUrl')} hint={$t('settings.sync.relayUrlHint')} control="s-relay-url" long>
     <input id="s-relay-url" class:invalid={unsaved.includes('relayUrl')} bind:value={draft.relayUrl} placeholder="wss://relay.opensave.org" spellcheck="false" />
   </SettingRow>
   <SettingRow id="hostRelay" label={$t('settings.sync.hostRelay')} hint={$t('settings.sync.hostRelayHint')}>

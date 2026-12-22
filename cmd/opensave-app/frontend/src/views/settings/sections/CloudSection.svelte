@@ -15,7 +15,7 @@
 </script>
 
 <SettingGroup>
-  <SettingRow id="cloudBackup" label={state}>
+  <SettingRow id="cloudBackup" label={state} hint={$t('settings.cloud.hint')}>
     <button class="btn small" on:click={() => navigate('cloud')}>{$t('settings.cloud.open')}<ArrowRight size={14} /></button>
   </SettingRow>
 </SettingGroup>

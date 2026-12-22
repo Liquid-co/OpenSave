@@ -22,7 +22,7 @@
   // Where a folder is chosen: the system's picker in the app, the folder
   // navigator in the browser build.
   const FOLDERS = [
-    { key: 'backupsDir', id: 'snapshotsFolder', label: 'settings.storage.snapshotsFolder', hint: '', dialog: 'settings.storage.pickDialog', placeholder: '' },
+    { key: 'backupsDir', id: 'snapshotsFolder', label: 'settings.storage.snapshotsFolder', hint: 'settings.storage.snapshotsFolderHint', dialog: 'settings.storage.pickDialog', placeholder: '' },
     { key: 'syncBackupsDir', id: 'safetyFolder', label: 'settings.storage.safetyFolder', hint: 'settings.storage.safetyFolderHint', dialog: 'settings.storage.pickSyncDialog', placeholder: 'settings.storage.safetyFolderPlaceholder' }
   ];
   let browsing = null; // 'backupsDir' | 'syncBackupsDir' | null
@@ -103,11 +103,11 @@
   <SnapshotChecks />
 </SettingGroup>
 
-<SettingGroup title={$t('settings.storage.keep')}>
+<SettingGroup title={$t('settings.storage.keep')} hint={$t('settings.storage.keepHint')}>
   <SettingRow id="maxAuto" label={$t('settings.storage.maxAuto')} hint={$t('settings.storage.maxAutoHint')} control="s-max-snaps">
     <KeepCount id="s-max-snaps" bind:value={draft.defaultMaxSnapshots} />
   </SettingRow>
-  <SettingRow id="maxManual" label={$t('settings.storage.maxManual')} control="s-max-manual-snaps">
+  <SettingRow id="maxManual" label={$t('settings.storage.maxManual')} hint={$t('settings.storage.maxManualHint')} control="s-max-manual-snaps">
     <KeepCount id="s-max-manual-snaps" bind:value={draft.defaultMaxManualSnapshots} />
   </SettingRow>
   <SettingRow id="applyLimits" label={$t('settings.storage.applyLimits')} hint={$t('settings.storage.applyLimitsHint')}>
@@ -120,7 +120,7 @@
 
 <SettingGroup title={$t('settings.storage.folders')}>
   {#each FOLDERS as f (f.key)}
-    <SettingRow id={f.id} label={$t(f.label)} hint={f.hint ? $t(f.hint) : ''} control="s-{f.key}" long>
+    <SettingRow id={f.id} label={$t(f.label)} hint={$t(f.hint)} control="s-{f.key}" long>
       <input id="s-{f.key}" class:invalid={unsaved.includes(f.key)} bind:value={draft[f.key]} placeholder={f.placeholder ? $t(f.placeholder) : ''} spellcheck="false" />
       <button class="btn small" class:on={browsing === f.key} on:click={() => pick(f.key, $t(f.dialog))}>{$t('settings.storage.browse')}</button>
       <svelte:fragment slot="below">

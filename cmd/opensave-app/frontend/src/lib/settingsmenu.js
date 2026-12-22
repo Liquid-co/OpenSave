@@ -42,31 +42,31 @@ export function closeSettings() {
 const eventsOf = (kind) => Object.fromEntries(Object.keys(NOTIFY_EVENTS).filter((k) => NOTIFY_EVENTS[k].kind === kind).map((k) => ['notify-' + k, ['notifyPrefs.event.' + k]]));
 export const SETTINGS_INDEX = [
   ['general', 'settings.general.thisDevice', {
-    deviceName: ['settings.general.deviceName'],
-    deviceType: ['settings.general.deviceType'],
-    deviceId: ['settings.general.deviceId']
+    deviceName: ['settings.general.deviceName', 'settings.general.deviceNameHint'],
+    deviceType: ['settings.general.deviceType', 'settings.general.typeHint'],
+    deviceId: ['settings.general.deviceId', 'settings.general.deviceIdHint']
   }],
   ['general', '', {
     language: ['settings.language'],
     startOnBoot: ['settings.general.startOnBoot', 'settings.general.startOnBootHint'],
     betas: ['settings.general.offerBetas', 'settings.general.betasStable'],
-    setupGuide: ['settings.general.setupGuide']
+    setupGuide: ['settings.general.setupGuide', 'settings.general.setupGuideHint']
   }],
 
   ['appearance', '', { interface: ['settings.interface.classic', 'settings.interface.classicHint'] }],
   ['appearance', 'settings.appearance.themes', {
     theme: ['settings.appearance.themes'],
     lightDark: ['settings.appearance.lightDark'],
-    accent: ['settings.appearance.accent'],
+    accent: ['settings.appearance.accent', 'settings.appearance.accentHint'],
     coverColours: ['settings.appearance.coverColours', 'settings.appearance.coverColoursHint'],
     sameLook: ['settings.appearance.sameLook', 'settings.appearance.sameLookHint']
   }],
   ['appearance', 'settings.appearance.layout', {
-    backdrop: ['settings.appearance.backdrop'],
+    backdrop: ['settings.appearance.backdrop', 'settings.appearance.backdropHint'],
     backdropCycle: ['settings.appearance.backdropCycle', 'settings.appearance.backdropCycleHint'],
     sidebar: ['settings.appearance.sidebar'],
-    size: ['settings.appearance.size'],
-    animations: ['settings.appearance.animations']
+    size: ['settings.appearance.size', 'settings.appearance.sizeHint'],
+    animations: ['settings.appearance.animations', 'settings.appearance.animationsHint']
   }],
   ['appearance', 'settings.general.library', {
     library: ['home.viewOptions.covers'],
@@ -76,29 +76,29 @@ export const SETTINGS_INDEX = [
   }],
 
   ['sync', 'settings.sync.newGames', {
-    autoSyncOnTrack: ['settings.sync.autoSyncOnTrack'],
+    autoSyncOnTrack: ['settings.sync.autoSyncOnTrack', 'settings.sync.autoSyncOnTrackHint'],
     detectNewGames: ['settings.sync.detectNewGames', 'settings.sync.detectNewGamesHint'],
-    unknownGame: ['settings.sync.unknownGameLabel', 'settings.sync.unknownGameMore']
+    unknownGame: ['settings.sync.unknownGameLabel', 'settings.sync.unknownGameHint']
   }],
   ['sync', 'settings.sync.acrossDevices', {
     matchByAppId: ['settings.sync.matchByAppId', 'settings.sync.matchByAppIdHint'],
     speedLimit: ['settings.sync.bandwidthLimit', 'settings.sync.speedHint']
   }],
 
-  ['devices', '', { pairing: ['settings.devices.pairing'] }],
+  ['devices', '', { pairing: ['settings.devices.pairing', 'settings.devices.pairingHint'] }],
   ['devices', 'settings.sync.relay', {
-    relayUrl: ['settings.sync.relayUrl', 'settings.sync.relayUrlMore'],
+    relayUrl: ['settings.sync.relayUrl', 'settings.sync.relayUrlHint'],
     hostRelay: ['settings.sync.hostRelay', 'settings.sync.hostRelayHint']
   }],
 
-  ['cloud', '', { cloudBackup: ['home.cloudBackup'] }],
+  ['cloud', '', { cloudBackup: ['home.cloudBackup', 'settings.cloud.hint'] }],
 
   ['notifications', 'settings.notifications.attention', eventsOf('attention')],
   ['notifications', 'settings.notifications.message', eventsOf('message')],
   ['notifications', 'settings.notifications.outside', {
     desktopNotes: ['settings.notifications.desktop', 'settings.notifications.desktopHint'],
     quietWhilePlaying: ['settings.notifications.quiet', 'settings.notifications.quietHint'],
-    notifications: ['settings.notifications.example']
+    notifications: ['settings.notifications.example', 'settings.notifications.exampleHint']
   }],
 
   ['storage', '', {
@@ -109,27 +109,27 @@ export const SETTINGS_INDEX = [
   }],
   ['storage', 'settings.storage.keep', {
     maxAuto: ['settings.storage.maxAuto', 'settings.storage.maxAutoHint'],
-    maxManual: ['settings.storage.maxManual'],
+    maxManual: ['settings.storage.maxManual', 'settings.storage.maxManualHint'],
     applyLimits: ['settings.storage.applyLimits', 'settings.storage.applyLimitsHint'],
     autoDelete: ['settings.storage.autoDelete', 'settings.storage.autoDeleteHint']
   }],
   ['storage', 'settings.storage.folders', {
-    snapshotsFolder: ['settings.storage.snapshotsFolder'],
+    snapshotsFolder: ['settings.storage.snapshotsFolder', 'settings.storage.snapshotsFolderHint'],
     safetyFolder: ['settings.storage.safetyFolder', 'settings.storage.safetyFolderHint']
   }],
 
   ['controller', '', {
-    controller: ['settings.controller.use'],
+    controller: ['settings.controller.use', 'settings.controller.useHint'],
     deckLayout: ['settings.controller.deckLayout', 'settings.controller.deckLayoutHint'],
     controllerButtons: ['settings.controller.buttonsAria']
   }],
 
   ['advanced', 'settings.advanced.finding', {
     scanPaths: ['settings.storage.scanPaths', 'settings.storage.scanPathsHint'],
-    excludePaths: ['settings.storage.excludePaths']
+    excludePaths: ['settings.storage.excludePaths', 'settings.storage.excludePathsHint']
   }],
   ['advanced', 'settings.advanced.betweenDevices', {
-    pathTranslation: ['settings.advanced.pathTranslation', 'settings.advanced.pathTranslationMore'],
+    pathTranslation: ['settings.advanced.pathTranslation', 'settings.advanced.pathTranslationHint'],
     port: ['settings.advanced.daemonPort', 'settings.advanced.daemonPortHint']
   }],
   ['advanced', 'settings.reset.title', { reset: ['settings.reset.label', 'settings.reset.hint'] }],

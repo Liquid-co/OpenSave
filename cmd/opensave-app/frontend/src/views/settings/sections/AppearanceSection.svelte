@@ -119,7 +119,7 @@
   <SettingRow id="lightDark" label={$t('settings.appearance.lightDark')} hint={both ? '' : $t(look.kind === 'dark' ? 'settings.appearance.onlyDark' : 'settings.appearance.onlyLight', { theme: themeName })}>
     <Segmented options={themeOptions} value={$appearance.theme} disabled={!both} label={$t('settings.appearance.lightDark')} on:change={(e) => set({ theme: e.detail })} />
   </SettingRow>
-  <SettingRow id="accent" label={$t('settings.appearance.accent')}>
+  <SettingRow id="accent" label={$t('settings.appearance.accent')} hint={$t('settings.appearance.accentHint')}>
     <div slot="below" class="swatches" role="radiogroup" aria-label={$t('settings.appearance.accent')}>
       <button
         class="swatch own"
@@ -199,13 +199,13 @@
   <SettingRow id="coverColours" label={$t('settings.appearance.coverColours')} hint={$t('settings.appearance.coverColoursHint')}>
     <Switch checked={$appearance.coverColours} label={$t('settings.appearance.coverColours')} on:change={(e) => set({ coverColours: e.detail })} />
   </SettingRow>
-  <SettingRow id="sameLook" label={$t('settings.appearance.sameLook')} hint={$t('settings.appearance.sameLookHint')} more={$t('settings.appearance.sameLookMore')}>
+  <SettingRow id="sameLook" label={$t('settings.appearance.sameLook')} hint={$t('settings.appearance.sameLookHint')}>
     <Switch checked={$appearance.sameLook} label={$t('settings.appearance.sameLook')} on:change={(e) => set({ sameLook: e.detail })} />
   </SettingRow>
 </SettingGroup>
 
 <SettingGroup title={$t('settings.appearance.layout')}>
-  <SettingRow id="backdrop" label={$t('settings.appearance.backdrop')}>
+  <SettingRow id="backdrop" label={$t('settings.appearance.backdrop')} hint={$t('settings.appearance.backdropHint')}>
     <Segmented options={backdropOptions} value={$appearance.backdrop} label={$t('settings.appearance.backdrop')} on:change={(e) => set({ backdrop: e.detail })} />
   </SettingRow>
   <SettingRow id="backdropCycle" label={$t('settings.appearance.backdropCycle')} hint={$t('settings.appearance.backdropCycleHint')}>
@@ -217,7 +217,7 @@
       <Segmented options={sidebarOptions} value={$sidebar.mode} label={$t('settings.appearance.sidebar')} on:change={(e) => sidebar.update((v) => chooseSidebar(v, e.detail))} />
     </SettingRow>
   {/if}
-  <SettingRow id="size" label={$t('settings.appearance.size')} control="s-scale">
+  <SettingRow id="size" label={$t('settings.appearance.size')} hint={$t('settings.appearance.sizeHint')} control="s-scale">
     <Select
       id="s-scale"
       value={$appearance.scale}
@@ -225,7 +225,7 @@
       on:change={(e) => set({ scale: e.detail })}
     />
   </SettingRow>
-  <SettingRow id="animations" label={$t('settings.appearance.animations')} hint={$systemReducesMotion ? $t('settings.appearance.reducedMotion') : ''}>
+  <SettingRow id="animations" label={$t('settings.appearance.animations')} hint={$t($systemReducesMotion ? 'settings.appearance.reducedMotion' : 'settings.appearance.animationsHint')}>
     <Switch checked={$appearance.motion} label={$t('settings.appearance.animations')} on:change={(e) => set({ motion: e.detail })} />
   </SettingRow>
 </SettingGroup>
@@ -248,7 +248,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    padding: 2px 0 7px;
+    padding: 9px 0 7px;
   }
   .swatch {
     width: 28px;

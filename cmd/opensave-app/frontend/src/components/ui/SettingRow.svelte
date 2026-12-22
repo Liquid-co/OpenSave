@@ -1,16 +1,17 @@
 <script>
   // One setting, as the settings menu lays them out: its name on the left,
-  // with a line under it only where the name leaves something to say, and its
-  // control on the right. Every row the same height, every control ending on
-  // the same edge, so a section reads as a list of names.
+  // a sentence under it saying what it does (`hint`; left out only where the
+  // name says it all), and its control on the right, every control ending on
+  // the same edge.
   //
-  // What a line cannot say is behind the small (i) beside the name (`more`)
-  // and opens under the row. What is too wide for the right (cards, a list of
-  // folders) goes in the `below` slot, across the row; a row with no label is
-  // only that.
+  // The sentence has what is needed to choose. An example or the background
+  // to it goes behind the small (i) beside the name (`more`), which opens
+  // under the row. What is too wide for the right (cards, a list of folders)
+  // goes in the `below` slot, across the row; a row with no label is only
+  // that.
   //
   // `long` is for a path or an address: the names in a narrow column, the
-  // box filling the rest.
+  // box filling the rest, and the sentence under the box.
   //
   // `id` is the setting's anchor (`set-<id>`, lib/settingsmenu.js): search
   // and links bring it into view, and it is lit for a moment when they do.
@@ -43,10 +44,11 @@
             </button>
           {/if}
         </div>
-        {#if hint}<p class="hint">{hint}</p>{/if}
+        {#if hint && !long}<p class="hint">{hint}</p>{/if}
       </div>
       {#if $$slots.default}<div class="ctl"><slot /></div>{/if}
     </div>
+    {#if hint && long}<p class="hint under">{hint}</p>{/if}
   {/if}
   {#if more && open}<div transition:collapse><p class="more">{more}</p></div>{/if}
   <slot name="below" />
@@ -93,6 +95,11 @@
     font-size: var(--text-md);
     line-height: 1.4;
     color: var(--text-dim);
+    text-wrap: pretty;
+  }
+  .under {
+    margin: 4px 0 3px;
+    padding-left: 204px;
   }
   /* After the last word of the name, wherever that falls. */
   .about {
@@ -165,6 +172,9 @@
     }
     .long .words {
       flex-basis: 140px;
+    }
+    .under {
+      padding-left: 156px;
     }
   }
   :global(:root[data-deck='on']) .about {

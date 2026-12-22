@@ -1,14 +1,19 @@
 <script>
   // Settings that belong together, in one rounded panel, rows ruled apart
-  // (SettingRow), under a title that says what they are about. `action` is
+  // (SettingRow), under a title that says what they are about. `hint` is for
+  // what holds for all of them, said once instead of on every row; `action`
   // for a button that acts on the whole group, at the end of its title.
   export let title = '';
+  export let hint = '';
 </script>
 
 <section class="sgroup">
   {#if title}
     <div class="top">
-      <h3>{title}</h3>
+      <div>
+        <h3>{title}</h3>
+        {#if hint}<p>{hint}</p>{/if}
+      </div>
       <slot name="action" />
     </div>
   {/if}
@@ -31,6 +36,12 @@
   h3 {
     font-size: var(--text-md);
     font-weight: 600;
+    color: var(--text-dim);
+  }
+  p {
+    margin-top: 1px;
+    font-size: var(--text-md);
+    line-height: 1.4;
     color: var(--text-dim);
   }
   .rows {

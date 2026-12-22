@@ -29,7 +29,7 @@
   // ── Folders the scan looks in, and skips ──
   const LISTS = [
     { key: 'customScanPaths', id: 'scanPaths', label: 'settings.storage.scanPaths', hint: 'settings.storage.scanPathsHint', dialog: 'settings.storage.scanAddDialog' },
-    { key: 'excludePaths', id: 'excludePaths', label: 'settings.storage.excludePaths', hint: '', dialog: 'settings.storage.excludeAddDialog' }
+    { key: 'excludePaths', id: 'excludePaths', label: 'settings.storage.excludePaths', hint: 'settings.storage.excludePathsHint', dialog: 'settings.storage.excludeAddDialog' }
   ];
   let browsing = null; // 'customScanPaths' | 'excludePaths' | null
   async function addFolder(key, title) {
@@ -78,7 +78,7 @@
 
 <SettingGroup title={$t('settings.advanced.finding')}>
   {#each LISTS as l (l.key)}
-    <SettingRow id={l.id} label={$t(l.label)} hint={l.hint ? $t(l.hint) : ''}>
+    <SettingRow id={l.id} label={$t(l.label)} hint={$t(l.hint)}>
       <button class="btn small" class:on={browsing === l.key} on:click={() => addFolder(l.key, $t(l.dialog))}><Plus size={14} />{$t('settings.storage.addFolder')}</button>
       <svelte:fragment slot="below">
         {#if draft[l.key]?.length}
@@ -100,7 +100,7 @@
 </SettingGroup>
 
 <SettingGroup title={$t('settings.advanced.betweenDevices')}>
-  <SettingRow id="pathTranslation" label={$t('settings.advanced.pathTranslation')} more={$t('settings.advanced.pathTranslationMore')}>
+  <SettingRow id="pathTranslation" label={$t('settings.advanced.pathTranslation')} hint={$t('settings.advanced.pathTranslationHint')} more={$t('settings.advanced.pathTranslationMore')}>
     <button class="btn small" on:click={addRule}><Plus size={14} />{$t('settings.advanced.addRule')}</button>
     <svelte:fragment slot="below">
       {#if draft.pathTranslations?.length}

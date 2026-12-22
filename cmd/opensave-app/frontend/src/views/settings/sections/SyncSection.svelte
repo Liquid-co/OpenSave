@@ -21,13 +21,13 @@
 </script>
 
 <SettingGroup title={$t('settings.sync.newGames')}>
-  <SettingRow id="autoSyncOnTrack" label={$t('settings.sync.autoSyncOnTrack')}>
+  <SettingRow id="autoSyncOnTrack" label={$t('settings.sync.autoSyncOnTrack')} hint={$t('settings.sync.autoSyncOnTrackHint')}>
     <Switch checked={draft.autoSyncOnTrack} label={$t('settings.sync.autoSyncOnTrack')} on:change={flip('autoSyncOnTrack')} />
   </SettingRow>
   <SettingRow id="detectNewGames" label={$t('settings.sync.detectNewGames')} hint={$t('settings.sync.detectNewGamesHint')}>
     <Switch checked={draft.detectNewGames} label={$t('settings.sync.detectNewGames')} on:change={flip('detectNewGames')} />
   </SettingRow>
-  <SettingRow id="unknownGame" label={$t('settings.sync.unknownGameLabel')} more={$t('settings.sync.unknownGameMore')} control="s-unknown-game">
+  <SettingRow id="unknownGame" label={$t('settings.sync.unknownGameLabel')} hint={$t('settings.sync.unknownGameHint')} more={$t('settings.sync.unknownGameMore')} control="s-unknown-game">
     <Select
       id="s-unknown-game"
       bind:value={draft.unknownGameFromPeer}
