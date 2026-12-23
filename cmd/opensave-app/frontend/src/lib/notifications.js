@@ -190,30 +190,41 @@ export function happened(items, games = {}, seenAt = 0, now = Date.now()) {
     }));
 }
 
+/** Whether something that happened is still being asked about, at the top of
+ *  the bell: a save to choose, an emptied save. Said there, it is not said
+ *  again under "Earlier" until it is answered. */
+export function stillAsked(e, waiting) {
+  const asks = { conflict: ['conflict', 'location'], emptied: ['emptied'] }[e.kind];
+  return !!asks && waiting.some((w) => w.gameId === e.gameId && asks.includes(w.kind));
+}
+
 /**
  * What happened as the bell lists it, in the reader's words. The same thing
- * happening to a game again is one line, with how many times and when it was
- * first: a game played on the other device saves every few minutes, and would
- * otherwise push out everything else. Take out what was cleared first
- * (notCleared), or it is still counted.
+ * happening to a game again is one line, the latest: a game played on the
+ * other device saves every few minutes, and would otherwise push out
+ * everything else. A switch turned off and on again is one line too, the way
+ * it is now. Take out what was cleared first (notCleared), or a line may be
+ * of something put away.
  * @param {(ms: number) => string} ago how long ago, in words
- * @returns {{id: string, ids: string[], title: string, detail: string, times: string, unread: boolean, atMs: number, gameId?: string, go: object|null}[]}
+ * @returns {{id: string, ids: string[], title: string, detail: string, unread: boolean, atMs: number, gameId?: string, go: object|null}[]}
  */
 export function newsLines(events, t, ago, now = Date.now()) {
   const same = new Map();
   for (const e of events) {
-    // Which device it was about does not matter once it was decided.
-    const key = e.example ? 'example' : [e.kind, e.gameId, ...(e.kind === 'conflict' ? [] : [e.device, e.detail])].join('|');
+    // Which device it was about does not matter once it was decided, nor for
+    // a switch, which all of them share.
+    const key = e.example ? 'example' : turnedElsewhere(e) ? `switch|${e.gameId}` : [e.kind, e.gameId, ...(e.kind === 'conflict' ? [] : [e.device, e.detail])].join('|');
     same.set(key, [...(same.get(key) ?? []), e]);
   }
   return [...same.values()].map((all) => {
     const [e] = all;
-    const line = { ...e, ids: all.map((x) => x.id), title: newsTitle(e, all.every((x) => x.files === e.files) ? e.files : 0, t, now), times: '', unread: all.some((x) => x.unread) };
-    if (e.example) return { ...line, detail: t('notifications.example.detail') };
-    const latest = ago(e.atMs);
-    if (all.length === 1) return { ...line, detail: [newsDetail(e, t), latest].filter(Boolean).join(', ') };
-    const first = ago(all[all.length - 1].atMs);
-    return { ...line, times: t('notifications.event.times', { n: all.length }), detail: first === latest ? latest : t('notifications.event.span', { latest, first }) };
+    return {
+      ...e,
+      ids: all.map((x) => x.id),
+      title: newsTitle(e, all.every((x) => x.files === e.files) ? e.files : 0, t, now),
+      detail: e.example ? t('notifications.example.detail') : [newsDetail(e, t), ago(e.atMs)].filter(Boolean).join(', '),
+      unread: all.some((x) => x.unread)
+    };
   });
 }
 

@@ -64,9 +64,8 @@
   let all = false;
   $: across = coversAcross(room);
   $: moved = (it) => {
-    const to = { name: $games[it.gameId]?.name ?? it.gameId, n: it.n };
-    if (it.kind === 'sent') return it.n > 1 ? $t('devices.card.sentTimes', to) : $t('devices.card.sent', to);
-    return it.n > 1 ? $t('devices.card.gotTimes', to) : $t('devices.card.got', to);
+    const to = { name: $games[it.gameId]?.name ?? it.gameId };
+    return it.kind === 'sent' ? $t('devices.card.sent', to) : $t('devices.card.got', to);
   };
   $: live = syncingWith($syncActivity, peer.name);
   $: first = live[0];
@@ -167,7 +166,7 @@
             <div class="lately" in:rise={{ y: 4 }} animate:gatedFlip>
               <span class="way"><svelte:component this={it.kind === 'sent' ? ArrowUp : ArrowDown} size={14} /></span>
               <span class="what" title={moved(it)}>{moved(it)}</span>
-              <span class="when">{wide && it.n > 1 ? $t('devices.card.latest', { when: ago(it.atMs) }) : ago(it.atMs)}</span>
+              <span class="when">{ago(it.atMs)}</span>
             </div>
           {/each}
         </section>

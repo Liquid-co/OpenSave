@@ -34,22 +34,22 @@ describe('recentWith', () => {
       { kind: 'sent', device: 'Deck', gameId: 'b', atMs: 2 }
     ];
     expect(recentWith(items, 'Deck')).toEqual([
-      { kind: 'received', gameId: 'a', atMs: 3, n: 1 },
-      { kind: 'sent', gameId: 'b', atMs: 2, n: 1 }
+      { kind: 'received', gameId: 'a', atMs: 3 },
+      { kind: 'sent', gameId: 'b', atMs: 2 }
     ]);
     expect(recentWith(items, 'Nobody')).toEqual([]);
     expect(recentWith(null, 'Deck')).toEqual([]);
   });
-  it('says a game that keeps going back and forth once each way, and how often', () => {
+  it('says a game that keeps going back and forth once each way, the latest', () => {
     const day = 86_400_000;
     const at = (d, kind, gameId) => ({ kind, device: 'Deck', gameId, atMs: d * day });
     const items = [at(100, 'received', 'elden'), at(99, 'sent', 'elden'), at(98, 'received', 'elden'), at(97, 'received', 'hades'), at(96, 'sent', 'elden'), at(95, 'received', 'elden'),
       // Longer ago than a week before the latest: not lately.
       at(92, 'received', 'elden'), at(91, 'sent', 'tunic')];
-    expect(recentWith(items, 'Deck', 5).map((l) => [l.kind, l.gameId, l.n, l.atMs / day])).toEqual([
-      ['received', 'elden', 3, 100],
-      ['sent', 'elden', 2, 99],
-      ['received', 'hades', 1, 97]
+    expect(recentWith(items, 'Deck', 5).map((l) => [l.kind, l.gameId, l.atMs / day])).toEqual([
+      ['received', 'elden', 100],
+      ['sent', 'elden', 99],
+      ['received', 'hades', 97]
     ]);
     // Even when the latest is long ago itself.
     expect(recentWith([at(3, 'sent', 'tunic')], 'Deck')).toHaveLength(1);

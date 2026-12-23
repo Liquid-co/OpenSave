@@ -19,17 +19,15 @@ export function gamesOnBoth(games, peerId) {
 const WEEK = 7 * 86_400_000;
 
 /** What moved between this device and another lately, newest first, from the
- *  activity report's items: { kind, gameId, atMs, n }. A game sent, or got,
- *  more than once is one line, `n` times, the latest at `atMs`; counted over
- *  the week before the last of them all, so the count is of lately too. */
+ *  activity report's items: { kind, gameId, atMs }. A game sent, or got, more
+ *  than once is one line, the latest. Only the week before the last of them
+ *  all: longer ago is not lately. */
 export function recentWith(items, deviceName, limit = 2) {
   const moved = (items ?? []).filter((i) => (i.kind === 'sent' || i.kind === 'received') && i.device === deviceName).sort((a, b) => b.atMs - a.atMs);
   const lines = new Map();
   for (const { kind, gameId, atMs } of moved) {
     if (atMs < moved[0].atMs - WEEK) break;
-    const line = lines.get(kind + gameId);
-    if (line) line.n += 1;
-    else lines.set(kind + gameId, { kind, gameId, atMs, n: 1 });
+    if (!lines.has(kind + gameId)) lines.set(kind + gameId, { kind, gameId, atMs });
   }
   return [...lines.values()].slice(0, limit);
 }

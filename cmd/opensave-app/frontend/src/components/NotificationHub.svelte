@@ -17,6 +17,7 @@
   import {
     updateNews,
     happened,
+    stillAsked,
     newsLines,
     loadSeenAt,
     saveSeenAt,
@@ -69,7 +70,7 @@
   $: update = [updateNews($availableUpdate, $t)].filter(Boolean);
   $: past = [...$exampleEvents, ...happened(items, $games, seenAt, now)];
   $: listed = new Set([...$everyWaiting, ...update, ...past].map((it) => it.id));
-  $: events = notCleared(past, $cleared);
+  $: events = notCleared(past, $cleared).filter((e) => !stillAsked(e, $needsYou));
   $: news = [...notCleared(update, $cleared), ...newsLines(events, $t, ago, now)];
   $: count = $needsYou.length;
   // The bell swings when something new comes in, to do or to read — not when
@@ -206,7 +207,6 @@
                   <span class="t" class:strong={e.unread} title={e.title}>{e.title}</span>
                   <span class="d" title={e.detail}>{e.detail}</span>
                 </span>
-                {#if e.times}<span class="times">{e.times}</span>{/if}
                 <span class="dot" class:on={e.unread} role={e.unread ? 'img' : null} aria-label={e.unread ? $t('notifications.unread') : null}></span>
               </button>
               <button class="dismiss" title={$t('common.dismiss')} aria-label="{$t('common.dismiss')}: {e.title}" on:click={() => dismiss(e)}><X size={14} /></button>
@@ -420,15 +420,6 @@
   .d {
     font-size: var(--text-sm);
     color: var(--text-faint);
-  }
-  .times {
-    flex: none;
-    padding: 1px 7px;
-    border: 1px solid var(--border-strong);
-    border-radius: 999px;
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-dim);
   }
   /* Its place is kept when read, so what is beside it lines up. */
   .dot {

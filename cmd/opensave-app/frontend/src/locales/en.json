@@ -1233,11 +1233,6 @@
   "notifications.event.autoSyncOn": "{game}: automatic sync on",
   "notifications.event.turnedOffBy": "{device} turned it off",
   "notifications.event.turnedOnBy": "{device} turned it back on",
-  "notifications.event.span": "Latest {latest}, first {first}",
-  "notifications.event.times": {
-    "one": "{n} time",
-    "other": "{n} times"
-  },
   "notifications.example.detail": "An example of a save arriving",
   "notifications.waiting.conflict": "{game}: choose a save",
   "notifications.waiting.conflictDetail": "Different here and on {device}",
@@ -1488,10 +1483,7 @@
   "devices.card.showFewer": "Show fewer",
   "devices.card.lately": "Lately",
   "devices.card.sent": "Sent {name}",
-  "devices.card.sentTimes": "Sent {name}, {n} times",
   "devices.card.got": "Got {name}",
-  "devices.card.gotTimes": "Got {name}, {n} times",
-  "devices.card.latest": "Latest {when}",
   "devices.card.trust": "Trust it to choose folders",
   "devices.card.trustHint": "New games it sends go in the folder it picks, without asking you.",
   "devices.inet.title": "Internet sync",

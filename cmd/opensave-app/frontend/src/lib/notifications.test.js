@@ -14,6 +14,7 @@ import {
   notCleared,
   saveCleared,
   saveSeenAt,
+  stillAsked,
   updateNews,
   waitingOnYou,
   ARRIVAL_QUIET_MS,
@@ -107,19 +108,27 @@ describe('notifications', () => {
     ]);
   });
 
-  it('says the same thing happening again once, with how often and since when', () => {
+  it('says the same thing happening again once, the latest', () => {
     const at = (min, more) => ({ kind: 'conflict', gameId: 'hades', device: 'Steam Deck', atMs: now - min * 60_000, ...more });
     const lines = (items, seenAt = 0) => newsLines(happened(items, games, seenAt, now), say, ago, now);
     // Whichever device it was about, and with other things in between.
     const [hades, celeste, ...rest] = lines([at(1), at(5, { gameId: 'celeste' }), at(20, { device: 'Laptop' }), at(90)], now - 10 * 60_000);
     expect(rest).toEqual([]);
-    expect(hades).toMatchObject({ title: 'Hades needed a decision', times: '3 times', detail: 'Latest 1 min ago, first 90 min ago', unread: true });
+    expect(hades).toMatchObject({ title: 'Hades needed a decision', detail: '1 min ago', unread: true });
     expect(hades.ids).toEqual([`conflict:hades:${now - 60_000}`, `conflict:hades:${now - 20 * 60_000}`, `conflict:hades:${now - 90 * 60_000}`]);
-    expect(celeste).toMatchObject({ title: 'Celeste needed a decision', times: '', detail: '5 min ago', unread: true });
+    expect(celeste).toMatchObject({ title: 'Celeste needed a decision', detail: '5 min ago', unread: true });
     // Read once all of it is.
     expect(lines([at(1), at(20)], now).map((l) => l.unread)).toEqual([false]);
-    // The same moment, twice: no need to say it twice.
-    expect(lines([at(20), at(20.1)])[0].detail).toBe('20 min ago');
+  });
+
+  it('does not say again under Earlier what is still asked at the top', () => {
+    const [clash, emptied, got] = happened([{ kind: 'conflict', gameId: 'hades', atMs: now }, { kind: 'emptied', gameId: 'hades', atMs: now }, { kind: 'received', gameId: 'hades', atMs: now }], games, 0, now);
+    expect([clash, emptied, got].map((e) => stillAsked(e, []))).toEqual([false, false, false]);
+    expect([clash, emptied, got].map((e) => stillAsked(e, [{ kind: 'conflict', gameId: 'hades' }]))).toEqual([true, false, false]);
+    // A save folder of its own that differs is the same question.
+    expect(stillAsked(clash, [{ kind: 'location', gameId: 'hades' }])).toBe(true);
+    expect(stillAsked(emptied, [{ kind: 'emptied', gameId: 'hades' }])).toBe(true);
+    expect(stillAsked(clash, [{ kind: 'conflict', gameId: 'celeste' }])).toBe(false);
   });
 
   it('keeps apart what came from different devices, and counts files only when they agree', () => {
@@ -139,7 +148,8 @@ describe('notifications', () => {
     ]);
     for (const [lang, catalog] of [['en', en], ['zh-Hans', zhHans], ['zh-Hant', zhHant]]) {
       const tr = (key, params) => translate(catalog, key, params, new Intl.PluralRules(lang));
-      const lines = newsLines([exampleEvent(now), ...happened(items, games, 0, now)], tr, ago, now);
+      // Each on its own: a switch turned off and on is one line together.
+      const lines = [exampleEvent(now), ...happened(items, games, 0, now)].flatMap((e) => newsLines([e], tr, ago, now));
       expect(lines).toHaveLength(items.length + 1);
       for (const l of lines) {
         expect(l.title).toMatch(/Hades|Celeste/);
@@ -210,6 +220,18 @@ describe('automatic sync turned on another device', () => {
     expect(line).toMatchObject({ title: 'Hades: automatic sync off', detail: 'Steam Deck turned it off, 1 min ago', unread: true });
     const [back] = newsLines(happened([{ ...off, kind: 'auto-sync-on' }], games, 0, now), say, ago, now);
     expect(back).toMatchObject({ title: 'Hades: automatic sync on', detail: 'Steam Deck turned it back on, 1 min ago' });
+  });
+
+  it('is one line in the bell for a game, the way the switch is now', () => {
+    const turned = (kind, min, more) => ({ ...off, kind, atMs: now - min * 60_000, ...more });
+    const items = [turned('auto-sync-on', 1), turned('auto-sync-off', 2, { gameId: 'celeste' }), turned('auto-sync-off', 5, { device: 'Laptop' }), turned('auto-sync-on', 9)];
+    const lines = newsLines(happened(items, games, 0, now), say, ago, now);
+    expect(lines.map((l) => [l.title, l.detail])).toEqual([
+      ['Hades: automatic sync on', 'Steam Deck turned it back on, 1 min ago'],
+      ['Celeste: automatic sync off', 'Steam Deck turned it off, 2 min ago']
+    ]);
+    // Put away, all of it goes.
+    expect(lines[0].ids).toHaveLength(3);
   });
 });
 
