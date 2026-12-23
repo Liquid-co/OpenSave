@@ -161,6 +161,10 @@ All notable changes to OpenSave are documented here. This project adheres to
   controller navigation set to Off. On Windows the app now also reads Xbox
   controllers itself, as games do, instead of leaving it to the web view its
   window is drawn with, which holds on to them until OpenSave quits.
+- **Down on a controller reaches a last row that isn't full.** In the Library,
+  pressing down above the empty end of the last row did nothing. It now goes to
+  the nearest game in that row, and the same holds for any control that isn't
+  straight above or below.
 - **The Decky plugin names its repository.** Its `package.json` now says where
   the plugin comes from, which plugin stores such as DeckyHub read to know
   whose release it is (GitHub #183); a release checks that it is there.

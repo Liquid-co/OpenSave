@@ -76,6 +76,22 @@ export function nextInDirection(rects, from, dir) {
 }
 
 /**
+ * The next row up or down all the same, when nothing lies straight that way: a
+ * last row shorter than the one above it, or a button on its own at the other
+ * side. The nearest row wholly past `from`, and in it the rect nearest across.
+ */
+function nextRow(rects, from, dir) {
+  if (dir !== 'up' && dir !== 'down') return -1;
+  const past = (r) => (r === from ? -1 : dir === 'down' ? r.top - from.bottom : from.top - r.bottom);
+  const across = (r) => Math.max(0, r.left - from.right, from.left - r.right);
+  const beyond = rects.filter((r) => past(r) >= 0);
+  if (!beyond.length) return -1;
+  const row = beyond.reduce((a, b) => (past(b) < past(a) ? b : a));
+  const inRow = beyond.filter((r) => r.top < row.bottom && r.bottom > row.top);
+  return rects.indexOf(inRow.reduce((a, b) => (across(b) < across(a) ? b : a)));
+}
+
+/**
  * nextInDirection, staying in the part of the window `from` is in first:
  * `regions[i]` names the part rects[i] is in (the title bar, the sidebar, the
  * page, the status bar). Only when nothing lies that way in the same part does
@@ -89,19 +105,16 @@ export function nextInDirection(rects, from, dir) {
  */
 export function nextInRegion(rects, regions, fromIndex, dir) {
   const here = regions[fromIndex];
-  if (here != null) {
-    const same = [];
-    rects.forEach((r, i) => {
-      if (regions[i] === here) same.push(i);
-    });
-    const j = nextInDirection(
-      same.map((i) => rects[i]),
-      rects[fromIndex],
-      dir
-    );
-    if (j >= 0) return same[j];
+  const from = rects[fromIndex];
+  const same = rects.flatMap((r, i) => (regions[i] === here ? [i] : []));
+  const part = same.map((i) => rects[i]);
+  const row = () => same[nextRow(part, from, dir)] ?? -1;
+  if (here == null) {
+    const i = nextInDirection(rects, from, dir);
+    return i >= 0 ? i : row();
   }
-  return nextInDirection(rects, rects[fromIndex], dir);
+  const i = same[nextInDirection(part, from, dir)] ?? row();
+  return i >= 0 ? i : nextInDirection(rects, from, dir);
 }
 
 /** The parts of the window movement stays within before crossing. */
