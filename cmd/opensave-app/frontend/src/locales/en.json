@@ -1800,6 +1800,7 @@
   "game.hero.more": "More for this game",
   "game.hero.takeSnapshot": "Take snapshot",
   "game.hero.settings": "Game settings",
+  "game.hero.openFolderTitle": "Open the folder this save is in",
   "game.hero.showWide": "Show wide banners",
   "game.hero.showTall": "Show tall box art",
   "game.hero.coverEverywhere": "Here and in the Library",

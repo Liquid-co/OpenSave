@@ -1,8 +1,9 @@
 <script>
   // The top of a game's page: its cover and name over its own art, where the
-  // save stands with your other devices, what has been played, and Play and
-  // Sync now. The rest of what can be done is in the ⋯ menu, stopping
-  // tracking last.
+  // save stands with your other devices, what has been played, and Play, Sync
+  // now and the save's folder. The rest of what can be done is in the ⋯ menu,
+  // stopping tracking last. On the Steam Deck the folder is in the menu too:
+  // its gaming mode has nothing to open one with.
   //
   // Underneath, anything that needs an answer first: the save emptied here,
   // its folder missing, or the same folder found on another drive.
@@ -180,7 +181,7 @@
   $: favourite = isFavourite($collections, game.id);
   $: menu = [
     { label: $t('game.hero.takeSnapshot'), icon: Camera, run: () => dispatch('snapshot') },
-    { label: $t('game.header.openFolder'), icon: FolderOpen, run: openSaveFolder },
+    ...($deckOn ? [{ label: $t('game.header.openFolder'), icon: FolderOpen, run: openSaveFolder }] : []),
     null,
     { label: $t('common.rename'), icon: Pencil, run: startRename },
     { label: favourite ? $t('game.header.removeFavourite') : $t('game.header.addFavourite'), icon: Star, run: () => toggleFavourite($collections, game) },
@@ -320,6 +321,9 @@
         <button class="btn play" disabled={$busy} on:click={launchGame}><Play size={16} />{$t('game.hero.play')}</button>
       {/if}
       <button class="btn glass" class:turning={activity?.state === 'running'} disabled={$busy} on:click={syncNow}><span class="arrows"><RefreshCw size={15} /></span>{$t('game.header.syncNow')}</button>
+      {#if !$deckOn}
+        <button class="btn glass" title={$t('game.hero.openFolderTitle')} on:click={openSaveFolder}><FolderOpen size={16} />{$t('game.header.openFolder')}</button>
+      {/if}
       <span class="more-wrap">
         <button class="btn glass sq" data-game-options aria-label={$t('game.hero.more')} aria-haspopup="menu" aria-expanded={menuOpen} on:click={() => (menuOpen = !menuOpen)}><MoreHorizontal size={18} /></button>
         <Dropdown items={menu} bind:open={menuOpen} label={$t('game.hero.more')} />
@@ -458,7 +462,7 @@
     justify-self: end;
   }
   /* Box art beside both: as tall as the words and the buttons together. */
-  @container (max-width: 1079px) {
+  @container (max-width: 1199px) {
     .row.tall {
       grid-template-columns: auto minmax(0, 1fr);
       grid-template-areas:
@@ -471,7 +475,7 @@
   }
   /* A banner is level with the words; the buttons go under both, from the
      left edge, the way a store page puts Play under its banner. */
-  @container (max-width: 1199px) {
+  @container (max-width: 1319px) {
     .row.wide {
       grid-template-columns: auto minmax(0, 1fr);
       grid-template-areas:
@@ -624,18 +628,11 @@
     border: 0;
     border-radius: calc(8px * var(--round, 1));
     background: transparent;
-    color: var(--text-faint);
+    color: var(--text-dim);
     cursor: pointer;
-    opacity: 0;
     transition:
-      opacity 0.15s,
       background 0.15s,
       color 0.15s;
-  }
-  h1:hover .icon-btn,
-  .icon-btn:focus-visible,
-  .star.on {
-    opacity: 1;
   }
   .icon-btn:hover {
     background: rgba(255, 255, 255, 0.08);
@@ -746,6 +743,7 @@
   .actions {
     flex: none;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: center;
     animation: arrive 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) 0.16s backwards;

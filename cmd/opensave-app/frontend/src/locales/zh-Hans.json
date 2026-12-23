@@ -1596,6 +1596,7 @@
   "game.hero.more": "此游戏的更多操作",
   "game.hero.takeSnapshot": "创建快照",
   "game.hero.settings": "游戏设置",
+  "game.hero.openFolderTitle": "打开存档所在的文件夹",
   "game.hero.showWide": "显示宽幅横幅",
   "game.hero.showTall": "显示竖版封面图",
   "game.hero.coverEverywhere": "此处和游戏库一起更改",

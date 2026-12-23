@@ -62,6 +62,9 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **Only the snapshots you marked.** A game's history in the new interface can
   show just the pinned ones, those with a note, the safety copies or the ones
   you took yourself.
+- **The save's folder is one press away.** In the new interface "Open folder"
+  is a button on a game's page, and the pencil and the star beside its name
+  are always there, not only under the pointer.
 - **Right-click a snapshot for its menu.** In the new interface it opens where
   you press: files, compare and delete, the same as under its three dots.
 - **Which device a game was played on.** Paired devices tell each other when a
