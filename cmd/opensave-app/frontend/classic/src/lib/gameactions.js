@@ -182,7 +182,7 @@ async function offerCloudCleanup(game) {
     action: {
       label: 'Delete them',
       run: async () => {
-        const ok = await askConfirm(`Delete "${game.name}"'s snapshots from the cloud? Snapshots on your devices are not touched.`, {
+        const ok = await askConfirm(`This deletes every copy of ${game.name} in the cloud, your other devices' too. Snapshots on your devices are not touched.`, {
           title: 'Delete cloud copies?',
           confirmText: 'Delete from cloud',
           danger: true

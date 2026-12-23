@@ -1896,7 +1896,7 @@
   "toast.untrackedMany": "已停止追蹤 {n} 個遊戲——它們的快照仍保留在磁碟上",
   "toast.cloudKept": "{name} 的雲端快照已保留。",
   "toast.cloudDelete": "刪除它們",
-  "toast.cloudConfirm": "要從雲端刪除「{name}」的快照嗎？你裝置上的快照不受影響。",
+  "toast.cloudConfirm": "將刪除 {name} 在雲端的所有副本，包括其他裝置備份的。你裝置上的快照會保留。",
   "toast.cloudConfirmTitle": "刪除雲端副本？",
   "toast.cloudConfirmYes": "從雲端刪除",
   "toast.cloudRemoved": "已刪除 {n} 個雲端快照",

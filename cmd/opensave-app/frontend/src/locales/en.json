@@ -2115,7 +2115,7 @@
   },
   "toast.cloudKept": "{name}'s cloud snapshots were kept.",
   "toast.cloudDelete": "Delete them",
-  "toast.cloudConfirm": "Delete \"{name}\"'s snapshots from the cloud? Snapshots on your devices are not touched.",
+  "toast.cloudConfirm": "This deletes every copy of {name} in the cloud, your other devices' too. Snapshots on your devices stay.",
   "toast.cloudConfirmTitle": "Delete cloud copies?",
   "toast.cloudConfirmYes": "Delete from cloud",
   "toast.cloudRemoved": {

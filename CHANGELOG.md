@@ -176,7 +176,9 @@ All notable changes to OpenSave are documented here. This project adheres to
   "Steam Deck" in the activity list.
 - **Three hints in Settings say what is so.** Those on hosting a relay, on the
   folder for saves that arrive and on Untrack all promised something else than
-  what happens.
+  what happens. And before a game's copies are deleted from the cloud, OpenSave
+  says that your other devices' copies of it go too, as they always did.
+- **Questions in Chinese have a Chinese Cancel button.**
 
 ## [2.5.0] — 2026-11-30
 

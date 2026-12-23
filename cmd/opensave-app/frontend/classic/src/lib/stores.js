@@ -120,7 +120,7 @@ export function askConfirm(message, opts = {}) {
       title: opts.title ?? 'Are you sure?',
       message,
       confirmText: opts.confirmText ?? 'Confirm',
-      cancelText: opts.cancelText ?? 'Cancel',
+      cancelText: opts.cancelText ?? get(t)('common.cancel'),
       danger: opts.danger ?? false,
       resolve
     });
