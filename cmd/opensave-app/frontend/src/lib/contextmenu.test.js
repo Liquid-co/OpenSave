@@ -52,6 +52,18 @@ describe('focus when the menu closes', () => {
     return el;
   };
 
+  it('goes to what was named for it, where the menu was opened on a row', () => {
+    globalThis.document = { body, activeElement: body };
+    const row = { ...element(), isConnected: true, focus() {} }; // takes no focus
+    const button = focusable();
+    openMenu(rightClick(row), [], button);
+    expect('menuOpen' in row.dataset).toBe(true);
+    globalThis.document.activeElement = focusable(true);
+    closeMenu();
+    expect('menuOpen' in row.dataset).toBe(false);
+    expect(globalThis.document.activeElement).toBe(button);
+  });
+
   it('goes back to what it was opened on, from the menu or from nowhere', () => {
     globalThis.document = { body, activeElement: body };
     const tile = focusable();

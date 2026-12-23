@@ -1,7 +1,8 @@
 <script>
   // History: every snapshot of this game, newest first and grouped by day.
   // Each row has what is done most on it, always there: pin, note, Restore.
-  // The rest (its files, comparing it, deleting) is in its ⋯ menu. The
+  // The rest (its files, comparing it, deleting) is in its ⋯ menu, which a
+  // right-click anywhere on the row opens too, where it was pressed. The
   // coloured edge says why it was taken, as everywhere snapshots are listed,
   // and the picture beside the time shows it; the words for it are beside the
   // title only when it was not just the save changing, so the rows that stand
@@ -19,6 +20,7 @@
   import { fmtSize } from '../../lib/format.js';
   import { daysBack, groupByDay, historyFilters, inHistoryFilter, kindWords, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
   import { askRestore } from '../../lib/restore.js';
+  import { openMenu } from '../../lib/contextmenu.js';
   import { t, dateLocale } from '../../lib/i18n.js';
   import { collapse } from '../../lib/motion.js';
   import Camera from 'lucide-svelte/icons/camera';
@@ -207,6 +209,16 @@
     null,
     { label: $t('common.delete'), icon: Trash2, danger: true, run: () => deleteSnapshot(snap) }
   ];
+  // The same menu where the row was right-clicked, or at the control the
+  // keyboard or a controller is on. The note being written keeps its own, with
+  // Paste. A row takes no focus: closed, the menu gives it back to the control
+  // that had it, or to the row's ⋯.
+  function rowMenu(e, snap) {
+    if (e.target.closest('input')) return;
+    const row = e.currentTarget;
+    menuFor = null;
+    openMenu(e, menuOf(snap), row.contains(document.activeElement) ? document.activeElement : row.querySelector('.more-wrap button'));
+  }
 </script>
 
 {#if composing}
@@ -249,7 +261,7 @@
             {@const k = snapshotKind(snap, now)}
             {@const s = kindSay(k)}
             {@const from = named3(s.title)}
-            <div class="row kind-{k.kind}" class:flash={flashing === snap.id} class:fresh={fresh.has(snap.id)} data-snap={snap.id} style="--i: {Math.min(si, 10)}">
+            <div class="row kind-{k.kind}" class:flash={flashing === snap.id} class:fresh={fresh.has(snap.id)} data-snap={snap.id} style="--i: {Math.min(si, 10)}" role="presentation" on:contextmenu={(e) => rowMenu(e, snap)}>
               <span class="time" title={new Date(snap.timestamp).toLocaleString(dateLocale())}>{new Date(snap.timestamp).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}</span>
               <KindIcon kind={k} colour={from ? `var(--device-${slots.get(from[2]) ?? 5}, var(--device-other))` : ''} />
               <div class="info">
@@ -410,7 +422,8 @@
   .row:only-child {
     border-radius: var(--radius-lg);
   }
-  .row:hover {
+  .row:hover,
+  .row:global([data-menu-open]) {
     background-color: var(--bg-hover);
   }
   /* Why it was taken, on its edge: by you accent, after playing green, a

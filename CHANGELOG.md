@@ -62,6 +62,8 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **Only the snapshots you marked.** A game's history in the new interface can
   show just the pinned ones, those with a note, the safety copies or the ones
   you took yourself.
+- **Right-click a snapshot for its menu.** In the new interface it opens where
+  you press: files, compare and delete, the same as under its three dots.
 - **Which device a game was played on.** Paired devices tell each other when a
   game was played and for how long, so Activity shows play on your other
   devices too. Only the game and the two times are sent. A device on 2.5.0 or

@@ -15,13 +15,15 @@ import { get } from 'svelte/store';
 import { gameMenuItems, runGameAction } from './gameactions.js';
 import { collections, isFavourite } from './collections.js';
 
-/** {x, y, items, anchor} while open; items are {label, icon, run, danger,
- *  disabled, hint} or null for a divider; anchor is the element it was opened on. */
+/** {x, y, items, anchor, back} while open; items are {label, icon, run, danger,
+ *  disabled, hint} or null for a divider; anchor is the element it was opened
+ *  on, and back the one that has the focus once it closes. */
 export const contextMenu = writable(null);
 
 /** Opens the menu where the event happened — or, from the keyboard's menu
- *  key, which reports no pointer position, at the element itself. */
-export function openMenu(event, items) {
+ *  key, which reports no pointer position, at the element itself. `back` is
+ *  for an anchor that cannot have the focus, such as a row of a list. */
+export function openMenu(event, items, back = null) {
   event.preventDefault();
   event.stopPropagation();
   const anchor = event.currentTarget?.getBoundingClientRect ? event.currentTarget : null;
@@ -31,7 +33,7 @@ export function openMenu(event, items) {
     x = r.left + 12;
     y = r.top + 12;
   }
-  contextMenu.set({ x, y, items, anchor });
+  contextMenu.set({ x, y, items, anchor, back: back ?? anchor });
 }
 
 // The element a menu belongs to is marked data-menu-open while the menu is
@@ -43,14 +45,16 @@ export function openMenu(event, items) {
 // the menu had it, and would otherwise take it away with it, leaving nothing
 // in focus and the next key or button press with nowhere to start from.
 let marked = null;
+let after = null;
 contextMenu.subscribe((menu) => {
   const next = menu?.anchor ?? null;
   if (marked && marked !== next) {
     if (marked.dataset) delete marked.dataset.menuOpen;
-    if (!menu) giveFocusBack(marked);
+    if (!menu) giveFocusBack(after);
   }
   if (next?.dataset) next.dataset.menuOpen = '';
   marked = next;
+  after = menu?.back ?? null;
 });
 
 function giveFocusBack(el) {
