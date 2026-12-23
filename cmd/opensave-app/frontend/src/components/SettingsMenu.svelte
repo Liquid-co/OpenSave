@@ -21,6 +21,7 @@
   import { sectionStep } from '../lib/decklayout.js';
   import { navigate } from '../lib/stores.js';
   import { holdsDialog } from '../lib/dialogs.js';
+  import { giveFocusBack } from '../lib/focusback.js';
   import { dialogOut, slidingIndicator, rise } from '../lib/motion.js';
   import { backdropClose } from '../lib/backdrop.js';
   import Skeleton from './ui/Skeleton.svelte';
@@ -245,7 +246,12 @@
   }
   let panel;
   let sectionsEl;
+  // Closed, the menu gives the focus back to what opened it, as every dialog
+  // does; on the Deck, App.svelte puts it on the page that comes back.
+  let opener = null;
+  onDestroy(() => page || giveFocusBack(opener, panel));
   onMount(async () => {
+    opener = document.activeElement !== document.body ? document.activeElement : null;
     if (page) {
       await tick();
       focusSection();
