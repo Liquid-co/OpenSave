@@ -18,20 +18,11 @@
 
   const dispatch = createEventDispatcher();
   let open = false;
-  let group;
   let arrow;
   let width = 0;
-
-  // A press anywhere else closes it; a press on the arrow is the arrow's own
-  // toggle, not "outside", so the menu does not close and reopen.
-  function outside(e) {
-    if (open && !group?.contains(e.target)) open = false;
-  }
 </script>
 
-<svelte:window on:mousedown={outside} />
-
-<div class="split" class:primary class:open role="group" bind:this={group} bind:clientWidth={width}>
+<div class="split" class:primary class:open role="group" bind:clientWidth={width}>
   <button class="btn main" class:primary {disabled} {title} on:click={() => dispatch('click')}>
     {#if icon}<svelte:component this={icon} size={17} />{/if}{label}
   </button>

@@ -25,6 +25,7 @@
   import { rise, pop } from '../lib/motion.js';
 
   let transfersOpen = false;
+  let transfersButton;
 
   // Replaced by AppInfo() as soon as it answers; see FALLBACK_INFO.
   let version = 'dev';
@@ -72,7 +73,7 @@
 <svelte:window on:keydown={(e) => e.key === 'Escape' && (transfersOpen = false)} />
 
 {#if transfersOpen}
-  <TransfersPanel on:close={() => (transfersOpen = false)} />
+  <TransfersPanel control={transfersButton} on:close={() => (transfersOpen = false)} />
 {/if}
 
 <footer aria-label={$t('shell.status.label')}>
@@ -130,6 +131,7 @@
       </button>
     {/if}
     <button
+      bind:this={transfersButton}
       class="bar-item transfers"
       class:on={transfersOpen}
       class:moving={running.length > 0}

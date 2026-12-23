@@ -8,12 +8,15 @@
   // Upward when there is no room under the control — the last rows of a list —
   // and no taller than the room there is.
   //
+  // A press anywhere else closes it.
+  //
   // Keys: the arrows move between items, Home and End to either end, Enter
   // or Space chooses, Escape closes and gives focus back to the control.
   import { createEventDispatcher, onMount, tick } from 'svelte';
   import Check from 'lucide-svelte/icons/check';
   import { unfold } from '../../lib/motion.js';
   import { hangFrom } from '../../lib/pagesize.js';
+  import { pressElsewhere } from '../../lib/elsewhere.js';
 
   /** [{label, hint?, icon?, checked?, disabled?, danger?, run} | null (a rule)] */
   export let items = [];
@@ -83,6 +86,7 @@
     class="dropdown align-{align}"
     class:up
     use:holdsLayer
+    use:pressElsewhere={() => open && close(false)}
     role="menu"
     aria-label={label}
     tabindex="-1"

@@ -72,10 +72,6 @@
   $: liveName = first ? ($games[first.gameId]?.name ?? first.gameId) : '';
 
   let menuOpen = false;
-  let anchor;
-  const outside = (e) => {
-    if (menuOpen && !anchor?.contains(e.target)) menuOpen = false;
-  };
   $: menu = [
     ...(peer.hasNewerBuild && peer.status === 'online' && !$appUpdate
       ? [{ label: $t('devices.updateFromThis'), icon: Download, run: () => dispatch('update') }]
@@ -85,8 +81,6 @@
   ];
 </script>
 
-<svelte:window on:mousedown={outside} />
-
 <article class="card" class:wide class:problem={open} class:offline={where === 'offline'} class:live={!!first}>
   <header>
     <span class="tile where-{where}"><svelte:component this={isHandheld(peer.deviceType) ? Gamepad2 : Monitor} size={21} /></span>
@@ -94,7 +88,7 @@
       <h3 title={peer.name}>{peer.name}</h3>
       {#key where}<p class="state where-{where}" in:rise={{ y: 4 }}>{$t('devices.card.' + where)}</p>{/key}
     </div>
-    <div class="anchor" bind:this={anchor}>
+    <div class="anchor">
       <button class="more" class:on={menuOpen} aria-label={$t('devices.card.more', { name: peer.name })} aria-haspopup="menu" aria-expanded={menuOpen} on:click={() => (menuOpen = !menuOpen)}>
         <MoreHorizontal size={18} />
       </button>

@@ -26,6 +26,7 @@
   import LibraryViewOptions from './LibraryViewOptions.svelte';
   import { untrackGames } from '../../lib/gameactions.js';
   import { hangFrom } from '../../lib/pagesize.js';
+  import { pressElsewhere } from '../../lib/elsewhere.js';
   import { collections, collectionFilter, collectionChips, inCollection } from '../../lib/collections.js';
   import Star from 'lucide-svelte/icons/star';
   import LayoutGrid from 'lucide-svelte/icons/layout-grid';
@@ -64,7 +65,6 @@
   // The order, as a menu rather than a list box: each way to sort, the one in
   // use ticked, and reversing it at the foot.
   let sortOpen = false;
-  let sortAnchor;
   let sortWidth = 0;
   $: sortItems = [
     ...Object.keys(SORTS).map((id) => ({
@@ -87,12 +87,6 @@
     if (!viewOpen) viewHang = hangFrom(viewAnchor, VIEW_HEIGHT);
     viewOpen = !viewOpen;
   }
-  // A press outside either menu closes it; one inside, or on its own button,
-  // is left to them.
-  const sortOutside = (e) => {
-    if (sortOpen && !sortAnchor?.contains(e.target)) sortOpen = false;
-    if (viewOpen && !viewAnchor?.contains(e.target)) viewOpen = false;
-  };
 
   // Moving tiles to their new places is measured per tile; past this many it
   // is skipped and the grid simply redraws.
@@ -221,7 +215,6 @@
 </script>
 
 <svelte:window
-  on:mousedown={sortOutside}
   on:keydown={(e) => {
     if (e.key !== 'Escape') return;
     if (viewOpen) viewOpen = false;
@@ -283,7 +276,7 @@
       <Search size={14} />
       <input type="search" data-find placeholder={$t('home.library.searchPlaceholder')} bind:value={query} aria-label={$t('home.library.searchLabel')} />
     </label>
-    <div class="anchor" bind:this={sortAnchor} bind:clientWidth={sortWidth}>
+    <div class="anchor" bind:clientWidth={sortWidth}>
       <button
         class="tool"
         class:on={sortOpen}
@@ -304,7 +297,7 @@
         <span class="chev"><ChevronDown size={13} /></span>
       </button>
       {#if viewOpen}
-        <div class="view-panel" class:up={viewHang.up} style="max-height: {viewHang.room}px" role="dialog" aria-label={$t('home.library.viewLabel')} transition:unfold={{ origin: viewHang.up ? 'bottom right' : 'top right', y: viewHang.up ? 6 : -6 }}>
+        <div class="view-panel" use:pressElsewhere={() => (viewOpen = false)} class:up={viewHang.up} style="max-height: {viewHang.room}px" role="dialog" aria-label={$t('home.library.viewLabel')} transition:unfold={{ origin: viewHang.up ? 'bottom right' : 'top right', y: viewHang.up ? 6 : -6 }}>
           <div class="view-head">
             <span class="view-title">{$t('home.library.viewLabel')}</span>
             <span class="view-hint">{$t('home.library.viewHint')}</span>

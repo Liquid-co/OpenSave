@@ -1,11 +1,13 @@
 <script>
   // A colour wheel for picking any accent: hue around the circle, saturation
   // out from the centre, brightness on the slider below. Shown in a popover by
-  // the Appearance section; says what was picked through on:pick, or on:close.
+  // the Appearance section and the theme editor. on:pick says what was chosen;
+  // on:close, that it was left instead: Escape, or a press anywhere else.
   import { createEventDispatcher, onMount, tick } from 'svelte';
   import { hsvToHex, hexToHsv, normalizeHex, onAccent } from '../../lib/appearance.js';
   import { t } from '../../lib/i18n.js';
   import { boxOf, hangFrom, scrollerOf } from '../../lib/pagesize.js';
+  import { pressElsewhere } from '../../lib/elsewhere.js';
 
   export let initial = '#8a63f4';
   /** Which edge of its button the wheel lines up with. */
@@ -81,7 +83,7 @@
   }
 </script>
 
-<div class="wheel-pop align-{align}" class:up={hang?.up} style:max-height={hang ? `${hang.room}px` : null} bind:this={pop} role="dialog" tabindex="-1" aria-label={$t('colourWheel.aria')} on:keydown={popKey}>
+<div class="wheel-pop align-{align}" use:pressElsewhere={() => dispatch('close')} class:up={hang?.up} style:max-height={hang ? `${hang.room}px` : null} bind:this={pop} role="dialog" tabindex="-1" aria-label={$t('colourWheel.aria')} on:keydown={popKey}>
   <div
     class="wheel"
     bind:this={wheel}

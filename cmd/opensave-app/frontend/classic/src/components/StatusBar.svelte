@@ -9,6 +9,7 @@
   import TransfersPanel from './TransfersPanel.svelte';
 
   let transfersOpen = false;
+  let transfersButton;
   import { native } from '../lib/api.js';
   import AboutModal from './AboutModal.svelte';
   import { paletteOpen } from '../lib/shortcuts.js';
@@ -54,7 +55,7 @@
 <svelte:window on:keydown={(e) => e.key === 'Escape' && (transfersOpen = false)} />
 
 {#if transfersOpen}
-  <TransfersPanel on:close={() => (transfersOpen = false)} />
+  <TransfersPanel control={transfersButton} on:close={() => (transfersOpen = false)} />
 {/if}
 
 <footer>
@@ -80,6 +81,7 @@
     {/if}
     <span>{$t('statusBar.devicesOnline', { n: onlinePeers })}</span>
     <button
+      bind:this={transfersButton}
       class="bar-btn"
       class:on={transfersOpen}
       on:click={() => (transfersOpen = !transfersOpen)}

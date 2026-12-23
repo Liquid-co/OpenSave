@@ -20,9 +20,13 @@
   import { timeAgoParts } from '../lib/timeago.js';
   import { amountLabel, speedLabel, withNames } from '../lib/transfers.js';
   import { unfold } from '../lib/motion.js';
+  import { pressElsewhere } from '../lib/elsewhere.js';
   import CoverImage from './CoverImage.svelte';
   // Aliased: each transfer below is named t, which would shadow the store.
   import { t as i18n } from '../lib/i18n.js';
+
+  /** The button it opened from; a press anywhere but there or here closes it. */
+  export let control;
 
   const dispatch = createEventDispatcher();
   let data = null;
@@ -72,7 +76,7 @@
   }
 </script>
 
-<div class="panel" role="dialog" aria-label={$i18n('transfers.title')} transition:unfold={{ origin: 'bottom right', y: 6 }}>
+<div class="panel" use:pressElsewhere={{ close: () => dispatch('close'), control }} role="dialog" aria-label={$i18n('transfers.title')} transition:unfold={{ origin: 'bottom right', y: 6 }}>
   <div class="top">
     <span class="tile" class:moving={shown.active.length}><ArrowDownUp size={18} /></span>
     <div class="top-text">

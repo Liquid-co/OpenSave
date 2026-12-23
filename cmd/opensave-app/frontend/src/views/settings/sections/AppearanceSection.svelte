@@ -63,17 +63,13 @@
   $: sidebarOptions = SIDEBAR_MODES.map((id) => ({ id, label: $t('shell.sidebar.' + id) }));
 
   // The colour wheel, open beside its button until a colour is added or it
-  // is dismissed: Escape, or a click anywhere else.
+  // is dismissed: Escape, or a press anywhere else (AccentWheel).
   let wheelOpen = false;
-  let pickerEl;
   const addColour = (e) => {
     appearance.update((v) => withCustomAccent(v, e.detail));
     wheelOpen = false;
   };
   const removeColour = (hex) => appearance.update((v) => withoutCustomAccent(v, hex));
-  function outside(e) {
-    if (wheelOpen && pickerEl && !pickerEl.contains(e.target)) wheelOpen = false;
-  }
 
   // The way back to the classic interface (cmd/opensave-app/interface.go),
   // while this one is being tried. Offered only in the app, and only in a
@@ -93,7 +89,7 @@
   }
 </script>
 
-<svelte:window on:pointerdown={outside} on:keydown={(e) => wheelOpen && e.key === 'Escape' && (e.stopPropagation(), (wheelOpen = false))} />
+<svelte:window on:keydown={(e) => wheelOpen && e.key === 'Escape' && (e.stopPropagation(), (wheelOpen = false))} />
 
 {#if editing}
   <ThemeEditor theme={editing.theme} isNew={editing.isNew} on:done={() => (editing = null)} />
@@ -179,7 +175,7 @@
           </button>
         </span>
       {/each}
-      <span class="picker" bind:this={pickerEl}>
+      <span class="picker">
         <button
           class="swatch wheel-button"
           aria-label={$t('settings.appearance.pickAnyColour')}

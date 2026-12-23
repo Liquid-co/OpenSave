@@ -44,12 +44,6 @@
   let device = '';
   let periodOpen = false;
   let deviceOpen = false;
-  let periodAnchor;
-  let deviceAnchor;
-  const outside = (e) => {
-    if (periodOpen && !periodAnchor?.contains(e.target)) periodOpen = false;
-    if (deviceOpen && !deviceAnchor?.contains(e.target)) deviceOpen = false;
-  };
 
   // ── The report, reaching back to the start of the period ──
   // A page at a time, up to ten (5,000 things): past that the counts say
@@ -149,18 +143,16 @@
   }
 </script>
 
-<svelte:window on:mousedown={outside} />
-
 <div class="head">
   <h1 class="page-title">{$i18n('sidebar.nav.activity')}</h1>
   <div class="filters">
-    <div class="anchor" bind:this={deviceAnchor}>
+    <div class="anchor">
       <button class="tool" class:on={deviceOpen} aria-haspopup="menu" aria-expanded={deviceOpen} on:click={() => (deviceOpen = !deviceOpen)}>
         <MonitorSmartphone size={15} />{device || $i18n('activity.devicesAll')}<span class="chev"><ChevronDown size={13} /></span>
       </button>
       <Dropdown items={deviceItems} bind:open={deviceOpen} label={$i18n('activity.deviceLabel')} />
     </div>
-    <div class="anchor" bind:this={periodAnchor}>
+    <div class="anchor">
       <button class="tool" class:on={periodOpen} aria-haspopup="menu" aria-expanded={periodOpen} on:click={() => (periodOpen = !periodOpen)}>
         <CalendarRange size={15} />{$i18n('activity.period.' + period)}<span class="chev"><ChevronDown size={13} /></span>
       </button>

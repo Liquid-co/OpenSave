@@ -10,6 +10,7 @@
   import { api } from '../lib/api.js';
   import { games, syncActivity, navigate } from '../lib/stores.js';
   import { timeAgoParts } from '../lib/timeago.js';
+  import { pressElsewhere } from '../lib/elsewhere.js';
   import { amountLabel, peerLabel, speedLabel, withNames } from '../lib/transfers.js';
   // Aliased: each recent transfer below is also named t, which would
   // shadow the store and break $t inside the list.
@@ -22,6 +23,9 @@
     const { kind, ...params } = p;
     return { key: 'timeAgo.' + kind, params };
   };
+
+  /** The button it opened from; a press anywhere but there or here closes it. */
+  export let control;
 
   const dispatch = createEventDispatcher();
   let data = null;
@@ -57,7 +61,7 @@
   }
 </script>
 
-<div class="panel" role="dialog" aria-label={$i18n('transfers.title')}>
+<div class="panel" use:pressElsewhere={{ close: () => dispatch('close'), control }} role="dialog" aria-label={$i18n('transfers.title')}>
   <div class="head">
     <h3>{$i18n('transfers.title')}</h3>
     <button class="btn small ghost icon" aria-label={$i18n('common.close')} title={$i18n('common.close')} on:click={() => dispatch('close')}><X size={14} /></button>
