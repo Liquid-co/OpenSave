@@ -157,7 +157,9 @@ All notable changes to OpenSave are documented here. This project adheres to
   the tray, and an Xbox controller on the Xbox Wireless Adapter turned itself
   off a moment after every reconnection (GitHub #191). The controller is now
   read only while OpenSave is the window in use, and not at all with
-  controller navigation set to Off.
+  controller navigation set to Off. On Windows the app now also reads Xbox
+  controllers itself, as games do, instead of leaving it to the web view its
+  window is drawn with, which holds on to them until OpenSave quits.
 - **The Decky plugin names its repository.** Its `package.json` now says where
   the plugin comes from, which plugin stores such as DeckyHub read to know
   whose release it is (GitHub #183); a release checks that it is there.

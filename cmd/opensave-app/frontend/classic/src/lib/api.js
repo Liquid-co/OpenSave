@@ -204,6 +204,12 @@ export const native = {
   // Whether a full-screen game or presentation is running (Windows asks the
   // OS; elsewhere, and in a browser, never).
   userBusy: () => app()?.UserBusy?.() ?? Promise.resolve(false),
+  // The controllers, as the app reads them; null in a browser, which hands
+  // them to the page itself (lib/padsource.js).
+  controller: () => {
+    if (!app()?.WatchController || !window.runtime?.EventsOn) return null;
+    return { watch: (on) => app().WatchController(on), hear: (fn) => window.runtime.EventsOn('controller', fn) };
+  },
   // The native window's colour behind the page (Wails runtime; absent in a browser).
   setWindowBackground: (r, g, b) => globalThis.runtime?.WindowSetBackgroundColour?.(r, g, b, 255),
   // Which interface the window shows and which the app has, as

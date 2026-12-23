@@ -46,11 +46,17 @@ type App struct {
 
 	// ui is the classic interface or the new one (interface.go).
 	ui *interfaces
+
+	// pads reads controllers for the page where the browser engine should not
+	// (pads.go).
+	pads *padWatcher
 }
 
 // NewApp creates the App shell (daemon boots in startup).
 func NewApp() *App {
-	return &App{ready: make(chan struct{})}
+	a := &App{ready: make(chan struct{})}
+	a.pads = newPadWatcher(a.tellController)
+	return a
 }
 
 // startupWait is how long the window waits for startup before saying it is
@@ -210,6 +216,7 @@ func (a *App) onSecondInstanceLaunch(data options.SecondInstanceData) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.pads.watch(false)
 	a.stopTray()
 	if a.server != nil {
 		a.server.Stop()

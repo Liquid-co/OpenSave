@@ -4,6 +4,7 @@
   import { initApi, connectWS, native } from './lib/api.js';
   import { applyMessage, wsConnected, view, appUpdate, toast, showAbout, cloudOffers, newGames, navigate, settings, games, availableUpdate } from './lib/stores.js';
   import { startController, controllerOn, padUsed, pageStep } from './lib/controller.js';
+  import { padSource } from './lib/padsource.js';
   import { startFocusRing } from './lib/focusring.js';
   import { appearance } from './lib/appearance.js';
   import { locale, resolveLocale, t } from './lib/i18n.js';
@@ -99,6 +100,7 @@
     controller = startController({
       isOn: () => controllerActive,
       wantsPad: () => $appearance.controller !== 'off',
+      pads: padSource(native.controller()),
       actions: {
         back: () => $view.name !== 'home' && navigate('home'),
         menu: (el) => el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),

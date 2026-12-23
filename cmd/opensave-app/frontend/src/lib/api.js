@@ -211,6 +211,12 @@ export const native = {
   // Whether a full-screen game or presentation is running (Windows asks the
   // OS; elsewhere, and in a browser, never).
   userBusy: () => app()?.UserBusy?.() ?? Promise.resolve(false),
+  // The controllers, as the app reads them; null in a browser, which hands
+  // them to the page itself (lib/padsource.js).
+  controller: () => {
+    if (!app()?.WatchController || !window.runtime?.EventsOn) return null;
+    return { watch: (on) => app().WatchController(on), hear: (fn) => window.runtime.EventsOn('controller', fn) };
+  },
   // The accent colour picked in the operating system, "#rrggbb", or '' where
   // there is none to read (only Windows, and never in a browser).
   systemAccent: () => app()?.SystemAccent?.() ?? Promise.resolve(''),

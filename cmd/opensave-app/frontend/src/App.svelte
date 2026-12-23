@@ -6,6 +6,7 @@
   import { applyMessage, wsConnected, view, toast, showAbout, cloudOffers, navigate, settings, games, availableUpdate, lookEvent } from './lib/stores.js';
   import { justUpdated, updateNotice } from './lib/update.js';
   import { startController, controllerOn, padUsed, pageStep } from './lib/controller.js';
+  import { padSource } from './lib/padsource.js';
   import { deckLayoutOn, deckOn, deckTabStep, gameTabStep, needsYouOpen, sectionStep, typing, isTextField, scrollerOf } from './lib/decklayout.js';
   import { openDialogs, openLayers } from './lib/dialogs.js';
   import { closeSettings } from './lib/settingsmenu.js';
@@ -126,6 +127,7 @@
     controller = startController({
       isOn: () => controllerActive,
       wantsPad: () => $appearance.controller !== 'off',
+      pads: padSource(native.controller()),
       actions: {
         back: () => $view.name !== 'home' && navigate('home'),
         // On a game's page on the Deck, X is that game's options and Y takes

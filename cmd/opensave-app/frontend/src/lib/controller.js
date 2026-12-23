@@ -13,6 +13,7 @@
 import { get, writable } from 'svelte/store';
 import { LAYERS, moveFocus } from './spatial.js';
 import { isTyping, PAGES } from './shortcuts.js';
+import { browserPads } from './padsource.js';
 
 export const CONTROLLER_MODES = { auto: 'Automatic', on: 'On', off: 'Off' };
 
@@ -46,7 +47,7 @@ const STICK = 0.6;
  * stops it, whose `wake()` checks again whether to read the pad (call it when
  * `wantsPad()` may have changed).
  */
-export function startController({ isOn, wantsPad = () => true, actions, win = globalThis.window, doc = globalThis.document }) {
+export function startController({ isOn, wantsPad = () => true, actions, win = globalThis.window, doc = globalThis.document, pads = browserPads(win) }) {
   if (!win) return Object.assign(() => {}, { wake() {} });
 
   // What is moving focus: the pad or the arrow keys, or a pointer. The focus
@@ -83,25 +84,21 @@ export function startController({ isOn, wantsPad = () => true, actions, win = gl
     return true;
   }
 
-  // The pad is polled while one is connected: the Gamepad API has no events
-  // for buttons, only for arrival and departure.
+  // The pad is polled while one is connected: `pads` tells of one arriving,
+  // not of what is pressed on it.
   //
   // And only while OpenSave is the window in use, and a controller can do
-  // something in it. The Gamepad API goes on reporting presses with another
-  // window in front, so a game played beside or over OpenSave drove it too;
-  // and reading the pad at all while in the tray kept the Windows gamepad
-  // stack busy: an Xbox controller on the Xbox Wireless Adapter powered itself
-  // off a moment after every reconnection while OpenSave ran in the
-  // background (GitHub #191). So with OpenSave not in front, or controller
-  // navigation off, the polling stops and so does listening for a pad to
-  // arrive; both start again when OpenSave comes back.
+  // something in it. Presses are reported with another window in front too, so
+  // a game played beside or over OpenSave drove it as well; and an Xbox
+  // controller on the Xbox Wireless Adapter powered itself off a moment after
+  // every reconnection while OpenSave read it in the background (GitHub #191,
+  // see padsource.js). So with OpenSave not in front, or controller navigation
+  // off, the polling stops and so does waiting for a pad to arrive; both start
+  // again when OpenSave comes back.
   let frame = 0;
-  let listening = false;
   // The first frame after coming back: what is down then was pressed
   // elsewhere, and is taken as held, not as a new press.
   let resumed = false;
-  // Whether the pad has been read at all (see sleep).
-  let readOnce = false;
   const held = new Map(); // button -> {since, last}
   const wanted = () => doc.hasFocus() && doc.visibilityState !== 'hidden' && wantsPad();
   function pressed(pad, b) {
@@ -126,10 +123,8 @@ export function startController({ isOn, wantsPad = () => true, actions, win = gl
     frame = 0;
     if (!wanted()) return sleep();
     frame = win.requestAnimationFrame(poll);
-    readOnce = true;
-    const pads = win.navigator.getGamepads?.() ?? [];
-    const pad = [...pads].find((p) => p && p.connected);
-    if (!pad) return;
+    const pad = pads.read().find((p) => p && p.connected);
+    if (!pad) return held.clear();
     const down = new Set();
     const stick = stickDir(pad);
     for (const dir of ['up', 'down', 'left', 'right']) {
@@ -216,39 +211,23 @@ export function startController({ isOn, wantsPad = () => true, actions, win = gl
       actions.scroll?.(Math.sign(ry) * Math.round(tilt * tilt * SCROLL_MAX + 2));
     }
   }
-  const connect = () => {
-    if (!frame && wanted()) frame = win.requestAnimationFrame(poll);
+  const arrived = (already) => {
+    if (frame || !wanted()) return;
+    resumed = already;
+    frame = win.requestAnimationFrame(poll);
   };
-  // Stopping the polling here is not all: the browser engine reads the pad on
-  // its own for a page that has asked for one, and a page that has ever read
-  // it is read again whenever it becomes visible, listener or not. What tells
-  // it to stop is the page's last gamepad listener being removed — so when
-  // there is none to remove, one is added and removed again.
-  const nothing = () => {};
   function sleep() {
-    if (listening) {
-      win.removeEventListener('gamepadconnected', connect);
-    } else if (readOnce) {
-      win.addEventListener('gamepadconnected', nothing);
-      win.removeEventListener('gamepadconnected', nothing);
-    }
-    listening = false;
-    // What was down is forgotten too: the pad may come back through
-    // gamepadconnected rather than wake(), and a press remembered from before
-    // would swallow a new one, or repeat a direction at once.
+    pads.stop();
+    // What was down is forgotten too: the pad may arrive again rather than be
+    // there already on coming back, and a press remembered from before would
+    // swallow a new one, or repeat a direction at once.
     held.clear();
     if (frame) win.cancelAnimationFrame(frame);
     frame = 0;
   }
   function wake() {
     if (!wanted()) return sleep();
-    if (!listening) win.addEventListener('gamepadconnected', connect);
-    listening = true;
-    readOnce = true;
-    if (!frame && [...(win.navigator.getGamepads?.() ?? [])].some(Boolean)) {
-      resumed = true;
-      frame = win.requestAnimationFrame(poll);
-    }
+    pads.start(arrived);
   }
   win.addEventListener('focus', wake);
   win.addEventListener('blur', sleep);
