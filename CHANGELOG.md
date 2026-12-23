@@ -67,6 +67,12 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **The Decky plugin names its repository.** Its `package.json` now says where
   the plugin comes from, which plugin stores such as DeckyHub read to know
   whose release it is (GitHub #183); a release checks that it is there.
+- **`--help` after a command only explains it.** Most commands did not know
+  the flag and went ahead: `opensave daemon --help` started a daemon,
+  `opensave remove <game> --help` stopped tracking the game, and `opensave
+  prune --help` removed the snapshots over your limits. It now prints how that
+  one command is used and does nothing else; `opensave help <command>` does
+  the same.
 - **The CLI's banner shows on a light terminal.** Its "Open" was drawn in a
   fixed near-white and vanished on a light background; it now uses the
   terminal's own text colour.

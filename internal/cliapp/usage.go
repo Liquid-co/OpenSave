@@ -2,6 +2,7 @@ package cliapp
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 )
@@ -143,7 +144,72 @@ func printUsage() {
 		}
 	}
 
-	fmt.Printf("\n  %s\n\n", faint("Add --json to any command for machine-readable output."))
+	fmt.Printf("\n  %s\n", faint("opensave <command> --help explains one command, and does nothing else."))
+	fmt.Printf("  %s\n\n", faint("Add --json to any command for machine-readable output."))
+}
+
+// asksForHelp reports whether --help or -h was given to a command. What comes
+// after a "--" is another program's command line (`opensave wrap`), so a
+// --help there is for that one.
+func asksForHelp(args []string) bool {
+	for _, a := range args {
+		switch a {
+		case "--":
+			return false
+		case "--help", "-h":
+			return true
+		}
+	}
+	return false
+}
+
+// longHelp is the help of the commands that have more to say than the
+// reference does.
+var longHelp = map[string]func(){
+	"backup":   func() { fmt.Println(backupUsage) },
+	"install":  printInstallUsage,
+	"offers":   func() { fmt.Println(offersUsage) },
+	"pause":    func() { fmt.Println(pauseUsage) },
+	"relocate": func() { fmt.Println(relocateUsage) },
+	"update":   func() { fmt.Println(updateUsage) },
+	"wrap":     func() { _, _ = os.Stdout.WriteString(wrapUsage + "\n") },
+}
+
+// printCommandHelp says how one command is used, and does nothing else.
+// Returns the exit code: 1 when there is no such command.
+func printCommandHelp(name string) int {
+	if name == "collections" { // the other spelling Run takes
+		name = "collection"
+	}
+	if long := longHelp[name]; long != nil {
+		long()
+		return 0
+	}
+	var entries []commandEntry
+	width := 0
+	for _, g := range commandGroups {
+		for _, e := range g.entries {
+			if strings.Fields(e.usage)[0] == name {
+				entries = append(entries, e)
+				width = max(width, displayWidth(e.usage))
+			}
+		}
+	}
+	if len(entries) == 0 && !strings.HasPrefix(name, "-") && name != "help" {
+		fmt.Fprintf(os.Stderr, "unknown command %q\n", name)
+		printUsage()
+		return 1
+	}
+	if len(entries) == 0 {
+		printUsage()
+		return 0
+	}
+	fmt.Println()
+	for _, e := range entries {
+		fmt.Printf("  %s %s\n", padRight(accent("opensave "+e.usage), width+11), faint(e.desc))
+	}
+	fmt.Printf("\n  %s\n\n", faint("Every command: opensave --help"))
+	return 0
 }
 
 // commandNames returns every top-level command word, derived from the groups

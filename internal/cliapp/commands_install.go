@@ -10,6 +10,21 @@ import (
 	"golang.org/x/term"
 )
 
+func printInstallUsage() {
+	fmt.Println("Usage: opensave install [--dir <directory>]")
+	fmt.Println("       opensave install --uninstall [--dir <directory>] [--yes]")
+	fmt.Println()
+	fmt.Println("Copies this binary to a permanent location and adds it to your PATH,")
+	fmt.Println("so `opensave` works from any terminal.")
+	fmt.Println()
+	fmt.Println("  --dir <directory>   install here instead of the default")
+	fmt.Println("  --uninstall         remove it again, and take it back off PATH")
+	fmt.Println("  --yes               do not ask (for scripts and the app's uninstaller)")
+	fmt.Println()
+	fmt.Println("Uninstalling removes only this tool. Your games, snapshots and")
+	fmt.Println("settings live elsewhere and are never touched.")
+}
+
 // cmdInstall copies this binary somewhere permanent and puts that directory
 // on the user's PATH, so `opensave` works from any new terminal.
 //
@@ -41,18 +56,7 @@ func cmdInstall(args []string) int {
 			dir = args[i+1]
 			i++
 		case "--help", "-h":
-			fmt.Println("Usage: opensave install [--dir <directory>]")
-			fmt.Println("       opensave install --uninstall [--dir <directory>] [--yes]")
-			fmt.Println()
-			fmt.Println("Copies this binary to a permanent location and adds it to your PATH,")
-			fmt.Println("so `opensave` works from any terminal.")
-			fmt.Println()
-			fmt.Println("  --dir <directory>   install here instead of the default")
-			fmt.Println("  --uninstall         remove it again, and take it back off PATH")
-			fmt.Println("  --yes               do not ask (for scripts and the app's uninstaller)")
-			fmt.Println()
-			fmt.Println("Uninstalling removes only this tool. Your games, snapshots and")
-			fmt.Println("settings live elsewhere and are never touched.")
+			printInstallUsage()
 			return 0
 		default:
 			fmt.Fprintf(os.Stderr, "error: unknown option %q\n", args[i])

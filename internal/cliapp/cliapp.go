@@ -43,6 +43,13 @@ func Run(args []string) int {
 
 	cmd, rest := args[0], args[1:]
 
+	// Asked how a command works, before any command is run: one that does not
+	// know --help ignores it and goes ahead. `opensave prune --help` deleted
+	// snapshots, and `opensave daemon --help` started a daemon.
+	if asksForHelp(rest) {
+		return printCommandHelp(cmd)
+	}
+
 	// These talk to the running daemon (or manage it) rather than opening the
 	// database, so they must not construct a second daemon — doing so would
 	// contend for the same SQLite file and the same port.
@@ -114,6 +121,9 @@ func Run(args []string) int {
 	case "version", "--version", "-v":
 		return cmdVersion(rest)
 	case "help", "--help", "-h":
+		if len(rest) > 0 {
+			return printCommandHelp(rest[0])
+		}
 		printUsage()
 		return 0
 	}

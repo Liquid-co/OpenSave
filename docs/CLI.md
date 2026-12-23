@@ -6,6 +6,7 @@ back, manage cloud backup. A headless server or a Steam Deck living in Game
 Mode never needs the window.
 
 - **Every command in one screen:** `opensave --help`
+- **One command:** `opensave <command> --help`, which only explains it
 - **Full reference page:** `man opensave` (Linux tarball), or
   [`packaging/man/opensave.1`](../packaging/man/opensave.1)
 - **This guide:** how the pieces fit together, and the sequences for actual
