@@ -178,7 +178,10 @@ All notable changes to OpenSave are documented here. This project adheres to
   folder for saves that arrive and on Untrack all promised something else than
   what happens. And before a game's copies are deleted from the cloud, OpenSave
   says that your other devices' copies of it go too, as they always did.
-- **Questions in Chinese have a Chinese Cancel button.**
+- **Enter on Cancel cancels.** With the keyboard on the Cancel button of a
+  question, such as whether to delete a snapshot, Enter answered yes. The
+  keyboard now also goes back to where it was once the question is answered,
+  and in Chinese the button is no longer in English.
 
 ## [2.5.0] — 2026-11-30
 

@@ -3,17 +3,28 @@
   import { dialogOut } from '../lib/motion.js';
   import { confirmRequest, answerConfirm } from '../lib/stores.js';
   import { backdropClose } from '../lib/backdrop.js';
+  import { answerFor } from '../lib/answerkeys.js';
+  import { giveFocusBack } from '../lib/focusback.js';
 
   let confirmBtn;
+  let panel;
 
   // Focus the primary action as soon as the dialog appears so Enter/Escape
   // work immediately, like a native dialog would.
   $: if ($confirmRequest && confirmBtn) confirmBtn.focus();
 
+  // Answered, the question gives the focus back to what asked it.
+  function givesFocusBack(node) {
+    const opener = document.activeElement !== document.body ? document.activeElement : null;
+    return { destroy: () => giveFocusBack(opener, node) };
+  }
+
   function onKeydown(e) {
     if (!$confirmRequest) return;
-    if (e.key === 'Escape') answerConfirm(false);
-    if (e.key === 'Enter') answerConfirm(true);
+    const answer = answerFor(e.key, panel, document.activeElement);
+    if (answer === null) return;
+    e.preventDefault();
+    answerConfirm(answer);
   }
 </script>
 
@@ -21,7 +32,7 @@
 
 {#if $confirmRequest}
   <div class="backdrop" use:backdropClose={() => answerConfirm(false)} role="presentation" out:dialogOut|global>
-    <div class="modal card" role="alertdialog" aria-modal="true" use:holdsDialog aria-label={$confirmRequest.title}>
+    <div class="modal card" bind:this={panel} role="alertdialog" aria-modal="true" use:holdsDialog use:givesFocusBack aria-label={$confirmRequest.title}>
       <h3>{$confirmRequest.title}</h3>
       <p class="message">{$confirmRequest.message}</p>
       <div class="actions">
