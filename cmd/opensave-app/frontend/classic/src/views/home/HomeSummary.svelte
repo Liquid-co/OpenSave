@@ -99,10 +99,14 @@
       return syncing.length === 1
         ? { key: 'home.summaryLine.syncingOne', params: { name: syncing[0].game.name } }
         : { key: 'home.summaryLine.syncingMany', params: { count: syncing.length } };
-    if (failed.length > 0)
+    if (failed.length > 0) {
+      const again = failed.filter((r) => !r.status.refused);
+      if (again.length === 1) return { key: 'home.summaryLine.failedOne', params: { name: again[0].game.name } };
+      if (again.length > 1) return { key: 'home.summaryLine.failedMany', params: { count: again.length } };
       return failed.length === 1
-        ? { key: 'home.summaryLine.failedOne', params: { name: failed[0].game.name } }
-        : { key: 'home.summaryLine.failedMany', params: { count: failed.length } };
+        ? { key: 'home.summaryLine.refusedOne', params: { name: failed[0].game.name } }
+        : { key: 'home.summaryLine.refusedMany', params: { count: failed.length } };
+    }
     if (damaged.length > 0)
       return damaged.length === 1
         ? { key: 'home.summaryLine.damagedOne', params: { name: damaged[0].name } }

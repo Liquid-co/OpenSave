@@ -16,7 +16,7 @@ import { playLength } from './format.js';
  * @param {object} [ctx.activity] This game's syncActivity entry.
  * @param {boolean} [ctx.conflicted] A conflict for this game is waiting.
  * @param {number} [ctx.now]
- * @returns {{state: string, label: string, tone: 'warn'|'busy'|'playing'|'ok'|'muted'}}
+ * @returns {{state: string, label: string, tone: 'warn'|'busy'|'playing'|'ok'|'muted', refused?: boolean}}
  */
 export function gameStatus(game, { peers = {}, activity, conflicted = false, now = Date.now() } = {}) {
   // Before anything else: with its folder gone nothing else about it can
@@ -37,7 +37,9 @@ export function gameStatus(game, { peers = {}, activity, conflicted = false, now
   if (activity?.state === 'running') {
     return { state: 'syncing', label: `Syncing ${activity.percentage ?? 0}%`, tone: 'busy' };
   }
-  if (activity?.state === 'error') return { state: 'error', label: 'Last sync failed', tone: 'warn' };
+  // Refused: one file on one device, a folder on the other. Unlike any other
+  // failure it isn't put right by trying again (stores.js, 'sync-error').
+  if (activity?.state === 'error') return { state: 'error', label: 'Last sync failed', tone: 'warn', ...(activity.reason === 'shape' && { refused: true }) };
   if (game.autoSync === false) return { state: 'paused', label: 'Auto-sync off', tone: 'muted' };
 
   if (Object.keys(peers).length > 0) {

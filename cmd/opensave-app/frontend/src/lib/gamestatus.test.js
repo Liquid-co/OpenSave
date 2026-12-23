@@ -28,6 +28,11 @@ describe('gameStatus', () => {
     expect(gameStatus(game(), { activity: { state: 'error' }, now }).state).toBe('error');
   });
 
+  it('tells a save that was refused from one that is tried again', () => {
+    expect(gameStatus(game(), { activity: { state: 'error', reason: 'shape' }, now })).toMatchObject({ state: 'error', refused: true });
+    expect(gameStatus(game(), { activity: { state: 'error', error: 'offline' }, now }).refused).toBeUndefined();
+  });
+
   it('says auto-sync is off rather than reporting a stale sync time', () => {
     const g = game({ autoSync: false, lastSyncedWith: { p1: minsAgo(3) } });
     expect(gameStatus(g, { peers: { p1: {} }, now }).state).toBe('paused');

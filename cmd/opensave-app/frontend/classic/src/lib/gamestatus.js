@@ -16,7 +16,7 @@ import { playLength } from './format.js';
  * @param {object} [ctx.activity] This game's syncActivity entry.
  * @param {boolean} [ctx.conflicted] A conflict for this game is waiting.
  * @param {number} [ctx.now]
- * @returns {{state: string, label: string, tone: 'warn'|'busy'|'playing'|'ok'|'muted'}}
+ * @returns {{state: string, label: string, tone: 'warn'|'busy'|'playing'|'ok'|'muted', refused?: boolean}}
  */
 export function gameStatus(game, { peers = {}, activity, conflicted = false, now = Date.now() } = {}) {
   // Before anything else: with its folder gone nothing else about it can
@@ -37,7 +37,9 @@ export function gameStatus(game, { peers = {}, activity, conflicted = false, now
   if (activity?.state === 'running') {
     return { state: 'syncing', label: `Syncing ${activity.percentage ?? 0}%`, tone: 'busy' };
   }
-  if (activity?.state === 'error') return { state: 'error', label: 'Last sync failed', tone: 'warn' };
+  // Refused: one file on one device, a folder on the other. Unlike any other
+  // failure it isn't put right by trying again (stores.js, 'sync-error').
+  if (activity?.state === 'error') return { state: 'error', label: 'Last sync failed', tone: 'warn', ...(activity.reason === 'shape' && { refused: true }) };
   if (game.autoSync === false) return { state: 'paused', label: 'Auto-sync off', tone: 'muted' };
 
   if (Object.keys(peers).length > 0) {
@@ -114,12 +116,17 @@ export function librarySummary(rows) {
     };
   }
   if (failed.length > 0) {
+    const again = failed.filter((r) => !r.status.refused);
     return {
       tone: 'warn',
       headline:
-        failed.length === 1
-          ? `The last sync of ${failed[0].game.name} failed — it will try again`
-          : `${failed.length} syncs failed — they will try again`
+        again.length === 1
+          ? `The last sync of ${again[0].game.name} failed — it will try again`
+          : again.length > 1
+            ? `${again.length} syncs failed — they will try again`
+            : failed.length === 1
+              ? `${failed[0].game.name} wasn't synced: a file on one device, a folder on the other`
+              : `${failed.length} games weren't synced: a file on one device, a folder on the other`
     };
   }
   if (damaged.length > 0) {

@@ -1436,6 +1436,8 @@
   "home.summaryLine.syncingMany": "Syncing {count} games…",
   "home.summaryLine.failedOne": "The last sync of {name} failed — it will try again",
   "home.summaryLine.failedMany": "{count} syncs failed — they will try again",
+  "home.summaryLine.refusedOne": "{name} wasn't synced: a file on one device, a folder on the other",
+  "home.summaryLine.refusedMany": "{count} games weren't synced: a file on one device, a folder on the other",
   "home.summaryLine.damagedOne": "A snapshot of {name} can't be restored",
   "home.summaryLine.damagedMany": "{count} snapshots can't be restored",
   "home.summaryLine.emptyOne": "{count} game has no snapshot yet",

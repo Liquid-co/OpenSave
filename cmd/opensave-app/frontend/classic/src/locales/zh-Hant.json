@@ -1259,6 +1259,8 @@
   "home.summaryLine.syncingMany": "正在同步 {count} 個遊戲…",
   "home.summaryLine.failedOne": "{name} 的上次同步失敗——它會自動重試",
   "home.summaryLine.failedMany": "{count} 次同步失敗——它們會自動重試",
+  "home.summaryLine.refusedOne": "{name} 未同步：一台裝置上是檔案，另一台上是資料夾",
+  "home.summaryLine.refusedMany": "{count} 個遊戲未同步：一台裝置上是檔案，另一台上是資料夾",
   "home.summaryLine.damagedOne": "{name} 有一個快照無法恢復",
   "home.summaryLine.damagedMany": "{count} 個快照無法恢復",
   "home.summaryLine.emptyOne": "{count} 個遊戲還沒有快照",

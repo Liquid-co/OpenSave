@@ -227,7 +227,7 @@ func (e *Engine) noteShapeClash(gameID, gameName string, peer Peer, why string) 
 	}
 	// The toast shows a line of it; the activity log has the rest.
 	if e.Progress.OnSyncError != nil {
-		e.Progress.OnSyncError(gameID, ProgressEvent{PeerName: peer.Name,
+		e.Progress.OnSyncError(gameID, ProgressEvent{PeerName: peer.Name, Reason: ReasonShape,
 			Error: "it is one file on one device and a folder of other files on the other, so nothing was changed (Activity says what to do)"})
 	}
 }

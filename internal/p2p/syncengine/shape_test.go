@@ -1,6 +1,7 @@
 package syncengine
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,5 +108,22 @@ func TestLocalShapeAndFileName(t *testing.T) {
 		if got := FileName(in); got != want {
 			t.Errorf("FileName(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// The app is told which refusal this is, so that it says what helps instead of
+// promising another try — and once, however often the sync comes round.
+func TestShapeClashIsNamedToTheApp(t *testing.T) {
+	var got []ProgressEvent
+	e := &Engine{Progress: ProgressCallbacks{OnSyncError: func(_ string, ev ProgressEvent) { got = append(got, ev) }}}
+	for range 3 {
+		e.noteShapeClash("named-to-the-app", "Zelda", Peer{ID: "deck", Name: "Steam Deck"}, "it is the single file a.sav here")
+	}
+	if len(got) != 1 || got[0].Reason != ReasonShape || got[0].PeerName != "Steam Deck" || got[0].Error == "" {
+		t.Fatalf("the app heard %+v, want one refusal named %q", got, ReasonShape)
+	}
+	// Both interfaces read it under this name (lib/stores.js).
+	if sent, err := json.Marshal(got[0]); err != nil || !strings.Contains(string(sent), `"reason":"shape"`) {
+		t.Errorf("sent as %s (%v)", sent, err)
 	}
 }

@@ -121,8 +121,8 @@ All notable changes to OpenSave are documented here. This project adheres to
   folder then lost the files the single file no longer listed. Such a pair
   now syncs only while the folder holds nothing but that one file, as when an
   offered single file is placed in an empty folder; otherwise nothing is
-  changed on either device and both say why. The same goes for extra save
-  locations.
+  changed on either device, and both say why and what to do about it. The
+  same goes for extra save locations.
 - **A save file deleted while another program still has it open no longer
   stops a sync.** On Windows such a file — a save the game has just replaced,
   while an antivirus is still scanning it — stays listed for a moment and

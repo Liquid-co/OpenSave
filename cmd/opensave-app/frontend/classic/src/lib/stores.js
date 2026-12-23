@@ -269,7 +269,10 @@ export function applyMessage(msg) {
       const now = Date.now();
       if (now - (lastSyncErrorToast[data.gameId] ?? 0) > 60_000) {
         lastSyncErrorToast[data.gameId] = now;
-        toast(`Sync failed for “${gameName}”${reason ? ' — ' + reason : ''}. OpenSave will retry automatically.`, 'error');
+        // One file on one device, a folder of other files on the other: trying
+        // again changes nothing, so it is not promised.
+        const again = data.data?.reason === 'shape' ? '' : ' OpenSave will retry automatically.';
+        toast(`Sync failed for “${gameName}”${reason ? ' — ' + reason : ''}.${again}`, 'error');
       }
       break;
     }

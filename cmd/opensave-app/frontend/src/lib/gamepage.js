@@ -226,6 +226,7 @@ export function branchMarks(game, win) {
  * - 'playing': being played here now; `syncs`: it is sent on afterwards;
  * - 'syncing': a sync running, with its percentage;
  * - 'failed': the last sync did not finish, and is tried again;
+ * - 'refused': one file on one device, a folder on the other: left alone;
  * - 'off': set not to sync by itself;
  * - 'synced': last agreed with a device (the most recent), `others` more;
  * - 'never': paired devices, none synced with yet;
@@ -247,7 +248,7 @@ export function heroStatus({ game, peers = {}, activity = null, conflict = false
   if (game?.playingSince) return { kind: 'playing', since: Date.parse(game.playingSince), syncs: paired.length > 0 && game.autoSync !== false };
   if (running) return { kind: 'syncing', percentage: activity.percentage ?? 0 };
   if (!paired.length) return { kind: 'alone' };
-  if (activity?.state === 'error') return { kind: 'failed' };
+  if (activity?.state === 'error') return { kind: activity.reason === 'shape' ? 'refused' : 'failed' };
   if (game?.autoSync === false) return { kind: 'off', ...last };
   if (!synced.length) return { kind: 'never' };
   return { kind: 'synced', ...last, others: synced.length - 1 };
@@ -263,6 +264,8 @@ export function heroStatusText(status, t, ago) {
       return last ? t('game.hero.stoppedSince', last) : t('game.hero.stopped');
     case 'failed':
       return t('game.hero.failed');
+    case 'refused':
+      return t('game.hero.refused');
     case 'off':
       return last ? t('game.hero.offSince', last) : t('game.hero.off');
     case 'playing':

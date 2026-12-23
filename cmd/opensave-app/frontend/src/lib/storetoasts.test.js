@@ -1,7 +1,7 @@
 // The toasts the daemon's messages raise (lib/stores.js).
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { applyMessage, toasts, toast } from './stores.js';
+import { answerConfirm, applyMessage, confirmRequest, toasts, toast, view } from './stores.js';
 import { restoreKey } from './toasts.js';
 
 const shown = () => get(toasts);
@@ -63,6 +63,21 @@ describe('toasts from the daemon', () => {
 
     applyMessage({ type: 'sync-complete', data: { gameId: 'tunic', data: {} } });
     expect(byKey('sync-error:tunic')).toMatchObject({ id: failed.id, kind: 'success', title: 'Tunic synced', retry: null });
+  });
+
+  it('promises no retry for a save that is one file here and a folder there, and says what to do', async () => {
+    applyMessage({ type: 'games-update', data: { zelda: { id: 'zelda', name: 'Zelda' } } });
+    applyMessage({ type: 'sync-error', data: { gameId: 'zelda', data: { reason: 'shape', error: 'it is one file on one device and a folder of other files on the other' } } });
+    const refused = byKey('sync-error:zelda');
+    expect(refused).toMatchObject({ kind: 'error', title: "Couldn't sync Zelda", detail: 'One is a file, one a folder', retry: null });
+    expect(refused.action.label).toBe('What to do');
+
+    refused.action.run();
+    expect(get(confirmRequest)).toMatchObject({ title: "Why Zelda isn't synced", confirmText: 'Open its settings', cancelText: 'Close' });
+    answerConfirm(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(get(view)).toEqual({ name: 'game', params: { gameId: 'zelda', tab: 'settings' } });
   });
 
   it('says automatic sync turned off on another device once, however many games', () => {

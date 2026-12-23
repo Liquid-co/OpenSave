@@ -19,6 +19,7 @@
     playing: Gamepad2,
     syncing: RefreshCw,
     failed: TriangleAlert,
+    refused: TriangleAlert,
     off: CirclePause,
     synced: CircleCheck,
     never: CircleDashed,
@@ -39,7 +40,8 @@
     color: var(--success);
   }
   .conflict,
-  .failed {
+  .failed,
+  .refused {
     color: var(--warn);
   }
   .syncing,

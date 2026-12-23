@@ -29,6 +29,15 @@ describe('libraryHeadline', () => {
     expect(libraryHeadline([row('A', 'conflict', none), row('B', 'synced')], [{ gameId: 'A' }], t)).toBe('1 thing needs you. Everything else is backed up.');
   });
 
+  it('promises a retry only for the syncs that get one', () => {
+    const refused = (name) => ({ game: game(name), status: { state: 'error', refused: true } });
+    const say = (...rows) => libraryHeadline(rows, [], t);
+    expect(say(row('A', 'error'), refused('B'))).toBe('The last sync of A failed — it will try again');
+    expect(say(row('A', 'error'), row('C', 'error'), refused('B'))).toBe('2 syncs failed — they will try again');
+    expect(say(refused('B'), row('C', 'synced'))).toBe("B wasn't synced: a file on one device, a folder on the other");
+    expect(say(refused('B'), refused('C'))).toBe("2 games weren't synced: a file on one device, a folder on the other");
+  });
+
   it('says nothing about a rest that is not there', () => {
     expect(libraryHeadline([row('A', 'conflict')], [{ gameId: 'A' }], t)).toBe('1 thing needs you');
   });

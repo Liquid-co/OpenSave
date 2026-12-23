@@ -13,7 +13,9 @@ function restOf(list) {
   const syncing = by('syncing');
   if (syncing.length) return { ...pick(syncing, 'home.summaryLine.syncingOne', 'home.summaryLine.syncingMany', (r) => ({ name: r.game.name })), going: true };
   const failed = by('error');
-  if (failed.length) return pick(failed, 'home.summaryLine.failedOne', 'home.summaryLine.failedMany', (r) => ({ name: r.game.name }));
+  const again = failed.filter((r) => !r.status.refused);
+  if (again.length) return pick(again, 'home.summaryLine.failedOne', 'home.summaryLine.failedMany', (r) => ({ name: r.game.name }));
+  if (failed.length) return pick(failed, 'home.summaryLine.refusedOne', 'home.summaryLine.refusedMany', (r) => ({ name: r.game.name }));
   const empty = list.filter((r) => latestSnapshotAt(r.game) === null);
   if (empty.length) return pick(empty, 'home.summaryLine.emptyOne', 'home.summaryLine.emptyMany', () => ({ count: 1 }));
   const paused = by('paused');

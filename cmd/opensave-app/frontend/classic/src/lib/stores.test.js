@@ -14,6 +14,17 @@ describe('stateLoaded', () => {
   });
 });
 
+describe('a failed sync', () => {
+  const error = (reason) => ({ type: 'sync-error', data: { gameId: `zelda-${reason ?? 'any'}`, data: { reason, error: 'the sync failed' } } });
+  it('promises another try, except where trying again changes nothing', () => {
+    applyMessage(error());
+    expect(get(toasts).at(-1).message).toMatch(/OpenSave will retry automatically\.$/);
+    applyMessage(error('shape'));
+    expect(get(toasts).at(-1).message).toMatch(/the sync failed\.$/);
+    toasts.set([]);
+  });
+});
+
 describe('auto-sync turned on another device', () => {
   it('is one toast, however many games it was turned for', () => {
     vi.useFakeTimers();

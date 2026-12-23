@@ -14,6 +14,8 @@ import {
   playedTotal,
   latestOf
 } from './gamepage.js';
+import source from './gamepage.js?raw';
+import statusIcon from '../components/StatusIcon.svelte?raw';
 
 const H = 3600e3;
 const NOW = new Date(2026, 10, 20, 15, 0).getTime(); // Nov 20, 3 PM local
@@ -211,6 +213,7 @@ describe('heroStatus', () => {
   });
   it('says that the last sync failed, and that a game is set not to sync by itself', () => {
     expect(heroStatus({ game: synced, peers, activity: { state: 'error' } }).kind).toBe('failed');
+    expect(heroStatus({ game: synced, peers, activity: { state: 'error', reason: 'shape' } }).kind).toBe('refused');
     expect(heroStatus({ game: { ...synced, autoSync: false }, peers })).toEqual({ kind: 'off', device: 'Steam Deck', ms: NOW - H });
     expect(heroStatus({ game: { autoSync: false }, peers })).toEqual({ kind: 'off' });
   });
@@ -221,6 +224,17 @@ describe('heroStatus', () => {
   it('tells never synced from no devices at all', () => {
     expect(heroStatus({ game: {}, peers }).kind).toBe('never');
     expect(heroStatus({ game: {}, peers: {} }).kind).toBe('alone');
+  });
+});
+
+describe('the mark beside the status line', () => {
+  it('is there for every kind of it', () => {
+    const icons = statusIcon.match(/const ICONS = \{([^}]*)\}/)[1];
+    const body = source.slice(source.indexOf('export function heroStatus('), source.indexOf('/** heroStatus in words'));
+    const kinds = [...body.matchAll(/kind: ([^,}]+)/g)].flatMap((m) => [...m[1].matchAll(/(?<!=== )'([a-z]+)'/g)].map((k) => k[1]));
+    expect(kinds).toEqual(expect.arrayContaining(['refused', 'failed', 'synced', 'alone']));
+    expect(kinds).not.toContain('shape');
+    for (const kind of kinds) expect(icons, kind).toMatch(new RegExp(`\\b${kind}:`));
   });
 });
 

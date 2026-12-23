@@ -161,7 +161,14 @@ type ProgressEvent struct {
 	SpeedBytesPerSec float64 `json:"speedBytesPerSec,omitempty"`
 	Percentage       int     `json:"percentage,omitempty"`
 	Error            string  `json:"error,omitempty"`
+	// Reason names an error trying again cannot fix, for the app to say what
+	// can: ReasonShape, or "" for any other.
+	Reason string `json:"reason,omitempty"`
 }
+
+// ReasonShape: the save is one file on one device and a folder of other files
+// on the other (shape.go).
+const ReasonShape = "shape"
 
 // ProgressCallbacks are optional hooks into the dashboard WS hub.
 type ProgressCallbacks struct {

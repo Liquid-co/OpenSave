@@ -186,6 +186,17 @@ function friendlySyncError(raw) {
   return String(raw).slice(0, 160);
 }
 
+// Why a save that is one file on one device and a folder on the other is left
+// alone, and the way to the setting that changes it.
+async function explainShape(gameId) {
+  const open = await askConfirm(say('shapeClash.body'), {
+    title: say('shapeClash.title', { name: nameOf(gameId) }),
+    confirmText: say('shapeClash.open'),
+    cancelText: say('common.close')
+  });
+  if (open) navigate('game', { gameId, tab: 'settings' });
+}
+
 // Collections live in lib/collections.js, which needs this module for its
 // toasts; it registers where incoming lists go rather than being imported
 // here, which would make the two import each other.
@@ -314,7 +325,10 @@ export function applyMessage(msg) {
     case 'sync-error': {
       syncActivity.update((s) => ({ ...s, [data.gameId]: { state: 'error', at: Date.now(), ...data.data } }));
       const reason = friendlySyncError(data.data?.error);
-      // Every failed sync is queued for automatic retry — reassure the user
+      // One file on one device, a folder of other files on the other: trying
+      // again changes nothing, so the toast says what does.
+      const shape = data.data?.reason === 'shape';
+      // Every other failed sync is queued for automatic retry — reassure the user
       // they don't need to manually re-sync. The retry loop re-fails every
       // ~20s while the cause persists, so rate-limit the toast per game.
       const now = Date.now();
@@ -326,8 +340,13 @@ export function applyMessage(msg) {
           key: syncErrorKey(data.gameId),
           game: data.gameId,
           title: say('toast.syncFailed', { name: nameOf(data.gameId) }),
-          detail: reason ? say('toast.triesAgainBecause', { reason: reason.charAt(0).toUpperCase() + reason.slice(1) }) : say('toast.triesAgain'),
-          retry: () => syncGame(data.gameId)
+          detail: shape
+            ? say('shapeClash.short')
+            : reason
+              ? say('toast.triesAgainBecause', { reason: reason.charAt(0).toUpperCase() + reason.slice(1) })
+              : say('toast.triesAgain'),
+          action: shape ? { label: say('shapeClash.whatToDo'), run: () => explainShape(data.gameId) } : null,
+          retry: shape ? null : () => syncGame(data.gameId)
         });
       }
       break;

@@ -28,6 +28,11 @@ describe('gameStatus', () => {
     expect(gameStatus(game(), { activity: { state: 'error' }, now }).state).toBe('error');
   });
 
+  it('tells a save that was refused from one that is tried again', () => {
+    expect(gameStatus(game(), { activity: { state: 'error', reason: 'shape' }, now })).toMatchObject({ state: 'error', refused: true });
+    expect(gameStatus(game(), { activity: { state: 'error', error: 'offline' }, now }).refused).toBeUndefined();
+  });
+
   it('says auto-sync is off rather than reporting a stale sync time', () => {
     const g = game({ autoSync: false, lastSyncedWith: { p1: minsAgo(3) } });
     expect(gameStatus(g, { peers: { p1: {} }, now }).state).toBe('paused');
@@ -206,6 +211,15 @@ describe('librarySummary', () => {
 
   it('then a failed sync, which retries on its own', () => {
     expect(librarySummary([row('Hades', 'error'), row('A', 'empty')])).toMatchObject({ tone: 'warn' });
+  });
+
+  it('promises a retry only for the syncs that get one', () => {
+    const refused = (name) => ({ ...row(name, 'error'), status: { state: 'error', refused: true } });
+    const say = (...rows) => librarySummary(rows).headline;
+    expect(say(row('Hades', 'error'), refused('Zelda'))).toBe('The last sync of Hades failed — it will try again');
+    expect(say(row('Hades', 'error'), row('Celeste', 'error'), refused('Zelda'))).toBe('2 syncs failed — they will try again');
+    expect(say(refused('Zelda'))).toBe("Zelda wasn't synced: a file on one device, a folder on the other");
+    expect(say(refused('Zelda'), refused('Tunic'))).toBe("2 games weren't synced: a file on one device, a folder on the other");
   });
 
   it('then games with nothing saved yet, then auto-sync switched off', () => {
