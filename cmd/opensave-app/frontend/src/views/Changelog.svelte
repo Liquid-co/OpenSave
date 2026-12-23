@@ -10,6 +10,7 @@
   import { justUpdated, installStarted, getUpdate, updateAction } from '../lib/update.js';
   import ReleaseNotes from '../components/ReleaseNotes.svelte';
   import DiscordBanner from '../components/DiscordBanner.svelte';
+  import SupportBanner from '../components/SupportBanner.svelte';
   import Sparkles from 'lucide-svelte/icons/sparkles';
 
   // Here is where "OpenSave was updated" points; once here, it has been seen.
@@ -73,7 +74,7 @@
     </section>
   {/if}
 
-  <div class="banner-slot"><DiscordBanner /></div>
+  <div class="banner-slot"><DiscordBanner /><SupportBanner /></div>
 
   {#if loading}
     <Skeleton kind="lines" count={8} />

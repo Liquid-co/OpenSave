@@ -5,6 +5,7 @@
   import { t } from '../lib/i18n.js';
   import ReleaseNotes from '../components/ReleaseNotes.svelte';
   import DiscordBanner from '../components/DiscordBanner.svelte';
+  import SupportBanner from '../components/SupportBanner.svelte';
 
   let releases = [];
   let current = '';
@@ -36,7 +37,7 @@
     {/if}
   </header>
 
-  <div class="banner-slot"><DiscordBanner /></div>
+  <div class="banner-slot"><DiscordBanner /><SupportBanner /></div>
 
   {#if loading}
     <Skeleton kind="lines" count={8} />

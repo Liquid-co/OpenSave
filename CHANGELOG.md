@@ -80,7 +80,8 @@ All notable changes to OpenSave are documented here. This project adheres to
   older does not tell.
 - **Supporting OpenSave.** After 100 hours of play in all, the bell has a line
   that leads to where you can donate, and again after 250, 500, 750 and 1,000.
-  It comes when nothing needs you, and goes when you put it away.
+  It comes when nothing needs you, and goes when you put it away. The What's
+  new page has a line for it too.
 - **Fewer snapshots in the cloud than on this device.** The cloud goes on
   keeping as many automatic snapshots of a game as this device does, or now
   only the newest few, or all of them. Before that deletes anything you are
