@@ -127,6 +127,10 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		if err := e.markResolvedLocal(ctx, gameID, peer); err != nil {
 			return "", err
 		}
+		// And the peer's version, on its branch now, must not be taken by this
+		// device's next sync (choices.go).
+		kept := filterManifest(remoteData.Manifest, e.rulesFor(gameID))
+		_ = e.Store.SetPeerNote(gameID, peer.ID, store.NoteDeclined, kept.ManifestHash())
 		e.clearConflict(gameID)
 		e.Transport.TriggerPeerPull(peer, gameID)
 		return created, nil

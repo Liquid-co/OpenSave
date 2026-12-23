@@ -235,6 +235,9 @@ func newFolderTx(tx *sqlx.Tx, gameID, root string) error {
 		}
 	} else {
 		_, err = tx.Exec(`DELETE FROM game_root_sync_state WHERE game_id = ? AND root = ?`, gameID, root)
+		if err == nil {
+			_, err = tx.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND kind = ?`, gameID, DeclinedNote(root))
+		}
 	}
 	if err == nil {
 		_, err = tx.Exec(`DELETE FROM deleted_files WHERE game_id = ? AND root = ?`, gameID, root)

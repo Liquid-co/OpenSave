@@ -320,6 +320,9 @@ func (s *Store) RemoveGameRoot(gameID, name string) error {
 	if _, err := tx.Exec(`DELETE FROM game_root_sync_state WHERE game_id = ? AND root = ?`, gameID, n); err != nil {
 		return fmt.Errorf("remove game root lineage: %w", err)
 	}
+	if _, err := tx.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND kind = ?`, gameID, DeclinedNote(n)); err != nil {
+		return fmt.Errorf("remove what was declined for a game root: %w", err)
+	}
 	if err := restartCloudHeadTx(tx, gameID); err != nil {
 		return err
 	}

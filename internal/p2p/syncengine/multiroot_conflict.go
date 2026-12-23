@@ -28,6 +28,10 @@ type RootConflict struct {
 	RemoteStats SideStats  `json:"remoteStats"`
 	DiffFiles   []DiffFile `json:"diffFiles"`
 	DiffTotal   int        `json:"diffTotal"`
+
+	// remoteHash is the peer's copy as the conflict found it: what "Keep mine"
+	// declines (choices.go).
+	remoteHash string
 }
 
 // rootConflictKey identifies one. A game can have several locations diverge
@@ -58,6 +62,7 @@ func (e *Engine) registerRootConflict(gameID string, sr sharedRoot, peer Peer, l
 	if len(diffs) > maxDiffFiles {
 		diffs = diffs[:maxDiffFiles]
 	}
+	remoteHash := filterManifest(sr.remote, e.rulesFor(gameID)).RootHash(delta.PrimaryRoot)
 
 	e.mu.Lock()
 	if e.rootConflicts == nil {
@@ -69,6 +74,7 @@ func (e *Engine) registerRootConflict(gameID string, sr sharedRoot, peer Peer, l
 		RemoteStats: manifestStats(sr.remote),
 		DiffFiles:   diffs,
 		DiffTotal:   total,
+		remoteHash:  remoteHash,
 	}
 	e.mu.Unlock()
 
@@ -86,11 +92,11 @@ func (e *Engine) clearRootConflict(gameID, root string) {
 	}
 }
 
-func (e *Engine) hasRootConflict(gameID, root string) bool {
+// rootConflict is the question waiting about one location, or nil.
+func (e *Engine) rootConflict(gameID, root string) *RootConflict {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	_, ok := e.rootConflicts[rootConflictKey(gameID, root)]
-	return ok
+	return e.rootConflicts[rootConflictKey(gameID, root)]
 }
 
 // riskCapturedInSnapshot proves the exact pre-replacement bytes are present
@@ -233,6 +239,9 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 			}
 			return err
 		}
+		// Until the peer has taken it, this device's next sync must not take
+		// back the copy declined here (choices.go).
+		_ = e.Store.SetPeerNote(gameID, peerID, store.DeclinedNote(root), conflict.remoteHash)
 		e.clearRootConflict(gameID, root)
 		e.Transport.TriggerPeerPull(peer, gameID)
 		e.Log("info", fmt.Sprintf("the %q save location of %q resolved: this device's version becomes the shared one",

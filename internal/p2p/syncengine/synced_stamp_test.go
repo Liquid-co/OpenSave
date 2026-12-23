@@ -234,7 +234,7 @@ func TestSyncedStamp_AnotherLocationStillDifferentIsNotSynced(t *testing.T) {
 		write(t, here, "config.ini", "mine")
 		write(t, there, "config.ini", "theirs")
 		syncGame(t, env, "in_sync")
-		if !env.engine.hasRootConflict("game1", "config") {
+		if env.engine.rootConflict("game1", "config") == nil {
 			t.Fatal("setup: no question about the config location")
 		}
 		if game, _ := stamps(t, env); game != "" {

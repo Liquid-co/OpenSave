@@ -162,6 +162,10 @@ type Engine struct {
 	loopMu    sync.Mutex
 	triggered map[string]time.Time
 	pushBacks map[string]pushBack
+	// timesAsked counts how often a peer asked this device to pull a game, and
+	// standoffs what bothDeclined watches. Both under loopMu.
+	timesAsked map[string]int
+	standoffs  map[string]standoff
 	// unwritableMu guards unwritable: per game whose save folder refused a
 	// pull, until when pulls into it wait (unwritable.go).
 	unwritableMu sync.Mutex
@@ -734,7 +738,14 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// change to take, but a choice it hasn't acted on yet (choices.go). It is
 	// asked again; this device takes nothing from it meanwhile. Before the
 	// repairs below, which would read the peer's save as agreed or changed.
-	if e.stillDeclined(gameID, peer, localManifest.ManifestHash(), remoteData.Manifest.ManifestHash()) {
+	if localHash, remoteHash := localManifest.ManifestHash(), remoteData.Manifest.ManifestHash(); e.stillDeclined(gameID, peer, delta.PrimaryRoot, localHash, remoteHash) {
+		if e.bothDeclined(gameID, peer, delta.PrimaryRoot, localHash, remoteHash) {
+			e.Log("warn", fmt.Sprintf("%q and %q were each told to keep their own save of %q — asking again",
+				e.deviceName(), peer.Name, game.Name))
+			e.Store.ClearPeerNote(gameID, peer.ID, store.NoteDeclined)
+			e.registerConflict(gameID, peer, localManifest, remoteData)
+			return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
+		}
 		e.Log("info", fmt.Sprintf("%s still holds the version of %q declined with \"Keep mine\" — asking it again to take this device's",
 			peer.Name, game.Name))
 		e.Transport.TriggerPeerPull(peer, gameID)

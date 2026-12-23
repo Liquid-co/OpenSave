@@ -7,10 +7,27 @@ import "fmt"
 
 const (
 	// NoteDeclined is the peer's save "Keep mine" declined, by manifest hash.
+	// Of an extra save location it is DeclinedNote.
 	NoteDeclined = "declined"
 	// NoteLeftBranch is the branch this device was switched away from by hand.
 	NoteLeftBranch = "left_branch"
 )
+
+// DeclinedNote is NoteDeclined for one save location, "" being the main one.
+func DeclinedNote(root string) string {
+	if root == "" {
+		return NoteDeclined
+	}
+	return NoteDeclined + ":" + root
+}
+
+// ClearDeclined removes what was declined of a game: in every save location,
+// and from every peer.
+func (s *Store) ClearDeclined(gameID string) {
+	prefix := DeclinedNote("") + ":"
+	_, _ = s.db.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND (kind = ? OR substr(kind, 1, ?) = ?)`,
+		gameID, NoteDeclined, len(prefix), prefix)
+}
 
 // PeerNote returns a note, or "" when there is none.
 func (s *Store) PeerNote(gameID, peerID, kind string) string {

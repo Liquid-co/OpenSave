@@ -98,13 +98,6 @@ func (e *Engine) syncExtraRoots(ctx context.Context, gameID string, game store.G
 
 // syncOneRoot reports whether the location is the same on both devices now.
 func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game, peer Peer, sr sharedRoot, remoteData ManifestResponse) (same bool, err error) {
-	if e.hasRootConflict(gameID, sr.root.Name) {
-		// Already waiting on a decision. Syncing past it would answer the
-		// question on the user's behalf, which is the one thing a conflict
-		// exists to stop happening.
-		return false, nil
-	}
-
 	// Not read part-way through a write (settle.go).
 	local, err := e.ReadManifest(ctx, gameID, sr.root.Path)
 	if err != nil {
@@ -131,6 +124,36 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	if why := shapeClash(LocalShape(sr.root.Path), FileName(sr.root.Path), local.Files,
 		remoteData.ExtraShapes[sr.root.Name], remote.Files); why != "" {
 		e.noteShapeClash(gameID, game.Name+" ("+sr.root.Name+")", peer, why)
+		return false, nil
+	}
+
+	if waiting := e.rootConflict(gameID, sr.root.Name); waiting != nil {
+		// Already waiting on a decision. Syncing past it would answer the
+		// question on the user's behalf, which is the one thing a conflict
+		// exists to stop happening. Over once the two hold the same: the other
+		// device took this one's copy, say, and the question then stayed up
+		// about two copies with nothing between them.
+		if waiting.Peer.ID != peer.ID || !sameFiles(local, remote) {
+			return false, nil
+		}
+		e.Log("info", fmt.Sprintf("the %q save location of %q is the same on this device and %q now — the conflict is over",
+			sr.root.Name, game.Name, peer.Name))
+		e.clearRootConflict(gameID, sr.root.Name)
+	}
+
+	// As for the main folder (SyncWithPeer): the copy "Keep mine" declined is
+	// not a change to take.
+	if localHash, remoteHash := local.RootHash(delta.PrimaryRoot), remote.RootHash(delta.PrimaryRoot); e.stillDeclined(gameID, peer, sr.root.Name, localHash, remoteHash) {
+		if e.bothDeclined(gameID, peer, sr.root.Name, localHash, remoteHash) {
+			e.Log("warn", fmt.Sprintf("%q and %q were each told to keep their own %q save location of %q — asking again",
+				e.deviceName(), peer.Name, sr.root.Name, game.Name))
+			e.Store.ClearPeerNote(gameID, peer.ID, store.DeclinedNote(sr.root.Name))
+			e.registerRootConflict(gameID, sr, peer, local)
+			return false, nil
+		}
+		e.Log("info", fmt.Sprintf("%s still holds the %q save location of %q declined with \"Keep mine\" — asking it again to take this device's",
+			peer.Name, sr.root.Name, game.Name))
+		e.Transport.TriggerPeerPull(peer, gameID)
 		return false, nil
 	}
 
