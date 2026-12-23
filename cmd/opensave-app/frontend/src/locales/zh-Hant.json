@@ -715,6 +715,8 @@
   "game.snapshots.pinnedTag": "已固定",
   "game.snapshots.pin": "固定",
   "game.snapshots.unpin": "取消固定",
+  "game.snapshots.pinTitle": "固定：讓它不受任何上限和清理的影響",
+  "game.snapshots.unpinTitle": "取消固定：讓快照上限重新對它生效",
   "game.snapshots.compare": "對比",
   "game.snapshots.cannotRestore": "此快照無法恢復：{problem}",
   "settings.controller.move": "在遊戲、按鈕和輸入項之間移動",
@@ -1626,7 +1628,6 @@
   "game.timeline.branchTip": "分支 {name} 從這裡開始",
   "game.timeline.empty": "最近兩週沒有遊玩，也沒有建立快照。",
   "game.history.more": "{snap}的更多操作",
-  "game.history.pinHint": "永遠不會被自動刪除",
   "game.history.filesSub": {
     "one": "1 個檔案，{size}",
     "other": "{n} 個檔案，{size}"

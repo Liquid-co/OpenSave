@@ -799,6 +799,8 @@
   "game.snapshots.pinnedTag": "Pinned",
   "game.snapshots.pin": "Pin",
   "game.snapshots.unpin": "Unpin",
+  "game.snapshots.pinTitle": "Pin: keep it through every limit and clean-up",
+  "game.snapshots.unpinTitle": "Unpin: let the snapshot limits apply to it again",
   "game.snapshots.compare": "Compare",
   "game.snapshots.cannotRestore": "This snapshot can't be restored: {problem}",
   "settings.controller.move": "Move between games, buttons and fields",
@@ -1839,7 +1841,6 @@
   "game.timeline.branchTip": "Branch {name} began here",
   "game.timeline.empty": "Not played or snapshotted in the last two weeks.",
   "game.history.more": "More for {snap}",
-  "game.history.pinHint": "Never removed on its own",
   "game.history.filesSub": {
     "one": "1 file, {size}",
     "other": "{n} files, {size}"

@@ -1,10 +1,10 @@
 <script>
   // History: every snapshot of this game, newest first and grouped by day.
-  // Each row has one action, Restore; the rest (its files, comparing it,
-  // pinning, a note, deleting) is in its ⋯ menu. The coloured edge says why
-  // it was taken, as everywhere snapshots are listed; the words for it are
-  // beside the title only when it was not just the save changing, so the rows
-  // that stand out are the ones that differ.
+  // Each row has what is done most on it, always there: pin, note, Restore.
+  // The rest (its files, comparing it, deleting) is in its ⋯ menu. The
+  // coloured edge says why it was taken, as everywhere snapshots are listed;
+  // the words for it are beside the title only when it was not just the save
+  // changing, so the rows that stand out are the ones that differ.
   //
   // Taking one: Take snapshot (above the tabs, or the page's ⋯ menu) opens a
   // line at the top to name it; Enter takes it, named or not.
@@ -22,7 +22,6 @@
   import { collapse } from '../../lib/motion.js';
   import Camera from 'lucide-svelte/icons/camera';
   import Pin from 'lucide-svelte/icons/pin';
-  import PinOff from 'lucide-svelte/icons/pin-off';
   import Pencil from 'lucide-svelte/icons/pencil';
   import GitCompareArrows from 'lucide-svelte/icons/git-compare-arrows';
   import FileText from 'lucide-svelte/icons/file-text';
@@ -178,8 +177,6 @@
   $: menuOf = (snap) => [
     { label: $t('game.snapshots.files'), icon: FileText, run: () => (filesOf = snap) },
     ...(allSnapshots.length > 1 ? [{ label: $t('game.snapshots.compare'), icon: GitCompareArrows, run: () => (comparing = snap) }] : []),
-    { label: snap.pinned ? $t('game.snapshots.unpin') : $t('game.snapshots.pin'), icon: snap.pinned ? PinOff : Pin, hint: snap.pinned ? '' : $t('game.history.pinHint'), run: () => togglePin(snap) },
-    { label: snap.note ? $t('game.snapshots.editNote') : $t('game.snapshots.addNote'), icon: Pencil, run: () => startNote(snap) },
     null,
     { label: $t('common.delete'), icon: Trash2, danger: true, run: () => deleteSnapshot(snap) }
   ];
@@ -254,16 +251,31 @@
                 {/if}
               </div>
               <div class="actions">
+                <span class="size">{fmtSize(snap.sizeBytes)}</span>
+                <button
+                  class="tool"
+                  class:pinned={snap.pinned}
+                  disabled={$busy}
+                  title={snap.pinned ? $t('game.snapshots.unpinTitle') : $t('game.snapshots.pinTitle')}
+                  aria-label={snap.pinned ? $t('game.snapshots.unpin') : $t('game.snapshots.pin')}
+                  aria-pressed={!!snap.pinned}
+                  on:click={() => togglePin(snap)}><Pin size={16} /></button
+                >
+                <button
+                  class="tool"
+                  title={snap.note ? $t('game.snapshots.editNote') : $t('game.snapshots.addNote')}
+                  aria-label={snap.note ? $t('game.snapshots.editNote') : $t('game.snapshots.addNote')}
+                  on:click={() => startNote(snap)}><Pencil size={15} /></button
+                >
                 <button
                   class="btn small restore"
                   disabled={$busy || !!snap.problem}
                   title={snap.problem ? $t('game.snapshots.cannotRestore', { problem: snap.problem }) : undefined}
                   on:click={() => rollback(snap)}>{$t('game.snapshots.restore')}</button
                 >
-                <span class="size">{fmtSize(snap.sizeBytes)}</span>
                 <span class="more-wrap">
                   <button
-                    class="more"
+                    class="tool"
                     class:on={menuFor === snap.id}
                     aria-label={$t('game.history.more', { snap: named(snap) })}
                     aria-haspopup="menu"
@@ -344,12 +356,12 @@
     min-height: 52px;
     padding: 8px 12px 8px 16px;
     border-top: 1px solid var(--border);
-    box-shadow: inset 3px 0 0 transparent;
+    /* The edge, painted rather than a shadow: a shadow bends round the corner
+       of a day's first and last row. */
+    background: linear-gradient(var(--edge, transparent), var(--edge, transparent)) left / 3px 100% no-repeat;
     animation: arrive 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
     animation-delay: calc(var(--g) * 50ms + var(--i) * 25ms);
-    transition:
-      background 0.15s,
-      box-shadow 0.15s;
+    transition: background-color 0.15s;
   }
   .row:first-child {
     border-top: none;
@@ -362,22 +374,22 @@
     border-radius: var(--radius-lg);
   }
   .row:hover {
-    background: var(--bg-hover);
+    background-color: var(--bg-hover);
   }
   /* Why it was taken, on its edge: by you accent, after playing green, a
      safety copy amber. Plain automatic ones have none. */
   .row.kind-manual {
-    box-shadow: inset 3px 0 0 var(--accent);
+    --edge: var(--accent);
   }
   .row.kind-session {
-    box-shadow: inset 3px 0 0 var(--success);
+    --edge: var(--success);
   }
   .row.kind-safety {
-    box-shadow: inset 3px 0 0 var(--warn);
+    --edge: var(--warn);
   }
   /* Opened on this one (from Ctrl+K or the timeline): marked a moment. */
   .row.flash {
-    background: rgba(var(--game-accent-rgb, var(--accent-rgb)), 0.14);
+    background-color: rgba(var(--game-accent-rgb, var(--accent-rgb)), 0.14);
   }
   /* Just taken: it lights up as it lands, then settles. */
   .row.fresh {
@@ -386,13 +398,13 @@
   @keyframes landed {
     0% {
       transform: translateY(-6px);
-      background: rgba(var(--game-accent-rgb, var(--accent-rgb)), 0.22);
+      background-color: rgba(var(--game-accent-rgb, var(--accent-rgb)), 0.22);
     }
     30% {
       transform: none;
     }
     100% {
-      background: transparent;
+      background-color: transparent;
     }
   }
   .time {
@@ -526,50 +538,19 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 4px;
     flex-shrink: 0;
   }
-  /* Restore shows on the row pointed at, or the one with focus inside;
-     always there to a keyboard or a touch screen. */
+  .size {
+    margin-right: 10px;
+  }
   .restore {
-    opacity: 0.0001;
-    transition: opacity 0.15s;
-  }
-  .row:hover .restore,
-  .row:focus-within .restore,
-  .row.flash .restore {
-    opacity: 1;
-  }
-  @media (hover: none) {
-    .restore {
-      opacity: 1;
-    }
-  }
-  /* Narrow: Restore comes in the size's place, and the title gets its room. */
-  @media (hover: hover) {
-    @container app (max-width: 900px) {
-      .actions {
-        display: grid;
-        grid-template-columns: auto auto;
-      }
-      .restore,
-      .size {
-        grid-area: 1 / 1;
-      }
-      .size {
-        transition: opacity 0.15s;
-      }
-      .row:hover .size,
-      .row:focus-within .size,
-      .row.flash .size {
-        opacity: 0;
-      }
-    }
+    margin: 0 4px;
   }
   .more-wrap {
     position: relative;
   }
-  .more {
+  .tool {
     width: 30px;
     height: 30px;
     display: grid;
@@ -583,10 +564,18 @@
       background 0.15s,
       color 0.15s;
   }
-  .more:hover,
-  .more.on {
+  .tool:hover:not(:disabled),
+  .tool.on {
     background: var(--bg-active);
     color: var(--text);
+  }
+  /* Pinned: the pin is down, and lit. */
+  .tool.pinned {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+  .tool.pinned :global(svg) {
+    fill: currentColor;
   }
   .empty {
     display: flex;
