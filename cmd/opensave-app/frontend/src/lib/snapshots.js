@@ -174,6 +174,31 @@ export function titleOf(snap, t, now = new Date()) {
   return title.text ?? t(title.key, title.params);
 }
 
+// What a game's history can be narrowed to, each as the row itself says it.
+const HISTORY_FILTERS = {
+  all: () => true,
+  pinned: (s) => !!s.pinned,
+  note: (s) => !!s.note,
+  safety: (s) => snapshotKind(s).kind === 'safety',
+  mine: (s) => snapshotKind(s).kind === 'manual'
+};
+
+/** Whether a snapshot is among those a history filter shows. */
+export const inHistoryFilter = (id, snap) => HISTORY_FILTERS[id](snap);
+
+/**
+ * The history filters worth offering for some snapshots: how many each one
+ * shows, those with any in order, and whether choosing one would leave
+ * anything out. Where it would not there is nothing to choose.
+ * @returns {{counts: Record<string, number>, ids: string[], useful: boolean}}
+ */
+export function historyFilters(snaps) {
+  const counts = {};
+  for (const [id, fits] of Object.entries(HISTORY_FILTERS)) counts[id] = snaps.filter(fits).length;
+  const ids = Object.keys(counts).filter((id) => id === 'all' || counts[id] > 0);
+  return { counts, ids, useful: ids.some((id) => counts[id] < snaps.length) };
+}
+
 const capitalise = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /** Snapshots, newest first, in runs by day: [{day, snaps}]. */

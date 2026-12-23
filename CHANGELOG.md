@@ -59,6 +59,9 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **Why each snapshot was taken, as a picture.** In the new interface every
   snapshot in a game's history shows whether it was your save changing, a
   sync, the end of a session, a safety copy or you.
+- **Only the snapshots you marked.** A game's history in the new interface can
+  show just the pinned ones, those with a note, the safety copies or the ones
+  you took yourself.
 - **Which device a game was played on.** Paired devices tell each other when a
   game was played and for how long, so Activity shows play on your other
   devices too. Only the game and the two times are sent. A device on 2.5.0 or

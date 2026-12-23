@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayLabel, daysBack, groupByDay, humanizeComment, kindIcon, newestSave, snapIdTime, snapshotKind, titleOf, whenLabel } from './snapshots.js';
+import { dayLabel, daysBack, groupByDay, historyFilters, humanizeComment, inHistoryFilter, kindIcon, newestSave, snapIdTime, snapshotKind, titleOf, whenLabel } from './snapshots.js';
 import { translate } from './i18n.js';
 import zhHans from '../locales/zh-Hans.json';
 
@@ -149,6 +149,34 @@ describe('kindIcon', () => {
   });
   it('falls back to the plain one for words no version here knows', () => {
     expect(icon('something a later version writes')).toBe('save');
+  });
+});
+
+describe('historyFilters', () => {
+  const auto = { comment: 'Auto backup', isSystemAuto: true };
+  const mine = { comment: 'before the boss', isSystemAuto: false };
+  const safety = { comment: 'Before sync replaced local files', isSystemAuto: true };
+
+  it('offers what there is, with how many', () => {
+    const f = historyFilters([auto, { ...auto, pinned: true }, { ...mine, note: 'act 3' }, safety]);
+    expect(f.ids).toEqual(['all', 'pinned', 'note', 'safety', 'mine']);
+    expect(f.counts).toEqual({ all: 4, pinned: 1, note: 1, safety: 1, mine: 1 });
+    expect(f.useful).toBe(true);
+  });
+  it('leaves out what there is none of', () => {
+    expect(historyFilters([auto, safety]).ids).toEqual(['all', 'safety']);
+  });
+  it('is no use where every filter shows the same', () => {
+    expect(historyFilters([]).useful).toBe(false);
+    expect(historyFilters([auto, auto]).useful).toBe(false);
+    expect(historyFilters([mine, mine]).useful).toBe(false);
+  });
+  it('shows what the row says it is', () => {
+    expect(inHistoryFilter('safety', safety)).toBe(true);
+    expect(inHistoryFilter('mine', mine)).toBe(true);
+    expect(inHistoryFilter('mine', safety)).toBe(false);
+    expect(inHistoryFilter('note', { ...auto, note: '' })).toBe(false);
+    expect(inHistoryFilter('all', auto)).toBe(true);
   });
 });
 

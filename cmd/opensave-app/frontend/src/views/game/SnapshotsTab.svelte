@@ -17,7 +17,7 @@
   import { api, native } from '../../lib/api.js';
   import { restoreKey } from '../../lib/toasts.js';
   import { fmtSize } from '../../lib/format.js';
-  import { daysBack, groupByDay, kindWords, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
+  import { daysBack, groupByDay, historyFilters, inHistoryFilter, kindWords, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
   import { askRestore } from '../../lib/restore.js';
   import { t, dateLocale } from '../../lib/i18n.js';
   import { collapse } from '../../lib/motion.js';
@@ -33,6 +33,7 @@
   import CompareDialog from './CompareDialog.svelte';
   import SnapshotFiles from './SnapshotFiles.svelte';
   import KindIcon from './KindIcon.svelte';
+  import FilterTabs from '../../components/ui/FilterTabs.svelte';
   import Dropdown from '../../components/ui/Dropdown.svelte';
 
   export let game;
@@ -62,6 +63,8 @@
   let listEl;
   $: if (focus && listEl) showSnapshot(focus);
   async function showSnapshot(id) {
+    const snap = allSnapshots.find((s) => s.id === id);
+    if (snap && !inHistoryFilter(filter, snap)) filter = 'all';
     await rendered();
     const row = listEl?.querySelector(`[data-snap="${CSS.escape(id)}"]`);
     if (!row) return;
@@ -80,7 +83,19 @@
   $: allSnapshots = Object.values(game.branches ?? {})
     .flatMap((b) => (b.snapshots ?? []).map((s) => ({ ...s, branch: b.name })))
     .sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
-  $: groups = groupByDay(allSnapshots, now);
+  // ── Showing only some: pinned, noted, safety copies, the ones you took ──
+  let filter = 'all';
+  $: filters = historyFilters(allSnapshots);
+  $: if (!filters.useful || !filters.counts[filter]) filter = 'all'; // the last of them went
+  $: shown = filter === 'all' ? allSnapshots : allSnapshots.filter((s) => inHistoryFilter(filter, s));
+  $: filterNames = {
+    all: $t('backups.filter.all'),
+    pinned: $t('game.snapshots.pinnedTag'),
+    note: $t('game.history.filter.note'),
+    safety: $t('game.history.filter.safety'),
+    mine: $t('activity.event.takenByYou')
+  };
+  $: groups = groupByDay(shown, now);
   $: latestId = newestSave(allSnapshots.filter((s) => s.branch === game.activeBranch))?.id;
   // The one that was restored, for as long as the save is still that one
   // (daemon.SnapshotInUse). Said only where Latest does not say it already.
@@ -126,6 +141,7 @@
       await api.post(`/api/games/${game.id}/snapshot`, { comment });
       comment = '';
       composing = false;
+      if (filter !== 'mine') filter = 'all'; // it would not be seen arriving
     });
   function composerKeys(e) {
     if (e.key === 'Enter') takeSnapshot();
@@ -211,6 +227,11 @@
     <p>{$t('game.snapshots.emptyBody')}</p>
   </div>
 {:else}
+  {#if filters.useful}
+    <div class="filter" role="group" aria-label={$t('game.history.filter.label')}>
+      <FilterTabs options={filters.ids.map((id) => [id, filterNames[id]])} counts={filters.counts} bind:value={filter} />
+    </div>
+  {/if}
   <div bind:this={listEl} class="days">
     {#each groups as group, gi (group.day)}
       <section class="group" style="--g: {Math.min(gi, 6)}">
@@ -327,6 +348,9 @@
   .composer input {
     flex: 1;
     min-width: 0;
+  }
+  .filter {
+    margin: 0 0 12px;
   }
   .days {
     display: flex;

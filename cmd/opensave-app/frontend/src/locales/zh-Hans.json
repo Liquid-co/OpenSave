@@ -1618,6 +1618,9 @@
   "game.timeline.branchTip": "分支 {name} 从这里开始",
   "game.timeline.empty": "最近两周没有游玩，也没有创建快照。",
   "game.history.more": "{snap}的更多操作",
+  "game.history.filter.label": "显示哪些快照",
+  "game.history.filter.note": "有备注",
+  "game.history.filter.safety": "安全副本",
   "game.history.filesSub": {
     "one": "1 个文件，{size}",
     "other": "{n} 个文件，{size}"

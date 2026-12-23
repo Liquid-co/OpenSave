@@ -11,7 +11,7 @@
 
 <div class="tabs" use:slidingIndicator={{ mode: 'fill', className: 'tab-mark' }}>
   {#each options as [id, label]}
-    <button class:active={value === id} on:click={() => (value = id)}>
+    <button class:active={value === id} aria-pressed={value === id} on:click={() => (value = id)}>
       {label}
       {#if counts[id] !== undefined}<span class="count">{counts[id]}</span>{/if}
     </button>

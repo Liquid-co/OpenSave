@@ -1831,6 +1831,9 @@
   "game.timeline.branchTip": "Branch {name} began here",
   "game.timeline.empty": "Not played or snapshotted in the last two weeks.",
   "game.history.more": "More for {snap}",
+  "game.history.filter.label": "Which snapshots to show",
+  "game.history.filter.note": "With a note",
+  "game.history.filter.safety": "Safety copies",
   "game.history.filesSub": {
     "one": "1 file, {size}",
     "other": "{n} files, {size}"
