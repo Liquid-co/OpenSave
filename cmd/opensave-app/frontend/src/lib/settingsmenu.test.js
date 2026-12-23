@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { get } from 'svelte/store';
-import { sectionFor, searchSettings, SETTINGS_INDEX, SECTIONS, HAS_TRAY, settingsMenu, openSettings, closeSettings } from './settingsmenu.js';
+import { sectionFor, searchSettings, SETTINGS_INDEX, SECTIONS, HAS_TRAY, settingsMenu, settingsSection, openSettings, closeSettings } from './settingsmenu.js';
 import en from '../locales/en.json';
 import hans from '../locales/zh-Hans.json';
 import hant from '../locales/zh-Hant.json';
@@ -23,6 +23,14 @@ describe('the menu', () => {
     expect(get(settingsMenu)).toEqual({ section: 'storage', focus: 'maxAuto' });
     closeSettings();
     expect(get(settingsMenu)).toBe(null);
+  });
+  it('keeps its section while it closes, and opens on the one asked for', () => {
+    openSettings({ section: 'about' });
+    closeSettings();
+    expect(get(settingsSection)).toBe('about');
+    openSettings();
+    expect(get(settingsSection)).toBe('general');
+    closeSettings();
   });
 });
 

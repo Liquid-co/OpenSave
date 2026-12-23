@@ -17,7 +17,7 @@
   import { api, native } from '../lib/api.js';
   import { t } from '../lib/i18n.js';
   import { adoptOutsideChanges, changedFields, createAutosave } from '../lib/autosave.js';
-  import { settingsMenu, closeSettings, SECTIONS, searchSettings } from '../lib/settingsmenu.js';
+  import { settingsMenu, settingsSection, closeSettings, SECTIONS, searchSettings } from '../lib/settingsmenu.js';
   import { sectionStep } from '../lib/decklayout.js';
   import { navigate } from '../lib/stores.js';
   import { holdsDialog } from '../lib/dialogs.js';
@@ -100,7 +100,7 @@
   };
   $: given = Object.fromEntries((TAKES[section] ?? []).map((k) => [k, { unsaved, save: saveNow, flush, appVersion }[k]]));
 
-  $: section = $settingsMenu?.section ?? 'general';
+  $: section = $settingsSection;
 
   let appVersion = '';
   onMount(async () => {

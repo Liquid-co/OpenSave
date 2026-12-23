@@ -26,6 +26,11 @@ export const HAS_TRAY = !/Mac/i.test(globalThis.navigator?.platform ?? '');
  *  id to bring into view (a search result, a link to one setting). */
 export const settingsMenu = writable(null);
 
+/** The section shown. It stays the one the menu was closed on while the menu
+ *  goes: showing another by then left the first behind, its timers running. */
+export const settingsSection = writable(SECTIONS[0]);
+settingsMenu.subscribe((open) => open && settingsSection.set(open.section));
+
 export function openSettings(params = {}) {
   settingsMenu.set({ section: sectionFor(params), focus: params?.focus ?? null });
 }
