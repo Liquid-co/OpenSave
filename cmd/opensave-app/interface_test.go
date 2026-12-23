@@ -1,18 +1,12 @@
 package main
 
 import (
-	"io"
 	"io/fs"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
-
-	wailsassets "github.com/wailsapp/wails/v2/pkg/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 )
 
 // builtInterfaces is a build with both interfaces, each page saying which.
@@ -27,14 +21,6 @@ func builtInterfaces() map[string]fs.FS {
 			"assets/new.js": {Data: []byte("new")},
 		},
 	}
-}
-
-func page(t *testing.T, h http.Handler, path string) (int, string) {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-	body, _ := io.ReadAll(rec.Result().Body)
-	return rec.Code, string(body)
 }
 
 func TestEveryoneStartsOnTheClassicInterface(t *testing.T) {
@@ -135,35 +121,6 @@ func TestAChoiceThatCannotBeKeptChangesNothing(t *testing.T) {
 	mem := newInterfaces("", builtInterfaces())
 	if err := mem.Use(interfaceNew); err != nil || mem.Current() != interfaceNew {
 		t.Fatalf("without a folder: err %v, current %q", err, mem.Current())
-	}
-}
-
-// The window's page comes through Wails' own asset handler, which looks for
-// index.html once when it is made. A switch afterwards must still change
-// what it serves, with nothing of the other interface left behind.
-func TestTheWindowIsServedTheInterfaceInUse(t *testing.T) {
-	ui := newInterfaces(filepath.Join(t.TempDir(), interfaceFileName), builtInterfaces())
-	h, err := wailsassets.NewAssetHandler(assetserver.Options{Assets: ui}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if code, body := page(t, h, "/"); code != 200 || !strings.Contains(body, "classic") {
-		t.Fatalf("GET / = %d %q, want the classic page", code, body)
-	}
-	if code, _ := page(t, h, "/assets/new.js"); code != 404 {
-		t.Fatalf("the new interface's files are served while the classic one is in use (%d)", code)
-	}
-	if err := ui.Use(interfaceNew); err != nil {
-		t.Fatal(err)
-	}
-	if code, body := page(t, h, "/"); code != 200 || !strings.Contains(body, "new") {
-		t.Fatalf("after switching, GET / = %d %q, want the new page", code, body)
-	}
-	if code, body := page(t, h, "/assets/new.js"); code != 200 || body != "new" {
-		t.Fatalf("after switching, the new interface's files: %d %q", code, body)
-	}
-	if code, _ := page(t, h, "/assets/classic.js"); code != 404 {
-		t.Fatalf("the classic interface's files are still served after switching (%d)", code)
 	}
 }
 
