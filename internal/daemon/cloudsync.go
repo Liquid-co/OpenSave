@@ -219,8 +219,32 @@ func (d *Daemon) noteRestoreForCloud(snap store.Snapshot) {
 	d.uploads.Add()
 	go func() {
 		defer d.uploads.Done()
-		_ = d.publishHead(game.ID)
+		d.announceRestored(snap)
 	}()
+}
+
+// announceRestored announces a save that was put back, sending its snapshot
+// again first when the cloud has no copy of it any more. Where fewer are kept
+// there than here, an older one's has been deleted, and other devices would be
+// told of a save they cannot get.
+func (d *Daemon) announceRestored(snap store.Snapshot) {
+	cfg, err := d.Store.GetCloudConfig()
+	if err != nil || !cloud.Ready(cfg) || !cloudListable(cfg.Provider) {
+		return
+	}
+	name := cloudSnapshotName(snap.GameID, snap.BranchName, snap.ID)
+	files, err := d.Cloud.List()
+	if err != nil {
+		// Out of reach: owed, and the next check that gets through finds out
+		// whether it is there.
+		d.noteUploadDue(snap.ZipPath, name)
+		return
+	}
+	if d.snapshotListed(files, snap.GameID, snap.BranchName, snap.ID) {
+		_ = d.publishHead(snap.GameID)
+		return
+	}
+	d.queueUpload(snap.ZipPath, name) // announced once it is up
 }
 
 // publishHead announces the game's current save in the cloud.

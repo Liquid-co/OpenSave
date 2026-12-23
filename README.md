@@ -347,6 +347,7 @@ Every command accepts `--json` for scripting.
 | `cloud push <gameId>` | Upload local snapshots |
 | `cloud restore <gameId> <file>` | Pull one back |
 | `cloud delete <gameId> --yes` | Remove a game's cloud copies |
+| `cloud keep [<n>\|like-here\|all]` | How many automatic snapshots of a game stay in the cloud |
 
 Google Drive, Dropbox and OneDrive need a browser to grant consent, so those are
 connected once in the desktop app. WebDAV, webhook and local/NAS providers work

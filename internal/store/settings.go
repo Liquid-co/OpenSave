@@ -76,6 +76,10 @@ type Settings struct {
 	// place without asking — only when it continues from the save this device
 	// has, and this device has not changed since. Anything else is asked.
 	CloudAutoPull bool `db:"cloud_auto_pull" json:"cloudAutoPull"`
+	// CloudKeep is how many automatic snapshots of each game, per branch,
+	// this device keeps in the cloud: CloudKeepLikeHere, CloudKeepAll, or a
+	// number of them. Those somebody takes are never counted.
+	CloudKeep int `db:"cloud_keep" json:"cloudKeep"`
 	// DetectNewGames runs the save scan in the background and says when it
 	// finds a newly installed game. Nothing is tracked without being asked.
 	DetectNewGames bool `db:"detect_new_games" json:"detectNewGames"`
@@ -95,6 +99,12 @@ type Settings struct {
 	PathTranslationsJSON string `db:"path_translations" json:"-"`
 	UpdatedAt            string `db:"updated_at" json:"-"`
 }
+
+// The two answers to CloudKeep that are not a number of copies.
+const (
+	CloudKeepLikeHere = 0  // as many as the game's own limit keeps here
+	CloudKeepAll      = -1 // never delete one
+)
 
 // settingsRow exists purely so sqlx can scan the raw row (including the
 // *_json columns) before we unmarshal them into Settings' slice fields.
@@ -310,6 +320,7 @@ func (s *Store) UpdateSettings(settings Settings) error {
 			default_max_manual_snapshots = :default_max_manual_snapshots,
 			update_channel = :update_channel,
 			cloud_auto_pull = :cloud_auto_pull,
+			cloud_keep = :cloud_keep,
 			detect_new_games = :detect_new_games,
 			close_to_tray = :close_to_tray,
 			verify_every_days = :verify_every_days,

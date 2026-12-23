@@ -2414,6 +2414,7 @@ func (e *Engine) recordMirrorSnapshot(gameID string, game store.Game, peer Peer,
 		IsSystemAuto: true,
 		ZipPath:      zipPath,
 		SizeBytes:    info.Size(),
+		MadeBy:       peer.ID,
 	}); err == nil {
 		// What it holds, as for any snapshot: without it the next snapshot
 		// here could not reuse this one either.

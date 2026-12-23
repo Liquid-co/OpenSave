@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -50,6 +51,8 @@ func cmdCloud(args []string) int {
 		return cloudRestore(asJSON, args[1:])
 	case "delete":
 		return cloudDelete(asJSON, args[1:])
+	case "keep":
+		return cloudKeep(asJSON, args[1:])
 	case "check":
 		return cloudCheck(asJSON)
 	case "take":
@@ -73,6 +76,7 @@ const cloudUsage = `usage:
   opensave cloud restore <gameId> <file>  Pull a cloud snapshot back
   opensave cloud delete <id> <file>       Remove one cloud snapshot
   opensave cloud delete <gameId> --yes    Remove every cloud copy of a game
+  opensave cloud keep [<n>|like-here|all] How many automatic snapshots stay there
   opensave cloud check                    Newer saves from your other devices
   opensave cloud take <gameId>            Bring the newer save for a game here
   opensave cloud skip <gameId>            Keep this device's save instead
@@ -314,7 +318,12 @@ func cloudStatus(asJSON bool) int {
 	if err != nil {
 		return fail(asJSON, err)
 	}
+	keep, err := cloudKeepNow()
+	if err != nil {
+		return fail(asJSON, err)
+	}
 	if asJSON {
+		cfg["cloudKeep"] = keep
 		return emitJSON(cfg)
 	}
 
@@ -344,7 +353,122 @@ func cloudStatus(asJSON bool) int {
 	if folder, _ := cfg["folderId"].(string); folder != "" {
 		field("folder", faint(folder))
 	}
+	if provider != "webhook" { // which only takes files, and cannot delete any
+		field("keeps", cloudKeepText(keep))
+	}
 	fmt.Println()
+	return 0
+}
+
+const cloudKeepUsage = `usage:
+  opensave cloud keep                     How many automatic snapshots of a game stay in the cloud
+  opensave cloud keep <n> [--yes]         The newest <n> of each branch
+  opensave cloud keep like-here [--yes]   As many as this device keeps
+  opensave cloud keep all                 All of them
+
+  Snapshots you pinned stay, and so do copies your other devices sent.`
+
+// cloudKeepNow reads how many automatic snapshots of a game stay in the cloud,
+// the way the settings have it: a number, 0 for as many as here, -1 for all.
+func cloudKeepNow() (int, error) {
+	raw, err := daemonRequest("GET", "/api/settings", nil)
+	if err != nil {
+		return 0, err
+	}
+	var s struct {
+		CloudKeep int `json:"cloudKeep"`
+	}
+	err = json.Unmarshal(raw, &s)
+	return s.CloudKeep, err
+}
+
+func cloudKeepText(keep int) string {
+	switch {
+	case keep < 0:
+		return "every automatic snapshot"
+	case keep == 0:
+		return "as many automatic snapshots of a game as this device"
+	case keep == 1:
+		return "the newest automatic snapshot of a game"
+	}
+	return fmt.Sprintf("the newest %d automatic snapshots of a game", keep)
+}
+
+func parseCloudKeep(s string) (int, bool) {
+	switch strings.ToLower(s) {
+	case "all":
+		return -1, true
+	case "like-here":
+		return 0, true
+	}
+	n, err := strconv.Atoi(s)
+	return n, err == nil && n > 0
+}
+
+// cloudKeep shows or changes how many automatic snapshots of a game stay in the
+// cloud. Lowering it deletes the ones past it, so that is said first, with how
+// many and how much, the way `cloud delete` asks.
+func cloudKeep(asJSON bool, args []string) int {
+	confirmed := false
+	var rest []string
+	for _, a := range args {
+		if a == "--yes" || a == "-y" {
+			confirmed = true
+			continue
+		}
+		rest = append(rest, a)
+	}
+	if len(rest) == 0 {
+		keep, err := cloudKeepNow()
+		if err != nil {
+			return fail(asJSON, err)
+		}
+		if asJSON {
+			return emitJSON(map[string]int{"cloudKeep": keep})
+		}
+		section("Cloud backup")
+		field("keeps", cloudKeepText(keep))
+		hint("opensave cloud keep 5", "opensave cloud keep like-here", "opensave cloud keep all")
+		fmt.Println()
+		return 0
+	}
+	keep, ok := parseCloudKeep(rest[0])
+	if !ok || len(rest) > 1 {
+		fmt.Fprintln(os.Stderr, cloudKeepUsage)
+		return 1
+	}
+
+	var plan struct {
+		Copies int   `json:"copies"`
+		Bytes  int64 `json:"bytes"`
+	}
+	raw, err := daemonRequestSlow("GET", fmt.Sprintf("/api/cloud/tidy-plan?keep=%d", keep), nil)
+	if err == nil {
+		err = json.Unmarshal(raw, &plan)
+	}
+	if err != nil && !confirmed {
+		return fail(asJSON, fmt.Errorf("could not see what this would delete from the cloud: %w (--yes changes it all the same)", err))
+	}
+	older := plural(plan.Copies, "older copy", "older copies")
+	if plan.Copies > 0 && !confirmed {
+		if asJSON {
+			return fail(asJSON, fmt.Errorf("refusing to delete %s from the cloud without --yes", older))
+		}
+		warning("This deletes %s (%s) from the cloud.", bold(older), humanBytes(plan.Bytes))
+		note("Snapshots on your devices are not touched, and copies your other devices sent stay.")
+		hint("opensave cloud keep " + rest[0] + " --yes")
+		return 1
+	}
+	if _, err := daemonRequest("POST", "/api/settings", map[string]any{"cloudKeep": keep}); err != nil {
+		return fail(asJSON, err)
+	}
+	if asJSON {
+		return emitJSON(map[string]any{"cloudKeep": keep, "copies": plan.Copies, "bytes": plan.Bytes})
+	}
+	success("The cloud keeps %s", bold(cloudKeepText(keep)))
+	if plan.Copies > 0 {
+		note(fmt.Sprintf("%s (%s) are being deleted now.", older, humanBytes(plan.Bytes)))
+	}
 	return 0
 }
 

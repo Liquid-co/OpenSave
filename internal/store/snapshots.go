@@ -31,13 +31,16 @@ type Snapshot struct {
 	// too, but budgeted apart from the automatic history; see
 	// SnapshotsBeyondRetentionByKind.
 	Safety bool `db:"safety" json:"safety"`
+	// MadeBy is the paired device that took it, when it is one a sync kept
+	// here; empty for a snapshot of this device's own (migration 0053).
+	MadeBy string `db:"made_by" json:"-"`
 }
 
 // CreateSnapshot inserts a new snapshot record.
 func (s *Store) CreateSnapshot(snap Snapshot) error {
 	_, err := s.db.NamedExec(`
-		INSERT INTO snapshots (id, game_id, branch_name, timestamp, comment, is_system_auto, zip_path, size_bytes, safety)
-		VALUES (:id, :game_id, :branch_name, :timestamp, :comment, :is_system_auto, :zip_path, :size_bytes, :safety)`,
+		INSERT INTO snapshots (id, game_id, branch_name, timestamp, comment, is_system_auto, zip_path, size_bytes, safety, made_by)
+		VALUES (:id, :game_id, :branch_name, :timestamp, :comment, :is_system_auto, :zip_path, :size_bytes, :safety, :made_by)`,
 		snap)
 	if err != nil {
 		return fmt.Errorf("create snapshot %s: %w", snap.ID, err)

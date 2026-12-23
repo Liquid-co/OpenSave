@@ -188,6 +188,10 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if current.CloudKeep < store.CloudKeepAll {
+		writeError(w, http.StatusBadRequest, "cloudKeep is a number of snapshots, 0 for as many as this device keeps, or -1 for all of them")
+		return
+	}
 	// A device needs a name: it is how every other device lists this one, and
 	// a blank one was stored as it was and left this device unnamed on every
 	// screen. Only when the name is being changed, so a request about other
@@ -239,7 +243,9 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	prevHostRelay := false
 	prevRelayPort := 0
 	prevAutoDelete, prevAutoDeleteDays := false, 0
+	prevCloudKeep := current.CloudKeep
 	if prev, err := s.Daemon.Store.GetSettings(); err == nil {
+		prevCloudKeep = prev.CloudKeep
 		prevSyncCode, prevRelayURL, prevStartOnBoot = prev.SyncCode, prev.RelayURL, prev.StartOnBoot
 		prevHostRelay, prevRelayPort = prev.HostRelay, prev.RelayPort
 		prevAutoDelete, prevAutoDeleteDays = prev.AutoDeleteBackups, prev.AutoDeleteDays
@@ -288,6 +294,12 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	// the history change while they are looking at it.
 	if updated.AutoDeleteBackups && (!prevAutoDelete || updated.AutoDeleteDays != prevAutoDeleteDays) {
 		go s.Daemon.PruneOldSnapshots()
+	}
+	// The same for how many copies the cloud keeps.
+	if updated.CloudKeep != prevCloudKeep {
+		s.Daemon.TidyCloudSoon(func(deleted int, all bool) {
+			s.Hub.Broadcast("cloud-tidied", map[string]any{"deleted": deleted, "all": all})
+		})
 	}
 
 	writeJSON(w, http.StatusOK, s.settingsWire())

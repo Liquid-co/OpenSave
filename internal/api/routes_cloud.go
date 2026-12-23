@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/opensave/opensave/internal/cloud"
 	"github.com/opensave/opensave/internal/daemon"
 	"github.com/opensave/opensave/internal/snapshot"
+	"github.com/opensave/opensave/internal/store"
 )
 
 // pendingPKCE holds verifier state between /api/auth/start and
@@ -36,6 +38,7 @@ func (s *Server) cloudRoutes(r chi.Router) {
 	r.Post("/api/cloud/delete/{gameId}", s.handleCloudDelete)
 	r.Post("/api/cloud/delete-game/{gameId}", s.handleCloudDeleteGame)
 	r.Post("/api/cloud/sync-local/{gameId}", s.handleCloudSyncLocal)
+	r.Get("/api/cloud/tidy-plan", s.handleCloudTidyPlan)
 
 	r.Get("/api/cloud/offers", s.handleCloudOffers)
 	r.Post("/api/cloud/offers/accept", s.handleCloudOfferAnswer(true))
@@ -445,11 +448,34 @@ func (s *Server) handleCloudDeleteGame(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"deleted": deleted, "failed": failed})
 }
 
-// handleCloudSyncLocal uploads every local snapshot of a game that the
-// provider doesn't have yet.
+// handleCloudTidyPlan says how many of this device's copies would be deleted
+// from the cloud, and how large they are together, if it kept ?keep= of each
+// game there (store.Settings.CloudKeep). Asked before that is changed; nothing
+// is deleted.
+func (s *Server) handleCloudTidyPlan(w http.ResponseWriter, r *http.Request) {
+	keep, err := strconv.Atoi(r.URL.Query().Get("keep"))
+	if err != nil || keep < store.CloudKeepAll {
+		writeError(w, http.StatusBadRequest, "keep is a number of snapshots, 0 for as many as this device keeps, or -1 for all of them")
+		return
+	}
+	copies, bytes, err := s.Daemon.CloudTidyPlan(keep)
+	if errors.Is(err, daemon.ErrCloudOff) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"copies": int64(copies), "bytes": bytes})
+}
+
+// handleCloudSyncLocal uploads the local snapshots of a game that the provider
+// doesn't have yet, as far back as this device keeps copies there.
 func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 	gameID := chi.URLParam(r, "gameId")
-	if _, err := s.Daemon.Store.GetGame(gameID); err != nil {
+	game, err := s.Daemon.Store.GetGame(gameID)
+	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
@@ -470,6 +496,12 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 	}
 
 	branches, err := s.Daemon.Store.ListBranches(gameID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	// Not the ones past what the cloud is to keep: they would be deleted again.
+	wanted, err := s.Daemon.CloudWants(game)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -503,6 +535,10 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 					"cloud copy of %s is %d bytes, local is %d — re-uploading",
 					remoteName, size, snap.SizeBytes))
 			}
+			if !wanted(snap.ID) {
+				skipped++
+				continue
+			}
 			pending = append(pending, pendingUpload{zipPath: snap.ZipPath, remoteName: remoteName, snapID: snap.ID})
 		}
 	}
@@ -517,12 +553,7 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 	uploaded := 0
 	for _, p := range pending {
 		progress(uploaded, p.snapID, false)
-		archive, done, err := snapshot.OpenArchive(p.zipPath)
-		if err == nil {
-			err = s.Daemon.Cloud.Upload(archive, p.remoteName)
-			done()
-		}
-		if err != nil {
+		if err := s.Daemon.SendCopy(p.zipPath, p.remoteName); err != nil {
 			if strings.Contains(err.Error(), "not enabled") {
 				progress(uploaded, "", true)
 				writeError(w, http.StatusBadRequest, err.Error())
@@ -533,6 +564,9 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		uploaded++
+	}
+	if uploaded > 0 {
+		s.Daemon.TidyCloudCopiesOf(gameID)
 	}
 	progress(uploaded, "", true)
 	writeJSON(w, http.StatusOK, map[string]int{"uploaded": uploaded, "skipped": skipped})

@@ -117,6 +117,9 @@ type Daemon struct {
 	// (cloud_retry.go) is not sent alongside it.
 	sendingMu sync.Mutex
 	sending   map[string]bool
+	// tidyMu lets one clean-up of the cloud choose and delete at a time. See
+	// cloudcopies.go.
+	tidyMu sync.Mutex
 
 	// held are the cloud copies of snapshots taken while syncing was paused,
 	// sent when it resumes. See pause.go.
@@ -235,33 +238,9 @@ func New(opts Options) (*Daemon, error) {
 			d.Scanner.SteamSaveLocation(appID, path)
 	}
 
-	// Every new snapshot mirrors to the configured cloud provider in the
-	// background; failures are logged, never fatal.
-	snaps.OnUpload = func(zipPath, remoteFileName string) {
-		// Tracked so Stop can wait for it. In a short-lived process —
-		// `opensave snapshot`, or the automatic backup taken by rollback and
-		// checkout — the process would otherwise exit before the copy
-		// finishes. The destination file has already been created and
-		// truncated by then, so what is left in the cloud is a zero-byte
-		// archive that looks like a backup. `cloud push` then skips it,
-		// because a file of that name exists, so it is never repaired.
-		// Reproduced with a local folder provider: of five snapshots taken in
-		// sequence, the last two uploaded as 0 bytes.
-		//
-		// Counted here, on the caller's goroutine, and only then moved to the
-		// background, so that Stop, once it has seen the snapshot finish,
-		// also sees its upload.
-		// Owed from now until it is up: a process that ends before then — a
-		// crash, or an installer stopping the app to update it — leaves it
-		// to be sent at the next cloud check rather than never.
-		d.noteUploadDue(zipPath, remoteFileName)
-		if d.P2P.Pause.Paused() {
-			d.holdUpload(zipPath, remoteFileName)
-			return
-		}
-		d.uploads.Add()
-		go d.runCloudUpload(zipPath, remoteFileName, log)
-	}
+	// Every new snapshot goes to the configured cloud provider in the
+	// background; failures are logged, never fatal. See cloudcopies.go.
+	snaps.OnUpload = d.queueUpload
 	d.P2P.Pause.OnResume(d.catchUpAfterPause)
 	// Which snapshot is each game's save, for reading the mirror back.
 	snaps.OnCreated = d.noteSnapshotForCloud
@@ -662,82 +641,6 @@ func SteamCoverURL(appID string) string {
 		}
 	}
 	return "https://cdn.cloudflare.steamstatic.com/steam/apps/" + appID + "/header.jpg"
-}
-
-// runCloudUpload mirrors one snapshot to the configured cloud provider and
-// then trims that game's remote copies. Always started with d.uploads already
-// incremented by the caller, and it owns releasing that count.
-func (d *Daemon) runCloudUpload(zipPath, remoteFileName string, log *logging.Logger) {
-	defer d.uploads.Done()
-	if !d.startSending(remoteFileName) {
-		return // already being sent
-	}
-	defer d.doneSending(remoteFileName)
-
-	// Whole, even if it has been compacted since it was queued (a pause can
-	// hold an upload back for as long as it lasts).
-	archive, done, err := snapshot.OpenArchive(zipPath)
-	if err == nil {
-		err = d.Cloud.Upload(archive, remoteFileName)
-		done()
-	}
-	if err != nil {
-		if !cloud.IsNotConfigured(err) {
-			log.Log("error", fmt.Sprintf("cloud upload of %s failed: %v — it will be sent again once the cloud can be reached", remoteFileName, err))
-			d.noteUploadFailed(zipPath, remoteFileName)
-		}
-		return
-	}
-	_ = d.Store.ForgetCloudRetry(remoteFileName)
-	// Now that it is up there, say it is this device's save — if it is. A
-	// copy kept before a restore uploads the same way and is not.
-	if gameID, _, snapID, ok := snapshot.ParseExportEntryName(remoteFileName); ok {
-		d.cloudRd.heads.Lock()
-		rec, _, err := d.Store.GetCloudHead(gameID)
-		d.cloudRd.heads.Unlock()
-		if err == nil && rec.Snapshot == snapID {
-			_ = d.publishHead(gameID)
-		}
-	}
-	// Cloud-side retention mirrors the game's local snapshot limit: keep the
-	// newest maxSnapshots per branch, delete the rest.
-	gameID, branch, _, ok := snapshot.ParseExportEntryName(remoteFileName)
-	if !ok {
-		return
-	}
-	game, err := d.Store.GetGame(gameID)
-	if err != nil || game.MaxSnapshots <= 0 {
-		return
-	}
-	// Only automatic snapshots are candidates. Mirroring the local limit over
-	// every file would delete the user's deliberate snapshots from the cloud
-	// even though local retention now keeps them — leaving the backup thinner
-	// than the machine it is backing up.
-	//
-	// A remote file whose snapshot row is gone locally cannot be classified,
-	// so it stays a candidate: that is the pre-existing behaviour, and
-	// treating unknowns as protected would make cloud storage grow without
-	// bound.
-	//
-	// Safety copies upload too, and are not candidates either: counted here a
-	// run of syncs would thin out the cloud's history the way it once did the
-	// local one. They need no budget of their own here — local retention
-	// already holds them to theirs, and once one is pruned locally its remote
-	// file is an unknown and falls back into this one.
-	prefix := fmt.Sprintf("%s__%s__", gameID, branch)
-	_, _ = d.Cloud.PruneGameBranch(func(name string) bool {
-		if !strings.HasPrefix(name, prefix) {
-			return false
-		}
-		_, _, snapID, parsed := snapshot.ParseExportEntryName(name)
-		if !parsed {
-			return false
-		}
-		if snap, sErr := d.Store.GetSnapshot(snapID); sErr == nil && (!snap.IsSystemAuto || snap.Safety) {
-			return false // manual, or a safety copy: not the automatic budget's to spend
-		}
-		return true
-	}, game.MaxSnapshots)
 }
 
 // watchResyncInterval is how often the watch set is reconciled against the
@@ -1214,7 +1117,7 @@ func (d *Daemon) ImportArchive(gameID, branch, backupDir, stagingPath string) (s
 	if err := d.ensureBranch(gameID, branch); err != nil {
 		return store.Snapshot{}, err
 	}
-	return d.Snapshots.AdoptArchive(gameID, branch, backupDir, stagingPath, "Imported from backup")
+	return d.Snapshots.AdoptArchive(gameID, branch, backupDir, stagingPath, importedComment)
 }
 
 // ensureBranch creates a game's branch if it does not exist yet.
@@ -1230,6 +1133,10 @@ func (d *Daemon) ensureBranch(gameID, branch string) error {
 	}
 	return d.Store.CreateBranch(gameID, branch)
 }
+
+// importedComment is what a snapshot brought in from a backup file, or from the
+// cloud, says about itself.
+const importedComment = "Imported from backup"
 
 // EnsureImportedSnapshot registers a snapshot restored from an .sscb
 // backup: creates the branch if missing and inserts the metadata row
@@ -1253,7 +1160,7 @@ func (d *Daemon) EnsureImportedSnapshot(gameID, branch, snapID, zipPath string, 
 		GameID:       gameID,
 		BranchName:   branch,
 		Timestamp:    ts,
-		Comment:      "Imported from backup",
+		Comment:      importedComment,
 		IsSystemAuto: true,
 		ZipPath:      zipPath,
 		SizeBytes:    sizeBytes,

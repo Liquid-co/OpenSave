@@ -384,6 +384,21 @@ opensave cloud restore elden-ring <fileName>
 opensave cloud disconnect
 ```
 
+The cloud keeps as many automatic snapshots of a game as the device that sent
+them. To keep fewer there, say how many:
+
+```bash
+opensave cloud keep                     # what it is set to
+opensave cloud keep 5                   # says how many copies would go
+opensave cloud keep 5 --yes             # and deletes them
+opensave cloud keep like-here           # as many as this device again
+opensave cloud keep all
+```
+
+It is each device's own setting, and a device only ever deletes copies it sent
+itself. Pinned snapshots stay, ones you take yourself follow the game's own
+limit for those, and so does the save a device is at, however old it is.
+
 OneDrive needs your own app registration before it will connect at all; Google
 Drive's built-in credentials expire weekly unless you supply your own. Both are
 set in the desktop app under **Use your own OAuth app**.

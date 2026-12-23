@@ -56,6 +56,12 @@ All notable changes to OpenSave are documented here. This project adheres to
   game was played and for how long, so Activity shows play on your other
   devices too. Only the game and the two times are sent. A device on 2.5.0 or
   older does not tell.
+- **Fewer snapshots in the cloud than on this device.** The cloud goes on
+  keeping as many automatic snapshots of a game as this device does, or now
+  only the newest few, or all of them. Before that deletes anything you are
+  told how many copies go and how much space they take. Snapshots you pinned
+  stay, and so does the save a device is at. From a terminal it is
+  `opensave cloud keep 5`. (#122)
 - **A restore list, for when restores should differ from syncing.** Under a
   game's exclusions, "Change what restores leave alone" — or `opensave ignore
   <game> restore` — adds lines read after the exclusions, for restores on this
@@ -64,6 +70,15 @@ All notable changes to OpenSave are documented here. This project adheres to
 
 ### Fixed
 
+- **Backing up to the cloud no longer deletes your other devices' copies.**
+  After sending a snapshot, a device deletes its older copies of that game past
+  the number it keeps. It took every copy it did not know for one of its own,
+  so where two devices share a cloud, or a new PC was given the old one's, the
+  other's copies went too, ones taken by hand included. A device now deletes
+  only copies it sent itself, and never one of a pinned snapshot or of the save
+  a device is at. A copy that went up late, after an outage, also no longer
+  pushes out newer ones. Update every device that shares a cloud: one on 2.5.0
+  or older still cleans up the old way.
 - **A changed save folder or a newly added game no longer replaces another
   device's save.** Pointing a game at another folder replaced the other
   device's save with what that folder held, and deleted the files it lacked.
