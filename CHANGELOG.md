@@ -165,6 +165,9 @@ All notable changes to OpenSave are documented here. This project adheres to
   pressing down above the empty end of the last row did nothing. It now goes to
   the nearest game in that row, and the same holds for any control that isn't
   straight above or below.
+- **The outline of a selected button stays with it.** With the keyboard or a
+  controller, a button scrolled out of sight left its outline on the title bar
+  or the status bar. It now ends where the page does.
 - **The Decky plugin names its repository.** Its `package.json` now says where
   the plugin comes from, which plugin stores such as DeckyHub read to know
   whose release it is (GitHub #183); a release checks that it is there.
