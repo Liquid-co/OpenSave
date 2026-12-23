@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayLabel, daysBack, groupByDay, humanizeComment, newestSave, snapIdTime, snapshotKind, titleOf, whenLabel } from './snapshots.js';
+import { dayLabel, daysBack, groupByDay, humanizeComment, kindIcon, newestSave, snapIdTime, snapshotKind, titleOf, whenLabel } from './snapshots.js';
 import { translate } from './i18n.js';
 import zhHans from '../locales/zh-Hans.json';
 
@@ -132,6 +132,23 @@ describe('groupByDay', () => {
       ['Yesterday', ['c']],
       ['date', ['d']]
     ]);
+  });
+});
+
+describe('kindIcon', () => {
+  const icon = (comment, isSystemAuto = true) => kindIcon(snapshotKind({ comment, isSystemAuto }));
+  it('shows why each was taken', () => {
+    expect(icon('')).toBe('save');
+    expect(icon('Auto backup')).toBe('save');
+    expect(icon('Initial snapshot')).toBe('flag');
+    expect(icon('After playing (1h 5m)')).toBe('gamepad');
+    expect(icon('Before sync replaced local files')).toBe('shield');
+    expect(icon('Synced from peer: Steam Deck (Auto backup)')).toBe('arrived');
+    expect(icon('Branch "ng" created from "main"')).toBe('branch');
+    expect(icon('before the boss', false)).toBe('camera');
+  });
+  it('falls back to the plain one for words no version here knows', () => {
+    expect(icon('something a later version writes')).toBe('save');
   });
 });
 

@@ -157,6 +157,17 @@ export function kindWords(k) {
   return { title: k.words ?? { text: k.title }, label: { key: 'snapshots.kind.automatic' } };
 }
 
+/**
+ * What a snapshot's picture shows, by why it was taken: 'save', 'camera',
+ * 'gamepad', 'shield', 'flag', 'branch', or 'arrived' for one that came over
+ * from another device. The history draws them (views/game/KindIcon.svelte).
+ */
+export function kindIcon(k) {
+  const fixed = { manual: 'camera', session: 'gamepad', safety: 'shield', start: 'flag' }[k.kind];
+  if (fixed) return fixed;
+  return { 'snapshots.title.mirror': 'arrived', 'snapshots.title.branchStart': 'branch' }[k.words?.key] ?? 'save';
+}
+
 /** Why a snapshot exists, said in full by `t`, the translate function. */
 export function titleOf(snap, t, now = new Date()) {
   const { title } = kindWords(snapshotKind(snap, now));

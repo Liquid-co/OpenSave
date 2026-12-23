@@ -2,9 +2,10 @@
   // History: every snapshot of this game, newest first and grouped by day.
   // Each row has what is done most on it, always there: pin, note, Restore.
   // The rest (its files, comparing it, deleting) is in its ⋯ menu. The
-  // coloured edge says why it was taken, as everywhere snapshots are listed;
-  // the words for it are beside the title only when it was not just the save
-  // changing, so the rows that stand out are the ones that differ.
+  // coloured edge says why it was taken, as everywhere snapshots are listed,
+  // and the picture beside the time shows it; the words for it are beside the
+  // title only when it was not just the save changing, so the rows that stand
+  // out are the ones that differ.
   //
   // Taking one: Take snapshot (above the tabs, or the page's ⋯ menu) opens a
   // line at the top to name it; Enter takes it, named or not.
@@ -31,6 +32,7 @@
   import History from 'lucide-svelte/icons/history';
   import CompareDialog from './CompareDialog.svelte';
   import SnapshotFiles from './SnapshotFiles.svelte';
+  import KindIcon from './KindIcon.svelte';
   import Dropdown from '../../components/ui/Dropdown.svelte';
 
   export let game;
@@ -223,6 +225,7 @@
             {@const from = named3(s.title)}
             <div class="row kind-{k.kind}" class:flash={flashing === snap.id} class:fresh={fresh.has(snap.id)} data-snap={snap.id} style="--i: {Math.min(si, 10)}">
               <span class="time" title={new Date(snap.timestamp).toLocaleString(dateLocale())}>{new Date(snap.timestamp).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}</span>
+              <KindIcon kind={k} colour={from ? `var(--device-${slots.get(from[2]) ?? 5}, var(--device-other))` : ''} />
               <div class="info">
                 <div class="title">
                   {#if from}

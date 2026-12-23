@@ -56,6 +56,9 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **Which snapshot you went back to.** After restoring an older snapshot, a
   game's history in the new interface marks it "In use", and so does `opensave
   snapshots`. The mark goes once the save changes.
+- **Why each snapshot was taken, as a picture.** In the new interface every
+  snapshot in a game's history shows whether it was your save changing, a
+  sync, the end of a session, a safety copy or you.
 - **Which device a game was played on.** Paired devices tell each other when a
   game was played and for how long, so Activity shows play on your other
   devices too. Only the game and the two times are sent. A device on 2.5.0 or
