@@ -38,7 +38,8 @@
 
   export let game;
   export let runner;
-  /** A snapshot to bring into view and mark, when the page was opened on it. */
+  /** A snapshot to bring into view and mark, as {id}: a new object each time
+   *  it is asked for, on opening the page on it or from the timeline. */
   export let focus = null;
   /** Changes when Take snapshot was asked for elsewhere on the page. */
   export let takeRequest = 0;
@@ -61,7 +62,11 @@
   // ── Opened on one ──
   let flashing = null;
   let listEl;
-  $: if (focus && listEl) showSnapshot(focus);
+  let shownFocus = null;
+  $: if (focus && focus !== shownFocus && listEl) {
+    shownFocus = focus;
+    showSnapshot(focus.id);
+  }
   async function showSnapshot(id) {
     const snap = allSnapshots.find((s) => s.id === id);
     if (snap && !inHistoryFilter(filter, snap)) filter = 'all';

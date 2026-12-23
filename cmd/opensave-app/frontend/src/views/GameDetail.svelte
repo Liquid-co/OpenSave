@@ -75,6 +75,8 @@
     from = Math.sign(step) * 18;
     tab = id;
   }
+  // The snapshot to show, as {id}: a new one each time, so the same one can
+  // be asked for again after scrolling away from it.
   let focusSnap = null;
   let takeRequest = 0;
 
@@ -85,14 +87,14 @@
   let opened = new Set([tab]);
   $: if (params.snapshot) {
     tab = 'history';
-    focusSnap = params.snapshot;
+    focusSnap = { id: params.snapshot };
   }
   let shownFor = params.gameId;
   $: if (params.gameId !== shownFor) {
     shownFor = params.gameId;
     tab = tabFor(params);
     from = 0;
-    focusSnap = params.snapshot ?? null;
+    focusSnap = params.snapshot ? { id: params.snapshot } : null;
     opened = new Set([tab]);
     report = null;
   }
@@ -167,7 +169,7 @@
           {slots}
           on:snapshot={(e) => {
             pickTab('history');
-            focusSnap = e.detail;
+            focusSnap = { id: e.detail };
           }}
           on:branches={() => pickTab('branches')}
         />
