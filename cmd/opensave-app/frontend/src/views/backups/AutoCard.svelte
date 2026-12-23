@@ -4,13 +4,20 @@
   // (cloud.Service.config refuses everything while it is off), so it says so.
   // A web address takes copies but can't be read, so nothing is brought in
   // from it and no old copy deleted (listable).
+  //
+  // How many stay is a number, or 0 for as many as each game keeps here and -1
+  // for all of them (store.Settings.CloudKeep).
   import { createEventDispatcher } from 'svelte';
   import Switch from '../../components/ui/Switch.svelte';
+  import KeepCount from '../../components/ui/KeepCount.svelte';
+  import Spinner from '../../components/ui/Spinner.svelte';
   import { t } from '../../lib/i18n.js';
 
   export let enabled = true;
   export let autoPull = false;
   export let listable = true;
+  export let keep = 0;
+  export let keepAsking = false; // finding out what a new number would delete
   const dispatch = createEventDispatcher();
 </script>
 
@@ -31,7 +38,26 @@
       </div>
       <Switch checked={autoPull} disabled={!enabled} label={$t('backups.auto.pull')} on:change={(e) => dispatch('autoPull', e.detail)} />
     </div>
-    <p class="keeps">{$t('backups.auto.keeps')}</p>
+    <div class="set over">
+      <div class="what">
+        <div class="name">{$t('backups.auto.keep')}{#if keepAsking}<Spinner size={13} />{/if}</div>
+        <div class="cap">{$t('backups.auto.keepSub')}</div>
+      </div>
+      <KeepCount
+        id="backups-keep"
+        label={$t('backups.auto.keep')}
+        value={keep}
+        width="100%"
+        disabled={!enabled}
+        usual={[3, 5, 10, 20]}
+        all={-1}
+        first={[
+          { value: 0, label: $t('backups.auto.keepSame') },
+          { value: 1, label: $t('backups.auto.keepNewest') }
+        ]}
+        on:change={(e) => dispatch('keep', e.detail)}
+      />
+    </div>
   {/if}
 </section>
 
@@ -59,6 +85,9 @@
     min-width: 0;
   }
   .name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: var(--text-md);
     font-weight: 600;
   }
@@ -66,11 +95,11 @@
     font-size: var(--text-sm);
     color: var(--text-faint);
   }
-  .keeps {
-    padding: 12px 16px 14px;
-    border-top: 1px solid var(--border);
-    font-size: var(--text-sm);
-    color: var(--text-faint);
-    line-height: 1.45;
+  /* A list needs the card's whole width, so it goes under its words. */
+  .over {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+    padding-bottom: 16px;
   }
 </style>

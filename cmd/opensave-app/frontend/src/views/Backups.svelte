@@ -11,11 +11,12 @@
   // Motion: the parts arrive one after another by moving, never by fading
   // (app.css "arrive"), so a slow frame never shows a blank page.
   import { onDestroy, onMount } from 'svelte';
-  import { toast, settings, cloudUploadEvent, askConfirm, gameList, navigate } from '../lib/stores.js';
+  import { toast, settings, cloudUploadEvent, cloudTidiedEvent, askConfirm, gameList, navigate } from '../lib/stores.js';
   import { openMenu } from '../lib/contextmenu.js';
   import { api } from '../lib/api.js';
   import { keeps } from '../lib/place.js';
   import { restoreKey } from '../lib/toasts.js';
+  import { fmtSize } from '../lib/format.js';
   import { providerConfigured } from '../lib/cloudproviders.js';
   import { shownNames } from '../lib/gamename.js';
   import { gameState, SHELF_FILTERS, inFilter } from '../lib/backupsview.js';
@@ -36,6 +37,8 @@
 
   let config = null; // the cloud settings, null until read
   let autoPull = false;
+  let keep = 0; // how many automatic snapshots of a game stay there, as shown
+  let kept = 0; // and as saved
   let setup = false; // choosing where, by choice rather than for want of a place
 
   async function loadConfig() {
@@ -43,6 +46,7 @@
       const s = await api.get('/api/settings');
       config = s.cloudSync ?? { enabled: false, provider: 'local', url: '', username: '', password: '', headers: '{}', folderId: '' };
       autoPull = !!s.cloudAutoPull;
+      keep = kept = s.cloudKeep ?? 0;
     } catch (e) {
       toast(e.message, 'error');
     }
@@ -77,15 +81,15 @@
   }
   $: if (configured && on && listable) read();
 
-  // An upload finishing changes what is up there.
+  // An upload finishing changes what is up there, and so do older copies going.
   let rereadTimer;
-  const unsubUpload = cloudUploadEvent.subscribe((ev) => {
-    if (!ev?.complete) return;
+  function rereadSoon() {
     clearTimeout(rereadTimer);
     rereadTimer = setTimeout(read, 600);
-  });
+  }
+  const unsubs = [cloudUploadEvent.subscribe((ev) => ev?.complete && rereadSoon()), cloudTidiedEvent.subscribe((ev) => ev?.deleted && rereadSoon())];
   onDestroy(() => {
-    unsubUpload();
+    unsubs.forEach((stop) => stop());
     clearTimeout(rereadTimer);
   });
   onMount(loadConfig);
@@ -201,6 +205,42 @@
     }
   }
 
+  // Keeping fewer deletes the ones past it, so how many that is comes first.
+  // The list shows what was chosen meanwhile, and goes back if it isn't to be.
+  // Finding out takes a slow cloud a while: a choice made meanwhile replaces it.
+  let keepTurn = 0;
+  let keepAsking = false;
+  async function setKeep(value) {
+    const turn = ++keepTurn;
+    const slow = setTimeout(() => (keepAsking = true), 300);
+    keep = value;
+    try {
+      const { copies, bytes } = await api.get(`/api/cloud/tidy-plan?keep=${value}`);
+      if (turn !== keepTurn) return;
+      clearTimeout(slow);
+      keepAsking = false;
+      const go =
+        !copies ||
+        (await askConfirm($t('backups.keep.body', { size: fmtSize(bytes) }), {
+          title: $t('backups.keep.title', { n: copies }),
+          confirmText: $t('backups.keep.confirm', { n: copies }),
+          danger: true
+        }));
+      if (!go) return;
+      settings.set(await api.post('/api/settings', { cloudKeep: value }));
+      kept = value;
+      if (copies) toast($t('backups.keep.deleting', { n: copies }), 'info', { key: 'cloud-tidy' });
+    } catch (e) {
+      toast($t('cloud.backup.saveFailedToast', { message: e.message }), 'error');
+    } finally {
+      clearTimeout(slow);
+      if (turn === keepTurn) {
+        keep = kept;
+        keepAsking = false;
+      }
+    }
+  }
+
   let opened = null; // the game whose copies are open
   $: openedGame = opened ? games.find((g) => g.gameId === opened) : null;
   $: tracked = $gameList;
@@ -275,7 +315,7 @@
 
       <aside class="side">
         <div class="part" style="--n: 2"><BackupFileCard /></div>
-        <div class="part" style="--n: 3"><AutoCard enabled={on} {autoPull} {listable} on:enabled={(e) => setEnabled(e.detail)} on:autoPull={(e) => setAutoPull(e.detail)} /></div>
+        <div class="part" style="--n: 3"><AutoCard enabled={on} {autoPull} {listable} {keep} {keepAsking} on:enabled={(e) => setEnabled(e.detail)} on:autoPull={(e) => setAutoPull(e.detail)} on:keep={(e) => setKeep(e.detail)} /></div>
       </aside>
     </div>
   {/if}

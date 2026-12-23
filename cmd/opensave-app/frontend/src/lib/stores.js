@@ -93,6 +93,7 @@ setInterval(() => {
 export const toasts = createToasts();
 export const cloudAuthEvent = writable(null); // {success, userEmail?, error?} from the OAuth callback
 export const cloudUploadEvent = writable(null); // {gameId, done, total, current, complete} while sync-local runs
+export const cloudTidiedEvent = writable(null); // {deleted, all} once older cloud copies have gone
 export const backupProgressEvent = writable(null); // {op, done, total, current, complete} while an .sscb export/import runs
 // The conflict the dialog is showing, {gameId, root}, or null. It opens only
 // when asked (navigate('conflict', …)), never by itself.
@@ -412,6 +413,11 @@ export function applyMessage(msg) {
       break;
     case 'cloud-upload':
       cloudUploadEvent.set(data ?? null);
+      break;
+    case 'cloud-tidied':
+      cloudTidiedEvent.set(data ?? null);
+      if (data?.all === false) toast(say('toast.cloudTidyLeft'), 'warning', { key: 'cloud-tidy' });
+      else if (data?.deleted > 0) toast(say('toast.cloudTidied', { n: data.deleted }), 'success', { key: 'cloud-tidy' });
       break;
     case 'backup-progress':
       backupProgressEvent.set(data ?? null);

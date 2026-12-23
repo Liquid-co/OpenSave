@@ -1127,6 +1127,21 @@
   "cloud.backup.autoBackupHint": "Uploads begin once a provider is set up above. Snapshots are kept in an OpenSave folder there.",
   "cloud.backup.autoPull": "Bring newer saves from my other devices",
   "cloud.backup.autoPullHint": "When another device's backup carries on from the save this one has, and this one hasn't changed since, it's put in place without asking — the way syncing between your devices works. Anything else is asked about first, and this device's save is kept as a snapshot either way.",
+  "cloud.backup.keep": "Automatic snapshots to keep in the cloud",
+  "cloud.backup.keepHint": "Counted for each game. Older ones this device backed up are deleted from the cloud. Pinned ones stay, and so do copies your other devices sent.",
+  "cloud.backup.keepSame": "As many as on this device",
+  "cloud.backup.keepNewest": "Only the newest",
+  "cloud.backup.keepN": "The newest {n}",
+  "cloud.backup.keepAll": "All of them",
+  "cloud.backup.keepTitle": {
+    "one": "Delete 1 older copy from the cloud?",
+    "other": "Delete {n} older copies from the cloud?"
+  },
+  "cloud.backup.keepBody": "That frees {size}. Nothing on this device is deleted, and copies your other devices backed up stay.",
+  "cloud.backup.keepConfirm": {
+    "one": "Delete 1 copy",
+    "other": "Delete {n} copies"
+  },
   "cloud.backup.snapshotsSection": "Cloud snapshots",
   "cloud.backup.browseTitle": "Browse your cloud library",
   "cloud.backup.browseDesc": "Every game with snapshots in the cloud, as cover-art tiles — upload, restore, or delete per game.",

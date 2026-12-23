@@ -1709,7 +1709,23 @@
   "backups.auto.uploadOff": "While this is off, nothing is backed up and nothing is brought in.",
   "backups.auto.pull": "Bring in newer saves",
   "backups.auto.pullSub": "Takes a newer save another device backed up. If this PC's has changed too, you're asked.",
-  "backups.auto.keeps": "The cloud keeps each game's newest automatic snapshots, as many as its settings allow, and deletes older ones.",
+  "backups.auto.keep": "How many stay in the cloud",
+  "backups.auto.keepSub": "Counts each game's automatic snapshots. Older ones this PC sent are deleted there.",
+  "backups.auto.keepSame": "As many as this PC",
+  "backups.auto.keepNewest": "Only the newest",
+  "backups.keep.title": {
+    "one": "Delete 1 older copy from the cloud?",
+    "other": "Delete {n} older copies from the cloud?"
+  },
+  "backups.keep.body": "That frees {size}. Nothing on this PC is deleted, and copies your other devices backed up stay.",
+  "backups.keep.confirm": {
+    "one": "Delete 1 copy",
+    "other": "Delete {n} copies"
+  },
+  "backups.keep.deleting": {
+    "one": "Deleting 1 older copy from the cloud",
+    "other": "Deleting {n} older copies from the cloud"
+  },
   "backups.setup.title": "Where should cloud backups go?",
   "backups.setup.sub": "Pick storage you already have. Your saves go straight there.",
   "backups.setup.signInWith": "Sign in with {who}",
@@ -2133,6 +2149,11 @@
   },
   "toast.cloudKept": "{name}'s cloud snapshots were kept.",
   "toast.cloudDelete": "Delete them",
+  "toast.cloudTidied": {
+    "one": "1 older copy deleted — From the cloud. This PC keeps its own.",
+    "other": "{n} older copies deleted — From the cloud. This PC keeps its own."
+  },
+  "toast.cloudTidyLeft": "Some older copies are still there — OpenSave tries again after a backup",
   "toast.cloudConfirm": "This deletes every copy of {name} in the cloud, your other devices' too. Snapshots on your devices stay.",
   "toast.cloudConfirmTitle": "Delete cloud copies?",
   "toast.cloudConfirmYes": "Delete from cloud",

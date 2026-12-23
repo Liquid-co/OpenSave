@@ -323,6 +323,10 @@ export function applyMessage(msg) {
     case 'cloud-upload':
       cloudUploadEvent.set(data ?? null);
       break;
+    case 'cloud-tidied':
+      if (data?.all === false) toast('Some older copies are still in the cloud — OpenSave tries again after the next backup', 'warning');
+      else if (data?.deleted > 0) toast(data.deleted === 1 ? '1 older copy deleted from the cloud' : `${data.deleted} older copies deleted from the cloud`, 'success');
+      break;
     case 'backup-progress':
       backupProgressEvent.set(data ?? null);
       break;
