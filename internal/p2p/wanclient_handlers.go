@@ -690,6 +690,7 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 		"gameId": gameID, "activeBranch": game.ActiveBranch, "manifest": manifest,
 		"deletionConfirmed": w.engine.Sync.DeletionConfirmed(game.ID),
 		"autoSync":          w.engine.Sync.AutoSyncOf(game.ID),
+		"undecided":         w.engine.Sync.UndecidedAbout(game.ID, peerID),
 	}
 	if given := w.engine.Sync.GivenNewFolders(game.ID, peerID); len(given) > 0 {
 		resp["newFolders"] = given

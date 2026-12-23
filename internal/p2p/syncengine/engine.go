@@ -39,6 +39,9 @@ type Conflict struct {
 	// remoteHash is the peer's save as the conflict found it: what "Keep
 	// mine" declines (choices.go).
 	remoteHash string
+	// fromPeer: asked here because the peer is asking (undecided.go), and for
+	// as long as it is.
+	fromPeer bool
 }
 
 // SideStats summarises one side's save state for the conflict UI.
@@ -166,6 +169,8 @@ type Engine struct {
 	// standoffs what bothDeclined watches. Both under loopMu.
 	timesAsked map[string]int
 	standoffs  map[string]standoff
+	// notAsking is what noteAsking remembers. Under mu.
+	notAsking map[string]bool
 	// unwritableMu guards unwritable: per game whose save folder refused a
 	// pull, until when pulls into it wait (unwritable.go).
 	unwritableMu sync.Mutex
@@ -727,10 +732,15 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	existing := e.activeConflicts[gameID]
 	e.mu.Unlock()
 	if existing != nil {
-		if existing.Peer.ID != peer.ID || !sameFiles(localManifest, remoteData.Manifest) {
+		switch {
+		case existing.Peer.ID == peer.ID && sameFiles(localManifest, remoteData.Manifest):
+			e.Log("info", fmt.Sprintf("%q is the same on this device and %q now — the conflict is over", game.Name, peer.Name))
+		case existing.Peer.ID == peer.ID && existing.fromPeer && !remoteData.asks(delta.PrimaryRoot):
+			// It was that device's question, and it has been answered there.
+			e.Log("info", fmt.Sprintf("%s is no longer asking which save of %q to keep", peer.Name, game.Name))
+		default:
 			return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
 		}
-		e.Log("info", fmt.Sprintf("%q is the same on this device and %q now — the conflict is over", game.Name, peer.Name))
 		e.clearConflict(gameID)
 	}
 
@@ -739,17 +749,31 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// asked again; this device takes nothing from it meanwhile. Before the
 	// repairs below, which would read the peer's save as agreed or changed.
 	if localHash, remoteHash := localManifest.ManifestHash(), remoteData.Manifest.ManifestHash(); e.stillDeclined(gameID, peer, delta.PrimaryRoot, localHash, remoteHash) {
-		if e.bothDeclined(gameID, peer, delta.PrimaryRoot, localHash, remoteHash) {
+		end := notYet
+		if !remoteData.asks(delta.PrimaryRoot) {
+			end = e.bothDeclined(gameID, peer, delta.PrimaryRoot, localHash, remoteHash)
+		}
+		switch end {
+		case askAgain:
 			e.Log("warn", fmt.Sprintf("%q and %q were each told to keep their own save of %q — asking again",
 				e.deviceName(), peer.Name, game.Name))
 			e.Store.ClearPeerNote(gameID, peer.ID, store.NoteDeclined)
 			e.registerConflict(gameID, peer, localManifest, remoteData)
 			return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
+		case takeTheirs:
+			// The ordinary sync below takes it: this device's save is the
+			// agreed one here, so that the peer's reads as carried on.
+			e.Log("info", fmt.Sprintf("%s keeps its own save of %q — going on with that one here, and this device's stays in its history",
+				peer.Name, game.Name))
+			e.Store.ClearPeerNote(gameID, peer.ID, store.NoteDeclined)
+			e.questionsChanged(gameID)
+		default:
+			e.noteAsking(gameID, peer, delta.PrimaryRoot, remoteData)
+			e.Log("info", fmt.Sprintf("%s still holds the version of %q declined with \"Keep mine\" — asking it again to take this device's",
+				peer.Name, game.Name))
+			e.Transport.TriggerPeerPull(peer, gameID)
+			return Result{Status: "triggered_peer_pull", Direction: "push", PeerID: peer.ID, PeerName: peer.Name}, nil
 		}
-		e.Log("info", fmt.Sprintf("%s still holds the version of %q declined with \"Keep mine\" — asking it again to take this device's",
-			peer.Name, game.Name))
-		e.Transport.TriggerPeerPull(peer, gameID)
-		return Result{Status: "triggered_peer_pull", Direction: "push", PeerID: peer.ID, PeerName: peer.Name}, nil
 	}
 
 	// 4. Conflict detection (lineage + skew-tolerant mtimes).
@@ -976,6 +1000,14 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		e.Log("warn", fmt.Sprintf("%q and %q each hold %q as newer than the other's and keep asking each other to take it — holding it for a decision instead",
 			e.deviceName(), peer.Name, game.Name))
 		e.registerConflict(gameID, peer, localManifest, remoteData)
+		return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
+	}
+
+	// The peer is waiting for its user to choose between the two, and would
+	// not take what this sync is about to send it (undecided.go).
+	if peerWantsAnAnswer(remoteData, delta.PrimaryRoot, decision) {
+		e.Log("info", fmt.Sprintf("%s is asking which save of %q to keep — asking here too", peer.Name, game.Name))
+		e.registerPeersConflict(gameID, peer, localManifest, remoteData)
 		return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
 	}
 
@@ -1573,6 +1605,7 @@ func (e *Engine) ConfirmInSync(ctx context.Context, gameID string, peer Peer, cl
 			e.persistLineage(gameID, peer.ID, local, local) // identical sides: lineage = our own paths
 			_ = e.Store.SetAgreedHash(gameID, peer.ID, claimedHash)
 			e.recordSynced(gameID, peer.ID)
+			e.stillDeclined(gameID, peer, delta.PrimaryRoot, claimedHash, claimedHash) // taken: the note goes
 		}) {
 			e.notifySyncConfirmed(gameID)
 		}
@@ -1647,6 +1680,7 @@ func (e *Engine) RefreshLineage(ctx context.Context, gameID string, peer Peer) {
 	// report arriving late — after both edits — which under load it does.
 	if same && e.inFolder(ctx, gameID, folder, func() {
 		_ = e.Store.SetAgreedHash(gameID, peer.ID, local.ManifestHash())
+		e.stillDeclined(gameID, peer, delta.PrimaryRoot, local.ManifestHash(), local.ManifestHash()) // as in ConfirmInSync
 		if rootsAgree {
 			e.recordSyncedAt(gameID, peer.ID, checkedAt)
 		}
@@ -1691,6 +1725,7 @@ func (e *Engine) refreshRootLineage(ctx context.Context, gameID string, remoteDa
 		hash := ""
 		if local.RootHash(delta.PrimaryRoot) == sr.remote.RootHash(delta.PrimaryRoot) {
 			hash = local.RootHash(delta.PrimaryRoot)
+			e.stillDeclined(gameID, peer, sr.root.Name, hash, hash) // as in ConfirmInSync
 		} else {
 			agree = false
 			if !e.Store.HasSynced(gameID, peer.ID, sr.root.Name) {
@@ -1709,7 +1744,18 @@ func (e *Engine) refreshRootLineage(ctx context.Context, gameID string, remoteDa
 	}
 	return agree
 }
+
+// registerConflict asks which save to go on with. registerPeersConflict does
+// the same because the peer is asking.
 func (e *Engine) registerConflict(gameID string, peer Peer, localManifest delta.Manifest, remoteData ManifestResponse) {
+	e.addConflict(gameID, peer, localManifest, remoteData, false)
+}
+
+func (e *Engine) registerPeersConflict(gameID string, peer Peer, localManifest delta.Manifest, remoteData ManifestResponse) {
+	e.addConflict(gameID, peer, localManifest, remoteData, true)
+}
+
+func (e *Engine) addConflict(gameID string, peer Peer, localManifest delta.Manifest, remoteData ManifestResponse, fromPeer bool) {
 	e.mu.Lock()
 	_, already := e.activeConflicts[gameID]
 	e.mu.Unlock()
@@ -1747,6 +1793,7 @@ func (e *Engine) registerConflict(gameID string, peer Peer, localManifest delta.
 		DiffTotal:      total,
 		OnlyLocalTotal: counts["only-local"], OnlyRemoteTotal: counts["only-remote"], ChangedTotal: counts["changed"],
 		remoteHash: remoteData.Manifest.ManifestHash(),
+		fromPeer:   fromPeer,
 	}
 	e.mu.Unlock()
 

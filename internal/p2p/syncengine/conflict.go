@@ -130,7 +130,7 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		// And the peer's version, on its branch now, must not be taken by this
 		// device's next sync (choices.go).
 		kept := filterManifest(remoteData.Manifest, e.rulesFor(gameID))
-		_ = e.Store.SetPeerNote(gameID, peer.ID, store.NoteDeclined, kept.ManifestHash())
+		_ = e.Store.SetPeerNote(gameID, peer.ID, store.NoteDeclined, keptBoth+kept.ManifestHash())
 		e.clearConflict(gameID)
 		e.Transport.TriggerPeerPull(peer, gameID)
 		return created, nil
@@ -211,7 +211,9 @@ func (e *Engine) markResolvedLocal(ctx context.Context, gameID string, peer Peer
 	var files, dirs []string
 	if remote, err := e.peerStateForResolution(ctx, gameID, peer); err == nil {
 		files, dirs = IntersectLineage(local, remote.Manifest)
+		e.noteAsking(gameID, peer, delta.PrimaryRoot, remote)
 	} else {
+		e.noteAsking(gameID, peer, delta.PrimaryRoot, ManifestResponse{})
 		e.Log("info", fmt.Sprintf("could not read %s's save while resolving %q (%v) — nothing is recorded as shared, so nothing it lacks is taken as deleted", peer.Name, gameID, err))
 	}
 	rules := e.rulesFor(gameID)

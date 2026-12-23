@@ -146,6 +146,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"conflicts":         conflicts,
 		"conflictCount":     len(conflicts),
 		"locationConflicts": s.Daemon.P2P.Sync.ActiveRootConflicts(),
+		"waitingThere":      s.Daemon.P2P.Sync.WaitingThere(),
 		"emptied":           emptied,
 		"syncPause":         s.Daemon.SyncPauseStatus(),
 	})

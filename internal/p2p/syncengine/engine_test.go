@@ -58,6 +58,9 @@ type fakeTransport struct {
 	// nil as an older version does; asked is every request (autosync.go).
 	autoSync *store.AutoSync
 	asked    []ManifestQuery
+	// undecided is which of the peer's questions are about this device, nil as
+	// an older version answers (undecided.go).
+	undecided []string
 }
 
 func (f *fakeTransport) FetchManifest(ctx context.Context, peer Peer, gameID string, q ManifestQuery) (ManifestResponse, error) {
@@ -86,7 +89,7 @@ func (f *fakeTransport) FetchManifest(ctx context.Context, peer Peer, gameID str
 	if branch == "" {
 		branch = "main"
 	}
-	return ManifestResponse{Manifest: m, ActiveBranch: branch, LatestSnapshot: f.latestSnap, SaveRecord: f.record, AutoSync: f.autoSync, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
+	return ManifestResponse{Manifest: m, ActiveBranch: branch, LatestSnapshot: f.latestSnap, SaveRecord: f.record, AutoSync: f.autoSync, Undecided: f.undecided, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
 }
 
 func (f *fakeTransport) FetchBlocks(ctx context.Context, peer Peer, ref FileRef, blockIndices []int, blockSize int) ([]BlockData, error) {

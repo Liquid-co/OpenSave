@@ -133,24 +133,29 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 		// exists to stop happening. Over once the two hold the same: the other
 		// device took this one's copy, say, and the question then stayed up
 		// about two copies with nothing between them.
-		if waiting.Peer.ID != peer.ID || !sameFiles(local, remote) {
+		switch {
+		case waiting.Peer.ID == peer.ID && sameFiles(local, remote):
+			e.Log("info", fmt.Sprintf("the %q save location of %q is the same on this device and %q now — the conflict is over",
+				sr.root.Name, game.Name, peer.Name))
+		case waiting.Peer.ID == peer.ID && waiting.fromPeer && !remoteData.asks(sr.root.Name):
+			// As for the main folder: that device's question, answered there.
+		default:
 			return false, nil
 		}
-		e.Log("info", fmt.Sprintf("the %q save location of %q is the same on this device and %q now — the conflict is over",
-			sr.root.Name, game.Name, peer.Name))
 		e.clearRootConflict(gameID, sr.root.Name)
 	}
 
 	// As for the main folder (SyncWithPeer): the copy "Keep mine" declined is
 	// not a change to take.
 	if localHash, remoteHash := local.RootHash(delta.PrimaryRoot), remote.RootHash(delta.PrimaryRoot); e.stillDeclined(gameID, peer, sr.root.Name, localHash, remoteHash) {
-		if e.bothDeclined(gameID, peer, sr.root.Name, localHash, remoteHash) {
+		if !remoteData.asks(sr.root.Name) && e.bothDeclined(gameID, peer, sr.root.Name, localHash, remoteHash) == askAgain {
 			e.Log("warn", fmt.Sprintf("%q and %q were each told to keep their own %q save location of %q — asking again",
 				e.deviceName(), peer.Name, sr.root.Name, game.Name))
 			e.Store.ClearPeerNote(gameID, peer.ID, store.DeclinedNote(sr.root.Name))
-			e.registerRootConflict(gameID, sr, peer, local)
+			e.registerRootConflict(gameID, sr, peer, local, false)
 			return false, nil
 		}
+		e.noteAsking(gameID, peer, sr.root.Name, remoteData)
 		e.Log("info", fmt.Sprintf("%s still holds the %q save location of %q declined with \"Keep mine\" — asking it again to take this device's",
 			peer.Name, sr.root.Name, game.Name))
 		e.Transport.TriggerPeerPull(peer, gameID)
@@ -244,7 +249,13 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 		e.Log("warn", fmt.Sprintf(
 			"both devices changed the %q save location of %q since they last agreed — waiting for a decision",
 			sr.root.Name, game.Name))
-		e.registerRootConflict(gameID, sr, peer, local)
+		e.registerRootConflict(gameID, sr, peer, local, false)
+		return false, nil
+	}
+	if peerWantsAnAnswer(remoteData, sr.root.Name, decision) { // as for the main folder
+		e.Log("info", fmt.Sprintf("%s is asking which copy of the %q save location of %q to keep — asking here too",
+			peer.Name, sr.root.Name, game.Name))
+		e.registerRootConflict(gameID, sr, peer, local, true)
 		return false, nil
 	}
 

@@ -875,6 +875,7 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		DeletionConfirmed: e.Sync.DeletionConfirmed(game.ID),
 		Shape:             syncengine.LocalShape(game.SavePath),
 		AutoSync:          e.Sync.AutoSyncOf(game.ID),
+		Undecided:         e.Sync.UndecidedAbout(game.ID, askingPeer),
 	}
 	for name, path := range extra {
 		if _, listed := manifest.Extra[name]; !listed {

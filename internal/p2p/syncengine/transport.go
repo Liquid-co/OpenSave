@@ -88,6 +88,11 @@ type ManifestResponse struct {
 	// after it has read the asker's (autosync.go). Absent from a build that
 	// keeps that switch to itself.
 	AutoSync *store.AutoSync `json:"autoSync,omitempty"`
+
+	// Undecided lists the save locations the responder is asking its user
+	// about, between its copy and the asker's (undecided.go), "" being the
+	// main one. Absent, not empty, from a build that predates it.
+	Undecided []string `json:"undecided"`
 }
 
 // FileRef identifies one file inside one of a game's save locations.

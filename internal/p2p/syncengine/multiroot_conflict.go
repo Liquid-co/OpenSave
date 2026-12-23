@@ -32,6 +32,8 @@ type RootConflict struct {
 	// remoteHash is the peer's copy as the conflict found it: what "Keep mine"
 	// declines (choices.go).
 	remoteHash string
+	// fromPeer as in Conflict.
+	fromPeer bool
 }
 
 // rootConflictKey identifies one. A game can have several locations diverge
@@ -55,7 +57,7 @@ func (e *Engine) ActiveRootConflicts() []RootConflict {
 	return out
 }
 
-func (e *Engine) registerRootConflict(gameID string, sr sharedRoot, peer Peer, local delta.Manifest) {
+func (e *Engine) registerRootConflict(gameID string, sr sharedRoot, peer Peer, local delta.Manifest, fromPeer bool) {
 	diffs := diffManifests(local, sr.remote)
 	const maxDiffFiles = 100
 	total := len(diffs)
@@ -75,6 +77,7 @@ func (e *Engine) registerRootConflict(gameID string, sr sharedRoot, peer Peer, l
 		DiffFiles:   diffs,
 		DiffTotal:   total,
 		remoteHash:  remoteHash,
+		fromPeer:    fromPeer,
 	}
 	e.mu.Unlock()
 
@@ -241,6 +244,7 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 		}
 		// Until the peer has taken it, this device's next sync must not take
 		// back the copy declined here (choices.go).
+		e.noteAsking(gameID, peer, root, remoteData)
 		_ = e.Store.SetPeerNote(gameID, peerID, store.DeclinedNote(root), conflict.remoteHash)
 		e.clearRootConflict(gameID, root)
 		e.Transport.TriggerPeerPull(peer, gameID)
