@@ -61,7 +61,7 @@
       <h2 id="needs-you">{$t('notifications.needsYou')}</h2>
       <span class="count">{$needsYou.length}</span>
     </header>
-    {#each list as item, i (item.id)}
+    {#each list as item (item.id)}
       <div transition:collapse>
       <div class="row">
         <WaitingCover {item} />
@@ -71,7 +71,7 @@
         </div>
         <div class="acts">
           {#if canDismiss(item)}<button class="btn small ghost" disabled={busy === item.id} on:click={() => run(item, putOff)}>{$t('cloudOffer.notNow')}</button>{/if}
-          <button class="btn small" class:primary={i === 0} disabled={busy === item.id} aria-label="{$t(actionKey(item))}: {item.title}" on:click={() => run(item, act)}>{$t(busy === item.id && item.kind === 'offer' ? 'cloudOffer.bringing' : actionKey(item))}</button>
+          <button class="btn small primary" disabled={busy === item.id} aria-label="{$t(actionKey(item))}: {item.title}" on:click={() => run(item, act)}>{$t(busy === item.id && item.kind === 'offer' ? 'cloudOffer.bringing' : actionKey(item))}</button>
         </div>
       </div>
       </div>

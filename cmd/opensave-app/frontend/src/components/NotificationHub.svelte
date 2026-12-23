@@ -186,7 +186,7 @@
                 {#if canDismiss(w)}
                   <button class="dismiss" title={$t('common.dismiss')} aria-label="{$t('common.dismiss')}: {w.title}" on:click|stopPropagation={() => putOff(w)}><X size={14} /></button>
                 {/if}
-                <button class="btn small" class:primary={i === 0} disabled={busy === w.id} aria-label="{$t(actionKey(w))}: {w.title}" on:click|stopPropagation={() => deal(w)}>
+                <button class="btn small primary" disabled={busy === w.id} aria-label="{$t(actionKey(w))}: {w.title}" on:click|stopPropagation={() => deal(w)}>
                   {$t(busy === w.id ? 'cloudOffer.bringing' : actionKey(w))}
                 </button>
               </div>
