@@ -1510,7 +1510,7 @@
   "backups.auto.uploadOff": "关闭时不会备份，也不会引入任何存档。",
   "backups.auto.pull": "引入更新的存档",
   "backups.auto.pullSub": "采用其他设备备份的更新存档。如果这台电脑的存档也有变化，会先询问你。",
-  "backups.auto.keeps": "副本会一直保留在云端，直到你删除它们，即使这台电脑已删除自己的快照。",
+  "backups.auto.keeps": "云端会为每个游戏保留最新的自动快照，数量以该游戏的设置为准，更旧的会被删除。",
   "backups.setup.title": "云备份要保存到哪里？",
   "backups.setup.sub": "选择你已有的存储。你的存档会直接保存到那里。",
   "backups.setup.signInWith": "使用 {who} 登录",

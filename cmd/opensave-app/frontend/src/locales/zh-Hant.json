@@ -1510,7 +1510,7 @@
   "backups.auto.uploadOff": "關閉時不會備份，也不會引入任何存檔。",
   "backups.auto.pull": "引入較新的存檔",
   "backups.auto.pullSub": "採用其他裝置備份的較新存檔。如果這台電腦的存檔也有變更，會先詢問你。",
-  "backups.auto.keeps": "副本會一直保留在雲端，直到你刪除它們，即使這台電腦已刪除自己的快照。",
+  "backups.auto.keeps": "雲端會為每個遊戲保留最新的自動快照，數量以該遊戲的設定為準，較舊的會被刪除。",
   "backups.setup.title": "雲端備份要儲存到哪裡？",
   "backups.setup.sub": "選擇你已有的儲存空間。你的存檔會直接儲存到那裡。",
   "backups.setup.signInWith": "使用 {who} 登入",

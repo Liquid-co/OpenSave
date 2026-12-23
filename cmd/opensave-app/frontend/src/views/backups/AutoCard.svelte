@@ -2,12 +2,15 @@
   // What the cloud does by itself. The first switch is the whole of cloud
   // backup: off, nothing goes up and the copies already there are not read
   // (cloud.Service.config refuses everything while it is off), so it says so.
+  // A web address takes copies but can't be read, so nothing is brought in
+  // from it and no old copy deleted (listable).
   import { createEventDispatcher } from 'svelte';
   import Switch from '../../components/ui/Switch.svelte';
   import { t } from '../../lib/i18n.js';
 
   export let enabled = true;
   export let autoPull = false;
+  export let listable = true;
   const dispatch = createEventDispatcher();
 </script>
 
@@ -20,14 +23,16 @@
     </div>
     <Switch checked={enabled} label={$t('backups.auto.upload')} on:change={(e) => dispatch('enabled', e.detail)} />
   </div>
-  <div class="set">
-    <div class="what">
-      <div class="name">{$t('backups.auto.pull')}</div>
-      <div class="cap">{$t('backups.auto.pullSub')}</div>
+  {#if listable}
+    <div class="set">
+      <div class="what">
+        <div class="name">{$t('backups.auto.pull')}</div>
+        <div class="cap">{$t('backups.auto.pullSub')}</div>
+      </div>
+      <Switch checked={autoPull} disabled={!enabled} label={$t('backups.auto.pull')} on:change={(e) => dispatch('autoPull', e.detail)} />
     </div>
-    <Switch checked={autoPull} disabled={!enabled} label={$t('backups.auto.pull')} on:change={(e) => dispatch('autoPull', e.detail)} />
-  </div>
-  <p class="keeps">{$t('backups.auto.keeps')}</p>
+    <p class="keeps">{$t('backups.auto.keeps')}</p>
+  {/if}
 </section>
 
 <style>

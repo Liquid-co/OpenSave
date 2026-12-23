@@ -273,7 +273,7 @@
 
       <aside class="side">
         <div class="part" style="--n: 2"><BackupFileCard /></div>
-        <div class="part" style="--n: 3"><AutoCard enabled={on} {autoPull} on:enabled={(e) => setEnabled(e.detail)} on:autoPull={(e) => setAutoPull(e.detail)} /></div>
+        <div class="part" style="--n: 3"><AutoCard enabled={on} {autoPull} {listable} on:enabled={(e) => setEnabled(e.detail)} on:autoPull={(e) => setAutoPull(e.detail)} /></div>
       </aside>
     </div>
   {/if}

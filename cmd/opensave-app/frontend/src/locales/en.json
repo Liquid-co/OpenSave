@@ -1714,7 +1714,7 @@
   "backups.auto.uploadOff": "While this is off, nothing is backed up and nothing is brought in.",
   "backups.auto.pull": "Bring in newer saves",
   "backups.auto.pullSub": "Takes a newer save another device backed up. If this PC's has changed too, you're asked.",
-  "backups.auto.keeps": "Copies stay in the cloud until you delete them, even after this PC removes its own snapshots.",
+  "backups.auto.keeps": "The cloud keeps each game's newest automatic snapshots, as many as its settings allow, and deletes older ones.",
   "backups.setup.title": "Where should cloud backups go?",
   "backups.setup.sub": "Pick storage you already have. Your saves go straight there.",
   "backups.setup.signInWith": "Sign in with {who}",
