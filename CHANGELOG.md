@@ -7,6 +7,19 @@ All notable changes to OpenSave are documented here. This project adheres to
 
 ### Changed
 
+- **"Sync automatically" is one switch for all your devices.** It was each
+  device's own: turned off on one, the game went on syncing with that very
+  device, because the others still had it on. Turning it off or on for a game
+  now does so on every paired device that has the game, and one that is away
+  follows when they are next in touch. The other device shows a note, and
+  Activity keeps who turned it. "Sync now" still works while it is off. Where
+  two devices have it differently when you update, off counts. A device on
+  2.5.0 or older keeps its own switch.
+- **Starting a different OpenSave replaces the one running.** On Windows,
+  starting a new build or a portable copy while another OpenSave ran, often
+  unseen in the tray, only brought back the old window. The one running is now
+  asked to quit, and the one you started takes its place. Starting the same
+  program twice still shows the window that is there. (#193)
 - **Restoring a snapshot leaves the files you excluded from syncing as they
   are.** Restoring a snapshot, putting back an emptied save and switching
   branches used to write every file in the snapshot, overwriting a device's
@@ -28,6 +41,21 @@ All notable changes to OpenSave are documented here. This project adheres to
 
 ### Added
 
+- **A redesigned interface to try.** OpenSave comes with a second interface,
+  still being finished, and starts on the one you know. "Try it" under
+  Settings → General → Appearance opens the new one, and its own Settings lead
+  back. Both show the same games, saves and settings. The new one has a page
+  for every game with a timeline of its last two weeks, new Library, Activity,
+  Devices and Backups pages, themes you can make yourself, and a layout for
+  the Steam Deck.
+- **Closing the window can quit OpenSave.** A switch under Settings → General
+  says whether OpenSave stays in the system tray and goes on syncing when its
+  window is closed. It is on, as before; turned off, closing the window quits.
+  On macOS, which has no tray, closing always quits. (#194)
+- **Which device a game was played on.** Paired devices tell each other when a
+  game was played and for how long, so Activity shows play on your other
+  devices too. Only the game and the two times are sent. A device on 2.5.0 or
+  older does not tell.
 - **A restore list, for when restores should differ from syncing.** Under a
   game's exclusions, "Change what restores leave alone" — or `opensave ignore
   <game> restore` — adds lines read after the exclusions, for restores on this
@@ -36,6 +64,50 @@ All notable changes to OpenSave are documented here. This project adheres to
 
 ### Fixed
 
+- **A changed save folder or a newly added game no longer replaces another
+  device's save.** Pointing a game at another folder replaced the other
+  device's save with what that folder held, and deleted the files it lacked.
+  And for a game added on two devices that already sync something else, each
+  with progress of its own, the newer save replaced the older one. A different
+  save is now asked about, an empty folder is filled, and a save that only
+  moved goes on syncing. If this happened to you, the save that was replaced is
+  in that device's history as "before sync replaced local files".
+- **Devices that are paired and share a cloud no longer ask about a save they
+  know.** A device that had been off was asked about a newer save in the cloud
+  that carried on from its own, and taking it led to a conflict nobody had
+  caused once both devices were on. Paired devices now tell each other which
+  save they are at.
+- **"Synced" is said only once both devices hold the same save.** It was said
+  as soon as the other device had been asked to take the save: after "keep
+  mine", for one, while that device still held its own version.
+- **A full disk no longer costs a save or a backup.** A snapshot or a backup
+  file that did not fit was cut short and mostly said to be made, and a backup
+  file made over an earlier one had emptied that first. Now only a whole one
+  is kept, and neither a restore nor taking another device's save goes ahead
+  unless the save it replaces could be kept first.
+- **Exporting a save never writes into the save itself.** `opensave export` of
+  a save in `Documents/Hades` to `Documents` opened each file for writing on
+  top of itself and left it empty. It is now refused, and a save folder that
+  is a link is exported from where it leads.
+- **Snapshots are never kept inside a save.** With the snapshots folder set to
+  one inside a save folder, every snapshot became part of the save. Settings
+  now refuses such a folder, and one that cannot be written to, and says why.
+- **The copy kept of a save from another device holds all of it.** It was made
+  as soon as the main folder had arrived, before the game's other save
+  locations, so going back to it put older files beside newer ones.
+- **An extra save location removed and added again under the same name starts
+  afresh.** A late answer about the old folder could be taken for one about
+  the new. (#140)
+- **Restoring one file of an extra save location puts it in that location.**
+  It went into a folder no game reads, and was said to be restored.
+- **New games keep as many snapshots as Settings says.** A game that came from
+  another device kept 5 whatever was set, and with "keep all" a new game kept
+  only the newest 20.
+- **Closing a game that does not sync automatically no longer syncs it.**
+  Neither does starting or closing one on a Steam Deck with the plugin. The
+  snapshot after playing is still taken.
+- **Quitting waits for an answer to a conflict that is being carried out,** as
+  it does for a sync.
 - **Editing a recognised game's exclusions no longer takes a snapshot of an
   unchanged save.** For a game whose settings file the game database names,
   every edit to its list — in the app or with `opensave ignore` — forgot the
@@ -76,6 +148,13 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **The CLI's banner shows on a light terminal.** Its "Open" was drawn in a
   fixed near-white and vanished on a light background; it now uses the
   terminal's own text colour.
+- **Dates and played times are in the language of the app,** not of the
+  computer.
+- **A device with brackets in its name keeps them.** "Steam Deck (docked)" was
+  "Steam Deck" in the activity list.
+- **Three hints in Settings say what is so.** Those on hosting a relay, on the
+  folder for saves that arrive and on Untrack all promised something else than
+  what happens.
 
 ## [2.5.0] — 2026-11-30
 
