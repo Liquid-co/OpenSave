@@ -184,6 +184,11 @@ All notable changes to OpenSave are documented here. This project adheres to
   question, such as whether to delete a snapshot, Enter answered yes. The
   keyboard now also goes back to where it was once the question is answered,
   and in Chinese the button is no longer in English.
+- **The Transfers panel closes when you press anywhere else.** It stayed over
+  the page until Transfers was pressed a second time.
+- **Pressing a button on a game's page keeps your place.** With a keyboard or
+  a controller, "Sync now" and the others lost it while they ran, and the next
+  press started again at the top.
 
 ## [2.5.0] — 2026-11-30
 
