@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOLDERS, ringBox, ringFor, RING_GAP, cornerOf, ringCut, scrollersOf } from './focusring.js';
+import { HOLDERS, ringBox, ringFor, RING_GAP, cornerOf, ringCut, scrollersOf, shownIn } from './focusring.js';
 
 // A stand-in for an element: what it matches, as a set of selectors.
 const el = ({ focusVisible = false, text = false, holder = false } = {}) => {
@@ -44,6 +44,22 @@ describe('ringFor', () => {
     const body = { nodeType: 1, matches: () => true };
     body.ownerDocument = { body };
     expect(ringFor(body, { padMoving: true })).toBe(false);
+  });
+});
+
+describe('shownIn', () => {
+  const rect = (left, top, width, height) => () => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const inBar = { closest: () => null };
+  const bar = { getBoundingClientRect: rect(0, 40, 1000, 45), contains: (el) => el === inBar };
+  const page = (held) => ({ getBoundingClientRect: rect(0, 40, 1000, 700), querySelector: () => held });
+
+  it('ends under a bar held at the top', () => {
+    expect(shownIn(page(bar), { closest: () => null })).toMatchObject({ top: 85, bottom: 740 });
+  });
+  it('is all of it for the bar itself, for a menu over it, and with no bar', () => {
+    expect(shownIn(page(bar), inBar).top).toBe(40);
+    expect(shownIn(page(bar), { closest: () => ({}) }).top).toBe(40);
+    expect(shownIn(page(null), { closest: () => null }).top).toBe(40);
   });
 });
 

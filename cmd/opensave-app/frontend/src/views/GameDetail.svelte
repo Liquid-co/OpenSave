@@ -4,6 +4,10 @@
   // stands (GameHero), where the save has been over two weeks (SaveTimeline),
   // then four tabs: History, Branches, Devices, Settings.
   //
+  // The tabs stay at the top once the page is scrolled past them, and there
+  // the game's cover, name and Play join them. Not on the Steam Deck, whose
+  // L1 and R1 reach the tabs from anywhere.
+  //
   // The page can take its colours from the cover (Settings → Appearance,
   // lib/covertint.js): Play, the tab underline and the parts marked as this
   // game's carry --game-* variables, the accent where there are none.
@@ -24,7 +28,11 @@
   import BranchesTab from './game/BranchesTab.svelte';
   import DevicesTab from './game/DevicesTab.svelte';
   import SettingsTab from './game/SettingsTab.svelte';
+  import CoverImage from '../components/CoverImage.svelte';
   import Camera from 'lucide-svelte/icons/camera';
+  import Play from 'lucide-svelte/icons/play';
+  import { canLaunch } from '../lib/gameactions.js';
+  import { boxOf } from '../lib/pagesize.js';
   import { gameTabStep, deckOn } from '../lib/decklayout.js';
 
   export let params = {};
@@ -41,6 +49,8 @@
       ...shown
     })
   );
+  const { busy, run } = runner;
+  const launch = () => run($i18n('game.header.launching'), () => api.post(`/api/games/${game.id}/launch`));
 
   const tabs = [
     { id: 'history', label: 'game.tab.history', component: SnapshotsTab },
@@ -70,10 +80,55 @@
   // Which way the last tab pick went, for the way the tab comes in: +18 from
   // the right, -18 from the left, 0 the first time.
   let from = 0;
-  function pickTab(id) {
+  async function pickTab(id) {
+    if (id === tab) return;
     const step = tabs.findIndex((x) => x.id === id) - tabs.findIndex((x) => x.id === tab);
     from = Math.sign(step) * 18;
     tab = id;
+    room = stuck ? roomUnderBar() : 0;
+    if (!stuck) return;
+    // Far down one tab, the next one starts at its own top, under the bar.
+    await tick();
+    const main = stickFrom?.closest('main');
+    if (main) main.scrollTop += boxOf(stickFrom).top - boxOf(main).top + 3;
+  }
+  // The least height of a tab picked from the held bar: a window's worth. In a
+  // shorter page the bar would come down with it, from under the pointer.
+  let room = 0;
+  function roomUnderBar() {
+    const main = bar.closest('main');
+    const { paddingBottom } = getComputedStyle(main);
+    return main.clientHeight - bar.offsetHeight - parseFloat(getComputedStyle(bar).marginBottom) - parseFloat(paddingBottom) + 4;
+  }
+
+  // ── The tabs at the top of the window ──
+  // Told by a line just above the bar: once that has gone over the top edge,
+  // the bar is held there. Everything below the edge counts as in sight, so a
+  // jump from above it to below it is not missed.
+  let stickFrom;
+  let bar;
+  let stuck = false;
+  const CLEAR = 64; // what the keyboard goes to is not left under the bar
+  function watchStick(line) {
+    const main = line.closest('main');
+    const watch = new IntersectionObserver(
+      ([...seen]) => {
+        const now = !seen[seen.length - 1].isIntersecting;
+        // Play up there goes with the bar's hold: not with the focus on it.
+        if (!now && bar?.querySelector('.now')?.contains(document.activeElement)) bar.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+        stuck = now;
+        main.style.scrollPaddingTop = now ? `${CLEAR}px` : '';
+      },
+      { root: main, rootMargin: '0px 0px 100000px 0px' }
+    );
+    watch.observe(line);
+    return {
+      destroy() {
+        watch.disconnect();
+        stuck = false;
+        main.style.scrollPaddingTop = '';
+      }
+    };
   }
   // The snapshot to show, as {id}: a new one each time, so the same one can
   // be asked for again after scrolling away from it.
@@ -96,6 +151,7 @@
     from = 0;
     focusSnap = params.snapshot ? { id: params.snapshot } : null;
     opened = new Set([tab]);
+    room = 0;
     report = null;
   }
   // A link to another tab of the game already on screen.
@@ -175,8 +231,15 @@
         />
       </div>
 
-      <div class="tabbar">
+      {#if !$deckOn}<div class="stick-from" data-stick-from bind:this={stickFrom} use:watchStick></div>{/if}
+      <div class="tabbar" class:sticks={!$deckOn} class:stuck data-stuck={stuck ? '' : undefined} style="--clear: {CLEAR}px" bind:this={bar}>
         {#if $deckOn}<span class="glyph" aria-hidden="true">L1</span>{/if}
+        {#if stuck}
+          <span class="game-now" aria-hidden="true">
+            <span class="thumb"><CoverImage src={gameCover(game, true)} alt="" /></span>
+            <b>{game.name}</b>
+          </span>
+        {/if}
         <div class="tabs" role="tablist" use:slidingIndicator={{ mode: 'underline' }}>
           {#each tabs as tb (tb.id)}
             <button role="tab" aria-selected={tab === tb.id} class:active={tab === tb.id} on:click={() => pickTab(tb.id)}>
@@ -186,13 +249,16 @@
         </div>
         {#if $deckOn}<span class="glyph" aria-hidden="true">R1</span>{/if}
         {#if tab === 'history'}
-          <button class="btn small take" on:click={takeSnapshot}><Camera size={15} />{$i18n('game.hero.takeSnapshot')}</button>
+          <button class="btn small take" aria-label={$i18n('game.hero.takeSnapshot')} title={stuck ? $i18n('game.hero.takeSnapshot') : undefined} on:click={takeSnapshot}><Camera size={15} /><span class="words">{$i18n('game.hero.takeSnapshot')}</span></button>
+        {/if}
+        {#if stuck && canLaunch(game)}
+          <span class="now"><button class="btn small play" disabled={$busy} on:click={launch}><Play size={13} />{$i18n('game.hero.play')}</button></span>
         {/if}
       </div>
 
       {#each tabs as tb (tb.id)}
         {#if opened.has(tb.id)}
-          <div class="panel" class:sideways={from !== 0} hidden={tab !== tb.id} role="tabpanel" style="--from: {from}px">
+          <div class="panel" class:sideways={from !== 0} hidden={tab !== tb.id} role="tabpanel" style="--from: {from}px; min-height: {room}px">
             <svelte:component
               this={tb.component}
               {game}
@@ -225,8 +291,103 @@
     border-bottom: 1px solid var(--border);
     animation: arrive 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) 0.18s backwards;
   }
+  /* The line that tells when the bar is held (watchStick): it has the bar's
+     own margin above it, and takes no room. */
+  .stick-from {
+    height: 1px;
+    margin: 12px 0 -1px;
+  }
+  /* Held at the page's very top edge, over its padding, from side to side. */
+  .tabbar.sticks {
+    position: sticky;
+    top: calc(-1 * var(--page-top));
+    z-index: 6;
+    margin: 0 calc(-1 * var(--page-side)) 12px;
+    padding: 0 var(--page-side);
+    container: tabbar / inline-size;
+  }
+  .tabbar.sticks:not(.stuck) {
+    /* The line under it as wide as the page's own cards, not the window. */
+    border-bottom-color: transparent;
+    background: linear-gradient(var(--border), var(--border)) var(--page-side) 100% / calc(100% - 2 * var(--page-side)) 1px no-repeat;
+    background-origin: border-box;
+    background-clip: border-box;
+  }
+  .tabbar.stuck {
+    background: var(--bg);
+    animation: none;
+  }
+  .game-now {
+    flex: 0 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: 10px;
+    animation: join 0.18s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+  .thumb {
+    position: relative;
+    flex: none;
+    width: 24px;
+    height: 36px;
+    border-radius: calc(4px * var(--round, 1));
+    overflow: hidden;
+    background: var(--bg-active);
+  }
+  .thumb :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .game-now b {
+    min-width: 0;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .now {
+    flex: none;
+    display: flex;
+    margin-bottom: 4px;
+    animation: join 0.18s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+  .play {
+    height: 32px;
+    background: var(--game-fill, var(--accent-fill));
+    border-color: var(--game-fill, var(--accent-fill));
+    color: var(--game-on-fill, var(--on-accent));
+  }
+  .play:hover:not(:disabled) {
+    background: var(--game-fill-hover, var(--accent-fill-hover));
+    border-color: var(--game-fill-hover, var(--accent-fill-hover));
+  }
+  .play :global(svg) {
+    fill: currentColor;
+  }
+  @keyframes join {
+    from {
+      transform: translateY(6px);
+    }
+  }
+  /* Less room: Take snapshot goes down to its picture, then the name goes. */
+  @container tabbar (max-width: 900px) {
+    .stuck .words {
+      display: none;
+    }
+  }
+  @container tabbar (max-width: 640px) {
+    .game-now b {
+      display: none;
+    }
+  }
+  /* The page keeps clear of the bar (watchStick), but not for the bar's own. */
+  .tabbar.stuck :global(button:is(*, :focus-visible)) {
+    scroll-margin-block: calc(-1 * var(--clear)) var(--clear);
+  }
   .tabs {
-    flex: 1;
+    flex: 1 0 auto;
     display: flex;
     gap: 26px;
   }

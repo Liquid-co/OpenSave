@@ -62,6 +62,9 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **Only the snapshots you marked.** A game's history in the new interface can
   show just the pinned ones, those with a note, the safety copies or the ones
   you took yourself.
+- **A game's tabs stay in reach.** Scrolled down its history in the new
+  interface, the tabs stay at the top of the window, with the game's name and
+  Play beside them.
 - **The save's folder is one press away.** In the new interface "Open folder"
   is a button on a game's page, and the pencil and the star beside its name
   are always there, not only under the pointer.

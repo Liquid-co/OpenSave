@@ -142,6 +142,35 @@ export function focusables(doc = globalThis.document) {
   });
 }
 
+/**
+ * Where each control is, for moving among them. One in a bar that is held at
+ * the top while the page scrolls under it ([data-stuck], GameDetail) counts as
+ * being where the bar sits in the page: it lies over rows scrolled away, and
+ * read where it is drawn, Up from the row under it went to the bar and not to
+ * the row above.
+ */
+export function rectsFor(els) {
+  const bar = els.map((el) => el.closest('[data-stuck]')).find(Boolean);
+  const rects = els.map((el) => el.getBoundingClientRect());
+  if (!bar) return rects;
+  const place = bar.previousElementSibling?.getBoundingClientRect();
+  if (!place) return rects;
+  const up = bar.getBoundingClientRect().top - place.top;
+  return rects.map((r, i) => (bar.contains(els[i]) ? { left: r.left, right: r.right, top: r.top - up, bottom: r.bottom - up } : r));
+}
+
+/** Down from a bar held at the top: the first row wholly in sight under it,
+ *  however far to the side its buttons are. -1 when not in such a bar. */
+export function underBar(els, current) {
+  const bar = current.closest('[data-stuck]');
+  if (!bar) return -1;
+  const { bottom } = bar.getBoundingClientRect();
+  const { left, right } = current.getBoundingClientRect();
+  const page = current.closest('main');
+  const rects = els.map((el) => (el.closest('main') === page && !bar.contains(el) ? el.getBoundingClientRect() : { left: 0, right: 0, top: -1e9, bottom: -1e9 }));
+  return nextRow(rects, { left, right, top: bottom, bottom }, 'down');
+}
+
 /** Moves focus one step `dir` from what is focused, and says whether it did. */
 export function moveFocus(dir, doc = globalThis.document) {
   const els = focusables(doc);
@@ -154,9 +183,8 @@ export function moveFocus(dir, doc = globalThis.document) {
     start.scrollIntoView?.({ block: 'nearest' });
     return true;
   }
-  const rects = els.map((el) => el.getBoundingClientRect());
-  const regions = els.map((el) => el.closest(REGIONS));
-  const i = nextInRegion(rects, regions, els.indexOf(current), dir);
+  let i = dir === 'down' ? underBar(els, current) : -1;
+  if (i < 0) i = nextInRegion(rectsFor(els), els.map((el) => el.closest(REGIONS)), els.indexOf(current), dir);
   if (i < 0) return false;
   els[i].focus();
   els[i].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });

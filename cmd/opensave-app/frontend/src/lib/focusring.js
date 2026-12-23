@@ -74,6 +74,16 @@ export function ringCut(rect, boxes) {
   return [top - rect.top, rect.right - right, rect.bottom - bottom, left - rect.left].map((n) => Math.max(0, n));
 }
 
+/** What a scroller shows, in page units: its own box, less a bar held at its
+ *  top ([data-stuck]) that the control scrolls under. */
+export function shownIn(scroller, el) {
+  const box = toPage(scroller.getBoundingClientRect());
+  const bar = scroller.querySelector('[data-stuck]');
+  if (!bar || bar.contains(el) || el.closest('[role="menu"]')) return box;
+  const { left, right, bottom } = box;
+  return { left, right, bottom, top: Math.max(box.top, toPage(bar.getBoundingClientRect()).bottom) };
+}
+
 /** Starts the ring. Returns a function that removes it. */
 export function startFocusRing({ win = globalThis.window, doc = globalThis.document } = {}) {
   if (!win || !doc?.body) return () => {};
@@ -116,7 +126,7 @@ export function startFocusRing({ win = globalThis.window, doc = globalThis.docum
     }
     const at = toPage(r);
     const b = ringBox(at);
-    const cut = ringCut(at, scrollers.map((e) => toPage(e.getBoundingClientRect())));
+    const cut = ringCut(at, scrollers.map((e) => shownIn(e, target)));
     // The first time, it appears in place; after that it slides there.
     if (!placed) ring.classList.add('jump');
     ring.style.transform = `translate(${b.x}px, ${b.y}px)`;

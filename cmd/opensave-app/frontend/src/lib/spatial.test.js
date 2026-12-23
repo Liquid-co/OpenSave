@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextInDirection, nextInRegion } from './spatial.js';
+import { nextInDirection, nextInRegion, rectsFor, underBar } from './spatial.js';
 
 const box = (left, top, w = 100, h = 60) => ({ left, top, right: left + w, bottom: top + h });
 
@@ -61,6 +61,40 @@ describe('nextInDirection', () => {
     const restore = box(1110, 340, 63, 30);
     const del = box(1180, 340, 45, 30);
     expect(nextInDirection([wide, restore, del], wide, 'down')).toBe(1);
+  });
+});
+
+// A game's tabs, held at the top while its history scrolls under them. The
+// bar's place in the page is a screen further up.
+describe('a bar held at the top', () => {
+  const held = { contains: (el) => el === tab || el === take, getBoundingClientRect: () => box(0, 40, 1000, 45), previousElementSibling: { getBoundingClientRect: () => box(0, -700, 1000, 1) } };
+  const page = {};
+  const control = (rect, bar = null) => ({ closest: (sel) => (sel === 'main' ? page : bar), getBoundingClientRect: () => rect });
+  const tab = control(box(20, 42, 80, 40), held);
+  const take = control(box(800, 44, 120, 32), held);
+  const above = control(box(810, 52, 70, 30)); // the row under the bar
+  const here = control(box(810, 104, 70, 30));
+  const below = control(box(810, 156, 70, 30));
+  const els = [tab, take, above, here, below];
+  const go = (from, dir) => {
+    const rects = rectsFor(els);
+    return els[nextInDirection(rects, rects[els.indexOf(from)], dir)];
+  };
+
+  it('is not in the way going up the rows under it', () => {
+    expect(go(here, 'up')).toBe(above);
+    expect(go(here, 'down')).toBe(below);
+  });
+  it('is moved along, and left for the row under it now, however far across', () => {
+    expect(go(tab, 'right')).toBe(take);
+    expect(go(take, 'left')).toBe(tab);
+    expect(els[underBar(els, take)]).toBe(here);
+    expect(els[underBar(els, tab)]).toBe(here);
+    expect(underBar(els, here)).toBe(-1);
+  });
+  it('is measured as it is where nothing is held', () => {
+    const free = [above, here];
+    expect(rectsFor(free)).toEqual([above.getBoundingClientRect(), here.getBoundingClientRect()]);
   });
 });
 

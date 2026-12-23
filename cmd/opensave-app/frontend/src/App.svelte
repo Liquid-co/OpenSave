@@ -371,7 +371,10 @@
     /* Kept on a page that does not scroll, so every page's right edge is in
        the same place. */
     scrollbar-gutter: stable;
-    padding: 24px 28px;
+    /* A bar that stays at the top of a page (GameDetail) reaches out over them. */
+    --page-top: 24px;
+    --page-side: 28px;
+    padding: var(--page-top) var(--page-side);
     min-width: 0;
   }
   .views {
