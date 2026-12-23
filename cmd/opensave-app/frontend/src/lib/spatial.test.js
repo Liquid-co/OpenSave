@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextInDirection, nextInRegion, rectsFor, underBar } from './spatial.js';
+import { moveFocus, nextInDirection, nextInRegion, rectsFor, underBar } from './spatial.js';
 
 const box = (left, top, w = 100, h = 60) => ({ left, top, right: left + w, bottom: top + h });
 
@@ -69,9 +69,9 @@ describe('nextInDirection', () => {
 describe('a bar held at the top', () => {
   const held = { contains: (el) => el === tab || el === take, getBoundingClientRect: () => box(0, 40, 1000, 45), previousElementSibling: { getBoundingClientRect: () => box(0, -700, 1000, 1) } };
   const page = {};
-  const control = (rect, bar = null) => ({ closest: (sel) => (sel === 'main' ? page : bar), getBoundingClientRect: () => rect });
+  const control = (rect, bar = null) => ({ closest: (sel) => (sel === 'main' ? page : bar), getBoundingClientRect: () => ({ ...rect, width: rect.right - rect.left, height: rect.bottom - rect.top }) });
   const tab = control(box(20, 42, 80, 40), held);
-  const take = control(box(800, 44, 120, 32), held);
+  const take = control(box(785, 50, 120, 34), held); // nearer to a row than the row above it is
   const above = control(box(810, 52, 70, 30)); // the row under the bar
   const here = control(box(810, 104, 70, 30));
   const below = control(box(810, 156, 70, 30));
@@ -91,6 +91,17 @@ describe('a bar held at the top', () => {
     expect(els[underBar(els, take)]).toBe(here);
     expect(els[underBar(els, tab)]).toBe(here);
     expect(underBar(els, here)).toBe(-1);
+  });
+  it('is left for that row by the Down key itself', () => {
+    let focused = null;
+    const all = els.map((el) => ({ ...el, focus: () => (focused = el), closest: (sel) => (sel.startsWith('[hidden]') ? null : el.closest(sel)) }));
+    // The bar is asked about the controls as the page hands them over.
+    const contains = held.contains;
+    held.contains = (el) => el === all[0] || el === all[1];
+    const doc = { activeElement: all[1], querySelectorAll: () => [], body: { querySelectorAll: () => all } };
+    expect(moveFocus('down', doc)).toBe(true);
+    held.contains = contains;
+    expect(focused).toBe(here);
   });
   it('is measured as it is where nothing is held', () => {
     const free = [above, here];

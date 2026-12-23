@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { controllerOn, padUsed, pageStep, startController } from './controller.js';
+import { backOut, controllerOn, padUsed, pageStep, startController } from './controller.js';
 
 describe('controllerOn', () => {
   it('is on when set, off when set, and otherwise on by itself where it is wanted', () => {
@@ -21,6 +21,37 @@ describe('pageStep', () => {
     expect(pageStep('changelog', 1)).toBe('home');
     // From a page not in the sidebar (a game's), as if from Home.
     expect(pageStep('game', 1)).toBe('activity');
+  });
+});
+
+// B, the mouse's back button and Alt+←.
+describe('backOut', () => {
+  globalThis.KeyboardEvent ??= class extends Event {
+    constructor(type, init) {
+      super(type, init);
+      this.key = init.key;
+    }
+  };
+  const press = ({ open = false, tag = 'BUTTON', takes = false, typing = false } = {}) => {
+    const did = [];
+    const on = new EventTarget();
+    on.tagName = tag;
+    on.addEventListener('keydown', (e) => (did.push(e.key), takes && e.preventDefault()));
+    backOut(() => did.push('back'), { doc: { activeElement: on, querySelector: () => (open ? {} : null) }, typing });
+    return did;
+  };
+
+  it('goes back a page when nothing is open', () => {
+    expect(press()).toEqual(['back']);
+    expect(press({ typing: true })).toEqual(['Escape', 'back']);
+  });
+  it('closes what is open, and only that', () => {
+    expect(press({ open: true })).toEqual(['Escape']);
+    expect(press({ open: true, typing: true })).toEqual(['Escape']);
+  });
+  it('from a controller, only leaves a text field, or what Escape means there', () => {
+    expect(press({ tag: 'INPUT', typing: true })).toEqual(['Escape']);
+    expect(press({ takes: true, typing: true })).toEqual(['Escape']);
   });
 });
 

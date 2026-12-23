@@ -68,6 +68,14 @@ describe('going back', () => {
     expect(returningTo()).toBe(null);
   });
 
+  it('does not count opening the page that is open already', () => {
+    leave(home, activity, { doc: page(300) });
+    expect(leave(activity, activity, { doc: page(80) })).toBe(activity);
+    leave(activity, game('a'), { doc: page(90) });
+    leave(game('a'), game('a'), { doc: page(10) });
+    expect(names()).toEqual(['home', 'activity']);
+  });
+
   it('opening a game from Activity again still goes back to Activity', () => {
     leave(home, game('a'), { doc: page(0) });
     leave(game('a'), activity, { doc: page(0) });
@@ -134,6 +142,10 @@ describe('the focus', () => {
     expect(findMark(main(reworded), mark)).toBe(reworded[2]);
     expect(findMark(main(reworded.slice(1)), mark)).toBe(null);
   });
+  it('is left alone in a text field, where it would bring up a keyboard', () => {
+    const search = { ...button('Search', true), matches: () => true };
+    expect(focusMark(main([search]), doc(search))).toBe(null);
+  });
   it('is left alone where a pointer put it, but not a controller', () => {
     const els = [button('Hades')];
     expect(focusMark(main(els), doc(els[0]))).toBe(null);
@@ -168,6 +180,15 @@ describe('putBack', () => {
     main.scrollTop = 40;
     grow(2100);
     expect(main.scrollTop).toBe(40);
+    vi.useRealTimers();
+  });
+  it('gives up on a page that has become shorter', () => {
+    vi.useFakeTimers();
+    const { main, on, grow } = setUp({ scroll: 900, focus: null });
+    vi.advanceTimersByTime(3100);
+    grow(2000);
+    expect(main.scrollTop).toBe(200);
+    expect(on).toEqual({});
     vi.useRealTimers();
   });
   it('lets go as soon as someone scrolls', () => {

@@ -18,6 +18,16 @@ func (c *cloudDevice) inUse() string {
 	return c.d.SnapshotInUse(game)
 }
 
+// lookAgain is as if the files had last been looked at long ago.
+func (c *cloudDevice) lookAgain() {
+	c.d.inUse.mu.Lock()
+	defer c.d.inUse.mu.Unlock()
+	for id, was := range c.d.inUse.checked {
+		was.at = time.Now().Add(-2 * inUseFresh)
+		c.d.inUse.checked[id] = was
+	}
+}
+
 func (c *cloudDevice) restore(snap store.Snapshot) {
 	c.t.Helper()
 	time.Sleep(5 * time.Millisecond)
@@ -41,6 +51,16 @@ func TestSnapshotInUse(t *testing.T) {
 	c.restore(second)
 	if got := c.inUse(); got != second.ID {
 		t.Errorf("in use = %q after restoring %s", got, second.ID)
+	}
+	// What was just put back is still being written, or was written by a sync:
+	// a game that is watched has its record to say when the save moves on.
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(filepath.Join(c.save, "user1.dat"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	c.lookAgain()
+	if got := c.inUse(); got != second.ID {
+		t.Errorf("in use = %q with only a file's date changed, want %s", got, second.ID)
 	}
 	c.play("act 3")
 	if got := c.inUse(); got != "" {
@@ -71,25 +91,21 @@ func TestSnapshotInUseOfAGameThatIsNotWatched(t *testing.T) {
 	if err := c.d.Store.UpdateGame(game); err != nil {
 		t.Fatal(err)
 	}
+	more := t.TempDir()
+	if err := c.d.Store.AddGameRoot(cloudGame, "more", more); err != nil {
+		t.Fatal(err)
+	}
 	first := c.play("act 1")
 	c.play("act 2")
 	c.restore(first)
-	again := func() { // as if the last look were long ago
-		c.d.inUse.mu.Lock()
-		defer c.d.inUse.mu.Unlock()
-		for id, was := range c.d.inUse.checked {
-			was.at = time.Now().Add(-2 * inUseFresh)
-			c.d.inUse.checked[id] = was
-		}
-	}
 	if got := c.inUse(); got != first.ID {
 		t.Fatalf("in use = %q after restoring %s", got, first.ID)
 	}
 
 	later := time.Now().Add(time.Minute)
-	touch := func(name, content string) {
+	touch := func(folder, name, content string) {
 		t.Helper()
-		p := filepath.Join(c.save, name)
+		p := filepath.Join(folder, name)
 		if err := os.WriteFile(p, []byte(content), 0o666); err != nil {
 			t.Fatal(err)
 		}
@@ -97,18 +113,32 @@ func TestSnapshotInUseOfAGameThatIsNotWatched(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	touch("game.log", "started")
-	again()
+	touch(c.save, "game.log", "started")
+	c.lookAgain()
 	if got := c.inUse(); got != first.ID {
 		t.Errorf("in use = %q after a file that does not sync was written, want %s", got, first.ID)
 	}
-	touch("user1.dat", "another act 2")
-	again()
+	touch(c.save, "user1.dat", "another act 2")
+	c.lookAgain()
 	if got := c.inUse(); got != "" {
 		t.Errorf("in use = %q after playing on, want none", got)
+	}
+	// It has moved on for good, whatever becomes of the file that said so.
+	before := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(c.save, "user1.dat"), before, before); err != nil {
+		t.Fatal(err)
+	}
+	c.lookAgain()
+	if got := c.inUse(); got != "" {
+		t.Errorf("in use = %q once the file's date was old again, want none", got)
 	}
 	c.restore(first)
 	if got := c.inUse(); got != first.ID {
 		t.Errorf("in use = %q after restoring it again, want %s", got, first.ID)
+	}
+	touch(more, "extra.dat", "written while playing")
+	c.lookAgain()
+	if got := c.inUse(); got != "" {
+		t.Errorf("in use = %q after a write in the game's other folder, want none", got)
 	}
 }

@@ -102,7 +102,7 @@ func TestFitOn(t *testing.T) {
 		{"where it was", place(200, 100, 1280, 800), screen, 96, box{200, 100, 1480, 900}},
 		{"on the screen to the left", place(-1800, 100, 1280, 800), left, 96, box{-1800, 100, -520, 900}},
 		{"partly off the side, still in reach", place(1500, 100, 1280, 800), screen, 96, box{1500, 100, 2780, 900}},
-		{"snapped to an edge, a few pixels over", place(-7, 0, 974, 1047), screen, 96, box{-7, 0, 967, 1040}},
+		{"snapped to an edge, a few pixels over", place(-7, -7, 974, 1047), screen, 96, box{-7, -7, 967, 1033}},
 		{"off the right edge", place(1900, 100, 1280, 800), screen, 96, box{640, 100, 1920, 900}},
 		{"its screen is gone", place(2500, 300, 1280, 800), screen, 96, box{640, 240, 1920, 1040}},
 		{"title bar above the screen", place(100, -300, 1280, 800), screen, 96, box{100, 0, 1380, 800}},
