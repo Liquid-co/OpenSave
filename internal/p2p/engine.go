@@ -305,6 +305,7 @@ func New(s *store.Store, snaps *snapshot.Manager, logf func(level, msg string)) 
 	e.Sync.OnlinePeers = e.OnlinePeers
 	e.Pause = syncpause.New()
 	e.Sync.Paused = e.Pause.Paused
+	e.Sync.OnOutcome = e.trackSyncOutcome
 	return e
 }
 
@@ -458,9 +459,7 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string) (map[string]syncen
 	if len(online) == 0 {
 		return nil, ErrNoPeersOnline
 	}
-	results, err := e.Sync.SyncGame(ctx, gameID, online)
-	e.trackSyncOutcome(gameID, results)
-	return results, err
+	return e.Sync.SyncGame(ctx, gameID, online)
 }
 
 // localGameID maps an id that may belong to a peer onto the game this device
@@ -508,6 +507,12 @@ func (e *Engine) trackedGameForPeer(gameID string) (store.Game, error) {
 
 // trackSyncOutcome queues a game for automatic retry if any peer's sync
 // failed (a transient/network error), or clears it once the sync completes.
+//
+// Every pass reports here (syncengine.OnOutcome), the queued follow-up
+// included. Its results used to be dropped, so a game whose retry succeeded as
+// a follow-up stayed marked, and was synced again every 20 seconds until the
+// app was closed. A save slow enough to still be syncing when the next retry
+// came due always got there that way.
 func (e *Engine) trackSyncOutcome(gameID string, results map[string]syncengine.Result) {
 	failed := false
 	for _, r := range results {
@@ -586,7 +591,7 @@ func (e *Engine) reconcileAllGames(ctx context.Context) {
 	if len(e.OnlinePeers()) == 0 {
 		return
 	}
-	e.SyncAllGames(ctx)
+	e.syncAllGames(ctx, true)
 }
 
 func (e *Engine) retryPendingResyncs(ctx context.Context) {
@@ -610,10 +615,15 @@ func (e *Engine) retryPendingResyncs(ctx context.Context) {
 		if ctx.Err() != nil {
 			return // shutting down; the failsafe picks these up next start
 		}
+		// Already being synced: that pass is the retry. Asking again would only
+		// queue another straight after it, and a pass that takes longer than
+		// the retry interval would then never end.
+		if e.Sync.SyncBusy(id) {
+			continue
+		}
 		e.Log("info", fmt.Sprintf("retrying interrupted sync for %s", id))
-		results, err := e.Sync.SyncGame(ctx, id, online)
-		if err == nil {
-			e.trackSyncOutcome(id, results) // clears on success
+		// Clears the mark on success (trackSyncOutcome).
+		if _, err := e.Sync.SyncGame(ctx, id, online); err == nil {
 			e.pendingMu.Lock()
 			done := !e.pendingResync[id]
 			e.pendingMu.Unlock()
@@ -625,7 +635,14 @@ func (e *Engine) retryPendingResyncs(ctx context.Context) {
 }
 
 // SyncAllGames syncs every tracked game (used when a peer comes online).
-func (e *Engine) SyncAllGames(ctx context.Context) {
+func (e *Engine) SyncAllGames(ctx context.Context) { e.syncAllGames(ctx, false) }
+
+// syncAllGames is SyncAllGames; skipBusy leaves out the games a sync is
+// already running for instead of queueing another behind it. For the periodic
+// reconcile, which comes round again in a minute: queued, a game whose sync
+// takes that long was synced without a pause. A peer that has just come online
+// may not be part of the running sync, so there the request is kept.
+func (e *Engine) syncAllGames(ctx context.Context, skipBusy bool) {
 	if e.Pause.Paused() {
 		return // resuming catches up; see syncpause
 	}
@@ -641,15 +658,16 @@ func (e *Engine) SyncAllGames(ctx context.Context) {
 		if !g.AutoSync {
 			continue
 		}
-		results, err := e.Sync.SyncGame(ctx, g.ID, online)
+		if skipBusy && e.Sync.SyncBusy(g.ID) {
+			continue
+		}
+		_, err := e.Sync.SyncGame(ctx, g.ID, online)
 		if errors.Is(err, syncengine.ErrHeld) {
 			continue // said once, when it was held; asked about on screen
 		}
 		if err != nil {
 			e.Log("warn", fmt.Sprintf("auto-sync %s: %v", g.ID, err))
-			continue
 		}
-		e.trackSyncOutcome(g.ID, results)
 	}
 }
 

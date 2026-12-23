@@ -108,6 +108,13 @@ type Engine struct {
 	// means never paused.
 	Paused func() bool
 
+	// OnOutcome is told how each pass over a game went, while the game still
+	// counts as syncing, so the outcomes of consecutive passes arrive in
+	// order. It covers the queued follow-up, whose results nobody else is
+	// there to receive. Not called for a sync that did not run (queued, held,
+	// paused, being played). Optional.
+	OnOutcome func(gameID string, results map[string]Result)
+
 	// OnHoldChanged fires when a game is held back because its save was
 	// emptied, or lets go of that (see hold.go). Optional.
 	OnHoldChanged func(gameID string)
@@ -451,6 +458,9 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 	e.mu.Unlock()
 	if gaveUp {
 		e.Log("warn", fmt.Sprintf("another device has been applying a sync of %s for a while; this one will go out on the next sync", gameID))
+	}
+	if e.OnOutcome != nil {
+		e.OnOutcome(gameID, results)
 	}
 	return results, nil
 }
