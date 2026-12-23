@@ -79,6 +79,9 @@ All notable changes to OpenSave are documented here. This project adheres to
   a device is at. A copy that went up late, after an outage, also no longer
   pushes out newer ones. Update every device that shares a cloud: one on 2.5.0
   or older still cleans up the old way.
+- **A WebDAV server that breaks off its list of files is asked again.** Some
+  servers, rclone's among them, do so when a file goes while they are listing,
+  and the part they sent was taken for everything in the cloud.
 - **A changed save folder or a newly added game no longer replaces another
   device's save.** Pointing a game at another folder replaced the other
   device's save with what that folder held, and deleted the files it lacked.
