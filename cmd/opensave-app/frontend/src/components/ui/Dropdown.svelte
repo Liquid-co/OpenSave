@@ -11,7 +11,9 @@
   // A press anywhere else closes it.
   //
   // Keys: the arrows move between items, Home and End to either end, Enter
-  // or Space chooses, Escape closes and gives focus back to the control.
+  // or Space chooses, Escape closes. Either way the control has the focus
+  // again: the menu takes it away with it otherwise, and the next key or
+  // button press has nowhere to start from.
   import { createEventDispatcher, onMount, tick } from 'svelte';
   import Check from 'lucide-svelte/icons/check';
   import { unfold } from '../../lib/motion.js';
@@ -53,12 +55,14 @@
   const buttons = () => [...(menu?.querySelectorAll('button:not(:disabled)') ?? [])];
 
   function close(giveBack = true) {
+    if (giveBack) spot.parentElement.querySelector('[aria-haspopup]')?.focus({ preventScroll: true });
     open = false;
-    dispatch('close', { giveBack });
+    dispatch('close');
   }
+  // Closed first: what it opens gives the focus back to where it was then.
   function choose(item) {
     if (item.disabled) return;
-    close(false);
+    close();
     item.run?.();
   }
   function keys(e) {
@@ -75,7 +79,7 @@
     else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      close(true);
+      close();
     } else if (e.key === 'Tab') close(false);
   }
 </script>

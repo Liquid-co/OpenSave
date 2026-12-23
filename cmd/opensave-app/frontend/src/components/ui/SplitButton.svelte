@@ -18,7 +18,6 @@
 
   const dispatch = createEventDispatcher();
   let open = false;
-  let arrow;
   let width = 0;
 </script>
 
@@ -29,7 +28,6 @@
   <button
     class="btn arrow"
     class:primary
-    bind:this={arrow}
     disabled={items.every((i) => !i || i.disabled)}
     aria-label={menuLabel}
     title={menuLabel}
@@ -39,7 +37,7 @@
   >
     <span class="chev"><ChevronDown size={16} /></span>
   </button>
-  <Dropdown {items} bind:open minWidth={width} label={menuLabel} on:close={(e) => e.detail.giveBack && arrow?.focus()} />
+  <Dropdown {items} bind:open minWidth={width} label={menuLabel} />
 </div>
 
 <style>

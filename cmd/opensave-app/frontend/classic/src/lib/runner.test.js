@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
 import { createRunner } from './runner.js';
 
@@ -48,5 +48,47 @@ describe('createRunner', () => {
     const { seen, notify } = notes();
     await createRunner(notify).run('', async () => {});
     expect(seen).toEqual([]);
+  });
+});
+
+describe('the focus, for a keyboard or a controller', () => {
+  // A page whose button is off while an action runs, as a browser has it: a
+  // button switched off, or gone, leaves the focus on the page itself.
+  function page() {
+    const body = {};
+    const doc = { body, activeElement: null };
+    const button = { isConnected: true, focus: (how) => ((doc.activeElement = button), (button.how = how)) };
+    doc.activeElement = button;
+    globalThis.document = doc;
+    return { doc, body, button };
+  }
+  afterEach(() => delete globalThis.document);
+  const settled = () => new Promise((r) => setTimeout(r));
+
+  it('goes back to the button once it is on again, and nothing scrolls', async () => {
+    const { doc, body, button } = page();
+    await createRunner(() => {}).run('', async () => (doc.activeElement = body));
+    await settled();
+    expect(doc.activeElement).toBe(button);
+    expect(button.how).toEqual({ preventScroll: true });
+  });
+
+  it('stays with what has taken it since', async () => {
+    const { doc, button } = page();
+    const field = {};
+    await createRunner(() => {}).run('', async () => (doc.activeElement = field));
+    await settled();
+    expect(doc.activeElement).toBe(field);
+    expect(button.how).toBeUndefined();
+  });
+
+  it('is left alone when the button went with what it acted on', async () => {
+    const { doc, body, button } = page();
+    await createRunner(() => {}).run('', async () => {
+      button.isConnected = false;
+      doc.activeElement = body;
+    });
+    await settled();
+    expect(doc.activeElement).toBe(body);
   });
 });
