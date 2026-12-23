@@ -225,10 +225,7 @@ func (a *App) stopTray() {
 	systray.Quit()
 }
 
-func (a *App) showWindow() {
-	wailsruntime.WindowShow(a.ctx)
-	wailsruntime.WindowUnminimise(a.ctx)
-}
+func (a *App) showWindow() { a.raise() }
 
 // trayGrace is how long a hidden start waits for the tray before giving up
 // and showing the window. systray is up within a few hundred milliseconds
@@ -254,7 +251,7 @@ func (a *App) showIfTrayNeverAppears() {
 	if a.daemon != nil {
 		a.daemon.Log.Log("warn", "started hidden but no tray icon appeared; showing the window so it can be reached")
 	}
-	wailsruntime.WindowShow(a.ctx)
+	a.raise()
 }
 
 // beforeClose intercepts the window X button: hide to tray instead of
@@ -274,6 +271,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 			return false
 		}
 	}
+	a.hidden.Store(true)
 	wailsruntime.WindowHide(ctx)
 	if a.daemon != nil {
 		a.daemon.Log.Log("info", "window hidden to tray; syncing continues in the background")

@@ -89,9 +89,16 @@ All notable changes to OpenSave are documented here. This project adheres to
   <game> restore` — adds lines read after the exclusions, for restores on this
   device only: a pattern keeps a file that syncs out of every rollback, and a
   line starting with `!` makes restores write back one that does not sync.
+- **The window opens as you left it.** The same size, in the same place, and
+  filling the screen if it did. If the screen it was on is gone, it opens on
+  the one there is. On Linux and macOS it keeps its size, and the desktop
+  chooses the place.
 
 ### Fixed
 
+- **A window filling the screen stays that way.** On Windows, closing it to
+  the tray and opening it again, or starting OpenSave a second time, made it
+  small.
 - **Backing up to the cloud no longer deletes your other devices' copies.**
   After sending a snapshot, a device deletes its older copies of that game past
   the number it keeps. It took every copy it did not know for one of its own,

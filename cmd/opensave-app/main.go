@@ -53,13 +53,17 @@ func main() {
 	app := NewApp()
 	// The classic interface or the new one: see interface.go.
 	app.ui = loadInterfaces()
+	// As large as it was left, and where: see window.go.
+	app.window = loadWindowMemory()
+	width, height := app.window.size()
 
 	err := wails.Run(&options.App{
-		Title:     "OpenSave",
-		Width:     1280,
-		Height:    800,
-		MinWidth:  960,
-		MinHeight: 600,
+		Title:            "OpenSave",
+		Width:            width,
+		Height:           height,
+		MinWidth:         windowMinWide,
+		MinHeight:        windowMinHigh,
+		WindowStartState: app.window.startState(),
 		AssetServer: &assetserver.Options{
 			Assets: app.ui,
 		},
@@ -81,7 +85,7 @@ func main() {
 		},
 		OnStartup:     app.startup,
 		OnShutdown:    app.shutdown,
-		OnBeforeClose: app.beforeClose,
+		OnBeforeClose: app.closing,
 		Bind: []interface{}{
 			app,
 		},

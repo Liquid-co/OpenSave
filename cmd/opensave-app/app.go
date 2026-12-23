@@ -10,6 +10,7 @@ import (
 	goruntime "runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	opensave "github.com/opensave/opensave"
@@ -47,6 +48,11 @@ type App struct {
 	// ui is the classic interface or the new one (interface.go).
 	ui *interfaces
 
+	// window remembers the window's size and place (window.go).
+	window *windowMemory
+	// hidden is whether the window is in the tray.
+	hidden atomic.Bool
+
 	// pads reads controllers for the page where the browser engine should not
 	// (pads.go).
 	pads *padWatcher
@@ -54,7 +60,7 @@ type App struct {
 
 // NewApp creates the App shell (daemon boots in startup).
 func NewApp() *App {
-	a := &App{ready: make(chan struct{})}
+	a := &App{ready: make(chan struct{}), window: newWindowMemory("")}
 	a.pads = newPadWatcher(a.tellController)
 	return a
 }
@@ -87,6 +93,10 @@ func (a *App) startup(ctx context.Context) {
 		a.quitFromTray()
 		return
 	}
+	// Before anything that takes time: the window is shown once its page is in.
+	a.hidden.Store(launchedHidden())
+	a.window.putBack()
+	go a.window.watch(a.lookAtWindow)
 
 	d, err := daemon.New(daemon.Options{})
 	if err != nil {
@@ -211,8 +221,29 @@ func (a *App) onSecondInstanceLaunch(data options.SecondInstanceData) {
 			return
 		}
 	}
+	a.raise()
+}
+
+// raise brings the window up and to the front, from the tray or from being
+// minimised. It must not change its size on the way: Wails' un-minimise on
+// Windows is "restore", which takes a window filling the screen back to a
+// small one, and showing a minimised window restores it there already.
+func (a *App) raise() {
+	a.hidden.Store(false)
 	runtime.WindowShow(a.ctx)
-	runtime.WindowUnminimise(a.ctx)
+	if goruntime.GOOS != "windows" {
+		runtime.WindowUnminimise(a.ctx)
+	}
+}
+
+// closing is asked before the window closes; true keeps OpenSave running.
+func (a *App) closing(ctx context.Context) bool {
+	a.lookBeforeItGoes()
+	if a.beforeClose(ctx) {
+		return true
+	}
+	a.window.done()
+	return false
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -479,8 +510,7 @@ func (a *App) ShowWindow() {
 	if a.ctx == nil {
 		return
 	}
-	runtime.WindowShow(a.ctx)
-	runtime.WindowUnminimise(a.ctx)
+	a.raise()
 }
 
 // Window controls for the custom title bar.
