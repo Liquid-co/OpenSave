@@ -95,8 +95,7 @@
     sync: ['save'],
     devices: ['unsaved', 'save'],
     storage: ['unsaved', 'save', 'flush'],
-    advanced: ['unsaved', 'save'],
-    about: ['appVersion']
+    advanced: ['unsaved', 'save']
   };
   $: given = Object.fromEntries((TAKES[section] ?? []).map((k) => [k, { unsaved, save: saveNow, flush, appVersion }[k]]));
 
@@ -317,7 +316,7 @@
       </div>
     </svelte:element>
 
-    <div class="pane">
+    <div class="pane" class:over={section === 'about' && !query}>
       <header>
         <div class="titles">
           {#if query}
@@ -595,6 +594,46 @@
   @keyframes section-in {
     from {
       transform: translateY(8px);
+    }
+  }
+
+  /* About's picture reaches up behind the title, which is light on it in every
+     theme, as the picture is dark in every theme. Where there is little room
+     (AboutSection's smallest size) the title stays above it, as on the other
+     pages. */
+  .over {
+    position: relative;
+    container: about / size;
+  }
+  .menu .over .body,
+  .smenu .over .body {
+    padding: 0;
+  }
+  .over .section {
+    min-height: 100%;
+    animation: none;
+  }
+  @container about (max-height: 614px) or (max-width: 760px) {
+    .over header {
+      padding-left: 20px;
+      padding-right: 14px;
+    }
+  }
+  @container about (min-height: 520px) and (min-width: 561px) {
+    .over header {
+      position: absolute;
+      inset: 0 0 auto;
+      z-index: 2;
+      border-bottom-color: transparent;
+      color: #ececef;
+    }
+    .over .shut,
+    .over .state {
+      color: #c9c8d2;
+    }
+    .over .shut:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
     }
   }
 

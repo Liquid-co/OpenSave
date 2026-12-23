@@ -145,8 +145,8 @@ export const SETTINGS_INDEX = [
   ['advanced', 'settings.reset.title', { reset: ['settings.reset.label', 'settings.reset.hint'] }],
 
   ['about', '', {
-    version: ['settings.about.version'],
-    support: ['settings.support.title', 'settings.support.lede'],
+    version: ['sidebar.nav.whatsNew'],
+    support: ['settings.support.title', 'settings.about.why'],
     discord: ['settings.about.discord']
   }]
 ].flatMap(([section, group, rows]) => Object.entries(rows).map(([id, [label, hint = '']]) => ({ section, group, id, label, hint, words: 'settings.words.' + id })));
