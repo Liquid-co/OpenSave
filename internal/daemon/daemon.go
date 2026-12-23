@@ -79,6 +79,9 @@ type Daemon struct {
 	// Play sessions; see sessions.go.
 	sessions sessionState
 
+	// Saves that were put back; see inuse.go.
+	inUse inUseState
+
 	// Device settings; see devicesettings.go.
 	devMu sync.Mutex
 	dev   devSettingsCache

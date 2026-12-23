@@ -325,6 +325,7 @@ func cmdSnapshots(d *daemon.Daemon, args []string) int {
 		fmt.Printf("No snapshots for %q on branch %q.\n", game.Name, branch)
 		return 0
 	}
+	inUse := d.SnapshotInUse(game)
 	fmt.Printf("%s — branch %s, %s, newest first:\n\n", game.Name, branch, plural(len(snaps), "snapshot", "snapshots"))
 	for _, s := range snaps {
 		comment := s.Comment
@@ -334,6 +335,9 @@ func cmdSnapshots(d *daemon.Daemon, args []string) int {
 		pin := ""
 		if s.Pinned {
 			pin = "  " + accent("pinned")
+		}
+		if s.ID == inUse {
+			pin += "  " + accent("in use")
 		}
 		fmt.Printf("  %-22s %s  %s%s\n", s.ID, s.Timestamp, comment, pin)
 		if s.Note != "" {

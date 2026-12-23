@@ -265,6 +265,8 @@ opensave rollback elden-ring snap_1730000000000
 ```
 
 Rolling back snapshots your current save first, so it is always reversible.
+`opensave snapshots` marks the one you went back to as "in use" until the save
+changes again.
 
 How much space they take, and whether they can all still be restored:
 

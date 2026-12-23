@@ -780,6 +780,8 @@
   "game.snapshots.emptyTitle": "No snapshots yet",
   "game.snapshots.emptyBody": "Snapshots are created automatically when your save changes.",
   "game.snapshots.latest": "Latest",
+  "game.snapshots.inUse": "In use",
+  "game.snapshots.inUseTitle": "Your save is this snapshot: it was restored, and nothing has changed since.",
   "game.snapshots.damaged": "Damaged",
   "game.snapshots.notePlaceholder": "A note about this snapshot",
   "game.snapshots.addNote": "Add a note",

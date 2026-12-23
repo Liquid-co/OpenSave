@@ -594,6 +594,9 @@ func (s *Server) gamePayload(g store.Game) map[string]any {
 		"createdAt":          g.CreatedAt,
 		"lastSyncedWith":     lastSyncedWith,
 		"peerBranches":       peerBranches,
+		// The snapshot that was put back as the save, while the save still is
+		// that one; "" otherwise (daemon.SnapshotInUse).
+		"inUse": s.Daemon.SnapshotInUse(g),
 		// The save folder is not there — gone, moved, or on a drive not
 		// plugged in. Nothing is watched or synced for it until it is back.
 		"savePathMissing": daemon.SaveFolderMissing(g.SavePath),

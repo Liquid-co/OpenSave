@@ -53,6 +53,9 @@ All notable changes to OpenSave are documented here. This project adheres to
   says whether OpenSave stays in the system tray and goes on syncing when its
   window is closed. It is on, as before; turned off, closing the window quits.
   On macOS, which has no tray, closing always quits. (#194)
+- **Which snapshot you went back to.** After restoring an older snapshot, a
+  game's history in the new interface marks it "In use", and so does `opensave
+  snapshots`. The mark goes once the save changes.
 - **Which device a game was played on.** Paired devices tell each other when a
   game was played and for how long, so Activity shows play on your other
   devices too. Only the game and the two times are sent. A device on 2.5.0 or

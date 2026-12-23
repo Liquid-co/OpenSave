@@ -696,6 +696,8 @@
   "game.snapshots.emptyTitle": "還沒有快照",
   "game.snapshots.emptyBody": "存檔發生變化時會自動建立快照。",
   "game.snapshots.latest": "最新",
+  "game.snapshots.inUse": "使用中",
+  "game.snapshots.inUseTitle": "目前的存檔就是這份快照：恢復後沒有再變動過。",
   "game.snapshots.damaged": "已損壞",
   "game.snapshots.notePlaceholder": "關於這個快照的備註",
   "game.snapshots.addNote": "新增備註",

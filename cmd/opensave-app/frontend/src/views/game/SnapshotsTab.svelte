@@ -21,6 +21,7 @@
   import { t, dateLocale } from '../../lib/i18n.js';
   import { collapse } from '../../lib/motion.js';
   import Camera from 'lucide-svelte/icons/camera';
+  import Check from 'lucide-svelte/icons/check';
   import Pin from 'lucide-svelte/icons/pin';
   import Pencil from 'lucide-svelte/icons/pencil';
   import GitCompareArrows from 'lucide-svelte/icons/git-compare-arrows';
@@ -79,6 +80,9 @@
     .sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
   $: groups = groupByDay(allSnapshots, now);
   $: latestId = newestSave(allSnapshots.filter((s) => s.branch === game.activeBranch))?.id;
+  // The one that was restored, for as long as the save is still that one
+  // (daemon.SnapshotInUse). Said only where Latest does not say it already.
+  $: inUseId = game.inUse !== latestId ? game.inUse : '';
 
   // A snapshot that appears while the page is open is one just taken (or
   // just arrived): it lights up as it lands.
@@ -233,6 +237,7 @@
                   {#if ['manual', 'session', 'safety'].includes(k.kind)}<span class="tag kind">{say(s.label)}</span>{/if}
                   {#if branchCount > 1}<span class="tag">{snap.branch}</span>{/if}
                   {#if snap.id === latestId}<span class="tag latest">{$t('game.snapshots.latest')}</span>{/if}
+                  {#if snap.id === inUseId}<span class="tag in-use" title={$t('game.snapshots.inUseTitle')}><Check size={11} strokeWidth={3} />{$t('game.snapshots.inUse')}</span>{/if}
                   {#if snap.problem}<span class="tag damaged" title={snap.problem}>{$t('game.snapshots.damaged')}</span>{/if}
                   {#if snap.pinned}<span class="tag pinned"><Pin size={10} strokeWidth={2.6} />{$t('game.snapshots.pinnedTag')}</span>{/if}
                 </div>
@@ -504,6 +509,12 @@
   }
   .tag.latest {
     border-color: rgba(var(--success-rgb), 0.45);
+    color: var(--success);
+  }
+  .tag.in-use {
+    gap: 4px;
+    border-color: transparent;
+    background: rgba(var(--success-rgb), 0.16);
     color: var(--success);
   }
   .tag.pinned {

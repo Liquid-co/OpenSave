@@ -204,6 +204,12 @@ func TestCLI_SnapshotAndRollbackRestoresEverything(t *testing.T) {
 			t.Errorf("after rollback %s = %q, want %q", rel, got, want)
 		}
 	}
+	// And the list says which one the save is now.
+	for _, line := range strings.Split(c.mustRun("snapshots", "history-game"), "\n") {
+		if marked := strings.Contains(line, "in use"); marked != strings.Contains(line, "  "+snap+" ") {
+			t.Errorf("after restoring %s the list says %q", snap, line)
+		}
+	}
 }
 
 // `files` lists a snapshot's contents. It printed every entry as 0 B for a
