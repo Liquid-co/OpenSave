@@ -14,6 +14,7 @@
   import { toast, settings, cloudUploadEvent, askConfirm, gameList, navigate } from '../lib/stores.js';
   import { openMenu } from '../lib/contextmenu.js';
   import { api } from '../lib/api.js';
+  import { keeps } from '../lib/place.js';
   import { restoreKey } from '../lib/toasts.js';
   import { providerConfigured } from '../lib/cloudproviders.js';
   import { shownNames } from '../lib/gamename.js';
@@ -53,7 +54,8 @@
   $: listable = config?.provider !== 'webhook';
 
   // ── What the cloud holds ──
-  let overview = null;
+  const was = keeps('backups', () => ({ overview, filter }));
+  let overview = was?.overview ?? null;
   let readError = '';
   let reading = false;
   async function read() {
@@ -88,7 +90,7 @@
   });
   onMount(loadConfig);
 
-  let filter = 'all';
+  let filter = was?.filter ?? 'all';
   $: games = overview ?? [];
   $: counts = Object.fromEntries(SHELF_FILTERS.map((f) => [f, games.filter((g) => inFilter(g, f)).length]));
   $: filterOptions = SHELF_FILTERS.map((f) => [f, $t('backups.filter.' + f)]);

@@ -18,6 +18,7 @@
   import { recentHidden } from '../lib/recenthidden.js';
   import { libraryHeadline } from '../lib/headline.js';
   import { needsYou } from '../lib/needsyou.js';
+  import { keeps } from '../lib/place.js';
   import { libraryView } from '../lib/libraryview.js';
   import { rise, collapse } from '../lib/motion.js';
   import Skeleton from '../components/ui/Skeleton.svelte';
@@ -107,7 +108,7 @@
 
   // Who played what, and where, from the activity report: it knows another
   // device's play from its save arriving here. Asked again as things happen.
-  let played = {};
+  let played = keeps('home', () => played) ?? {};
   async function loadPlayed() {
     try {
       played = playedFromReport(await api.get('/api/activity?limit=1'));

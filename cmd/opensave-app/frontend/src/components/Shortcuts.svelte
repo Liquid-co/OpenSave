@@ -1,7 +1,9 @@
 <script>
   // The keyboard: listens for the shortcuts in lib/shortcuts.js and owns the
   // two things they open, the Ctrl+K palette and the list of shortcuts.
-  import { navigate } from '../lib/stores.js';
+  import { navigate, goBack } from '../lib/stores.js';
+  import { appearance } from '../lib/appearance.js';
+  import { backOut } from '../lib/controller.js';
   import { matchShortcut, paletteOpen, shortcutsOpen } from '../lib/shortcuts.js';
   import { sidebar, toggleSidebarHidden } from '../lib/shell.js';
   import { contextMenu } from '../lib/contextmenu.js';
@@ -25,7 +27,9 @@
     if (!action) return;
     // The palette takes its own keys; a second Ctrl+K closes it.
     if ($paletteOpen && action !== 'palette') return;
+    if (action === 'back' && !$appearance.keepPlace) return;
     e.preventDefault();
+    if (action === 'back') return backOut(goBack);
     contextMenu.set(null);
     if (action === 'palette') paletteOpen.update((open) => !open);
     else if (action === 'help') shortcutsOpen.set(true);
@@ -33,9 +37,18 @@
     else if (action === 'sidebar') sidebar.update(toggleSidebarHidden);
     else if (action.startsWith('go:')) navigate(action.slice(3));
   }
+
+  // The mouse's back button. The press and the release are both kept from the
+  // browser, which has a history of its own and would leave the app.
+  const MOUSE_BACK = 3;
+  function onMouse(e) {
+    if (e.button !== MOUSE_BACK) return;
+    e.preventDefault();
+    if (e.type === 'mouseup' && $appearance.keepPlace) backOut(goBack);
+  }
 </script>
 
-<svelte:window on:keydown={onKeydown} />
+<svelte:window on:keydown={onKeydown} on:mousedown={onMouse} on:mouseup={onMouse} />
 
 {#if $paletteOpen}
   <CommandPalette

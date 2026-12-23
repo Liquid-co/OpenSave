@@ -30,6 +30,14 @@ describe('matchShortcut', () => {
     expect(matchShortcut(key('?'))).toBe('help');
   });
 
+  it('goes back with Alt and the left arrow, but not out of a text field', () => {
+    expect(matchShortcut(key('ArrowLeft', { altKey: true }))).toBe('back');
+    expect(matchShortcut(key('[', { metaKey: true }))).toBe('back');
+    expect(matchShortcut(key('ArrowLeft'))).toBe(null);
+    expect(matchShortcut(key('ArrowLeft', { altKey: true, ctrlKey: true }))).toBe(null);
+    expect(matchShortcut(key('ArrowLeft', { altKey: true }, { tagName: 'INPUT' }))).toBe(null);
+  });
+
   it('lists a Ctrl+number for every page it handles', () => {
     for (let i = 0; i < PAGES.length; i++) {
       expect(SHORTCUTS.some(([keys]) => keys === `Ctrl ${i + 1}`)).toBe(true);

@@ -33,6 +33,7 @@
   import Play from 'lucide-svelte/icons/play';
   import { canLaunch } from '../lib/gameactions.js';
   import { boxOf } from '../lib/pagesize.js';
+  import { keeps } from '../lib/place.js';
   import { gameTabStep, deckOn } from '../lib/decklayout.js';
 
   export let params = {};
@@ -61,7 +62,7 @@
   // A link can open a tab of its own (params.tab), as the toast for unsaved
   // settings does; otherwise the history.
   const tabFor = (p) => (tabs.some((x) => x.id === p?.tab) ? p.tab : 'history');
-  let tab = tabFor(params);
+  let tab = tabFor(keeps('game', () => ({ tab })) ?? params);
   // L1 and R1 on the Steam Deck: this page's own tabs (lib/decklayout.js).
   let stepAt = Date.now();
   $: onStep($gameTabStep);

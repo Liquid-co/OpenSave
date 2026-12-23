@@ -213,6 +213,9 @@
       <Segmented options={sidebarOptions} value={$sidebar.mode} label={$t('settings.appearance.sidebar')} on:change={(e) => sidebar.update((v) => chooseSidebar(v, e.detail))} />
     </SettingRow>
   {/if}
+  <SettingRow id="keepPlace" label={$t('settings.appearance.keepPlace')} hint={$t('settings.appearance.keepPlaceHint')}>
+    <Switch checked={$appearance.keepPlace} label={$t('settings.appearance.keepPlace')} on:change={(e) => set({ keepPlace: e.detail })} />
+  </SettingRow>
   <SettingRow id="size" label={$t('settings.appearance.size')} hint={$t('settings.appearance.sizeHint')} control="s-scale">
     <Select
       id="s-scale"

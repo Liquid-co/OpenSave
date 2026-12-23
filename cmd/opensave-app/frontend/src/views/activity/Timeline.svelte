@@ -19,6 +19,7 @@
   import CoverImage from '../../components/CoverImage.svelte';
   import FilterTabs from '../../components/ui/FilterTabs.svelte';
   import { api, gameCover } from '../../lib/api.js';
+  import { keeps } from '../../lib/place.js';
   import { games, navigate, activityTick } from '../../lib/stores.js';
   import { t, dateLocale } from '../../lib/i18n.js';
   import { timeAgoParts } from '../../lib/timeago.js';
@@ -147,15 +148,18 @@
   /** One device's name, or '' for every device (the page's filter). */
   export let device = '';
 
-  let report = null;
+  const was = keeps('timeline', () => ({ report, filter, gameId }));
+  let report = was?.report ?? null;
   let error = '';
   let loadingMore = false;
-  let filter = 'all';
-  let gameId = '';
+  let filter = was?.filter ?? 'all';
+  let gameId = was?.gameId ?? '';
 
   async function load() {
     try {
-      report = await api.get('/api/activity?limit=150');
+      // As many as are shown already, once older ones have been asked for.
+      const shownNow = Math.min(500, Math.max(150, report?.items.length ?? 0));
+      report = await api.get(`/api/activity?limit=${shownNow}`);
       error = '';
     } catch (e) {
       error = e.message;

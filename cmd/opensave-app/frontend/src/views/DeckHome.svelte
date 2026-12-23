@@ -19,6 +19,7 @@
   import ScanSearch from 'lucide-svelte/icons/scan-search';
   import Plus from 'lucide-svelte/icons/plus';
   import CoverImage from '../components/CoverImage.svelte';
+  import { keeps } from '../lib/place.js';
   import DefaultCover from '../components/ui/DefaultCover.svelte';
   import Play from 'lucide-svelte/icons/play';
   import StatusIcon from '../components/StatusIcon.svelte';
@@ -37,7 +38,7 @@
     scanner.start();
   }
 
-  let played = {};
+  let played = keeps('home', () => played) ?? {};
   onMount(async () => {
     try {
       played = playedFromReport(await api.get('/api/activity?limit=1'));

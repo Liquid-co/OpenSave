@@ -4,10 +4,11 @@
   import Modal from './ui/Modal.svelte';
   import { SHORTCUTS, PAGES, PAGE_LABEL_KEYS } from '../lib/shortcuts.js';
   import { t as i18n } from '../lib/i18n.js';
+  import { appearance } from '../lib/appearance.js';
 
   export let onClose = () => {};
   const isMac = /Mac/i.test(globalThis.navigator?.platform ?? '');
-  const show = (keys) => (isMac ? keys.replace('Ctrl', '⌘') : keys);
+  const show = (keys) => (isMac ? keys.replace('Alt ←', '⌘ [').replace('Ctrl', '⌘') : keys);
 
   // The entries' wording is written in lib/shortcuts.js, in English; the same
   // entries are said here from their keys, translated. The Ctrl 1…6 entries
@@ -17,6 +18,7 @@
     'Ctrl F': 'shortcuts.searchPage',
     'Ctrl B': 'shortcuts.sidebar',
     'Ctrl ,': 'shortcuts.openSettings',
+    'Alt ←': 'shortcuts.back',
     '← → ↑ ↓': 'shortcuts.moveGames',
     'Shift F10': 'shortcuts.actionsForGame',
     '?': 'shortcuts.thisList',
@@ -32,9 +34,10 @@
   // In groups, so the list is read by what you want to do: a flat column of
   // fifteen was a list to search.
   const GROUP_OF = (keys) =>
-    /^Ctrl [1-9]$/.test(keys) || keys === 'Ctrl ,' ? 'goTo' : keys === 'Ctrl K' || keys === 'Ctrl F' ? 'find' : keys === '← → ↑ ↓' || keys === 'Shift F10' ? 'library' : 'anywhere';
+    /^Ctrl [1-9]$/.test(keys) || keys === 'Ctrl ,' || keys === 'Alt ←' ? 'goTo' : keys === 'Ctrl K' || keys === 'Ctrl F' ? 'find' : keys === '← → ↑ ↓' || keys === 'Shift F10' ? 'library' : 'anywhere';
   const GROUPS = ['find', 'goTo', 'library', 'anywhere'];
-  const grouped = GROUPS.map((g) => [g, SHORTCUTS.filter(([keys]) => GROUP_OF(keys) === g)]).filter(([, list]) => list.length);
+  const inUse = SHORTCUTS.filter(([keys]) => keys !== 'Alt ←' || $appearance.keepPlace);
+  const grouped = GROUPS.map((g) => [g, inUse.filter(([keys]) => GROUP_OF(keys) === g)]).filter(([, list]) => list.length);
 </script>
 
 <Modal title={$i18n('shortcuts.title')} icon={Keyboard} {onClose} width={640} height="auto">

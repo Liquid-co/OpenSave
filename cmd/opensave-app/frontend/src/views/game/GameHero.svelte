@@ -17,7 +17,9 @@
   // and the new art settles into it.
   import { createEventDispatcher, onDestroy } from 'svelte';
   import { get } from 'svelte/store';
-  import { peers, navigate, toast, syncActivity, askConfirm, conflicts, locationConflicts } from '../../lib/stores.js';
+  import { trail, backFrom } from '../../lib/place.js';
+  import { PAGE_LABEL_KEYS } from '../../lib/shortcuts.js';
+  import { games, view, goBack, peers, navigate, toast, syncActivity, askConfirm, conflicts, locationConflicts } from '../../lib/stores.js';
   import { emptiedWhere } from '../../lib/emptied.js';
   import { whenLabel } from '../../lib/snapshots.js';
   import { api, native, gameCover, isDaemonURL } from '../../lib/api.js';
@@ -53,6 +55,8 @@
   import Trash2 from 'lucide-svelte/icons/trash-2';
 
   export let game;
+  // Where the button at the top goes: the page this game was opened from.
+  $: backTo = backFrom($trail, $view, $games);
   /** The page's shared runner (see lib/runner.js). */
   export let runner;
   /** Set (to a new value each time) when "Rename…" was chosen in a menu or
@@ -251,7 +255,7 @@
 </script>
 
 <section class="hero" aria-label={game.name}>
-  <button class="back" on:click={() => navigate('home')}>{#if $deckOn}<span class="glyph" aria-hidden="true">B</span>{:else}<ArrowLeft size={16} />{/if}{$t('game.hero.library')}</button>
+  <button class="back" on:click={goBack}>{#if $deckOn}<span class="glyph" aria-hidden="true">B</span>{:else}<ArrowLeft size={16} />{/if}{backTo?.name === 'game' ? $games[backTo.params.gameId]?.name : $t(PAGE_LABEL_KEYS[backTo?.name] ?? 'game.hero.library')}</button>
   <div class="row {shape}">
     <!-- svelte-ignore a11y-no-static-element-interactions -->
     <span class="cover {shape}" class:letterbox class:leaning={!!lean} style={lean} bind:this={coverEl} on:pointermove={tilt} on:pointerleave={untilt}>

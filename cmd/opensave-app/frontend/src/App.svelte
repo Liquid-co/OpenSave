@@ -3,7 +3,8 @@
   import { initApi, connectWS, native, api } from './lib/api.js';
   import { startSharedLook } from './lib/sharedlook.js';
   import { runGameAction } from './lib/gameactions.js';
-  import { applyMessage, wsConnected, view, toast, showAbout, cloudOffers, navigate, settings, games, availableUpdate, lookEvent } from './lib/stores.js';
+  import { putBack, returningTo } from './lib/place.js';
+  import { applyMessage, wsConnected, view, toast, showAbout, cloudOffers, navigate, goBack, settings, games, availableUpdate, lookEvent } from './lib/stores.js';
   import { justUpdated, updateNotice } from './lib/update.js';
   import { startController, controllerOn, padUsed, pageStep } from './lib/controller.js';
   import { padSource } from './lib/padsource.js';
@@ -129,7 +130,8 @@
       wantsPad: () => $appearance.controller !== 'off',
       pads: padSource(native.controller()),
       actions: {
-        back: () => $view.name !== 'home' && navigate('home'),
+        // From a game to where it was opened from; from any other page to the Library.
+        back: () => ($view.name === 'game' ? goBack() : $view.name !== 'home' && navigate('home')),
         // On a game's page on the Deck, X is that game's options and Y takes
         // a snapshot of it (DeckGameV3).
         menu: (el) => {
@@ -244,9 +246,18 @@
   // A new page opens at its top. The page area is one scroller shared by every
   // page, so without this the next page opened as far down as the last had
   // been scrolled — Activity half-way down because Settings was. Only a change
-  // of page: something that changes within one (a dialog it opens) keeps its
-  // place.
+  // of page, or of game: something that changes within one (a dialog it opens)
+  // keeps its place. One gone back to is put back as it was left, once it is
+  // there and has put the focus where it would otherwise start.
   let mainEl;
+  let letGo = null;
+  function pageArrived() {
+    letGo?.();
+    letGo = null;
+    mainEl.scrollTop = 0;
+    const place = returningTo();
+    if (place) tick().then(() => tick()).then(() => place === returningTo() && (letGo = putBack(mainEl, place)));
+  }
   let shownPage = '';
   // How much room the notices above the page take, for the cover behind the
   // Library and a game's header (LibraryBackdrop) to reach up behind them —
@@ -257,9 +268,10 @@
   $: offersShown = $cloudOffers.length > 0 && (deck || $view.name !== 'home');
   $: noticesShown = !!$updateNotice || offersShown;
   $: noticesSpace = noticesShown ? noticesHeight + 18 : 0;
-  $: if (mainEl && $view.name !== shownPage) {
-    if (shownPage) mainEl.scrollTop = 0;
-    shownPage = $view.name;
+  $: pageNow = `${$view.name} ${$view.params?.gameId ?? ''}`;
+  $: if (mainEl && pageNow !== shownPage) {
+    if (shownPage) pageArrived();
+    shownPage = pageNow;
   }
 </script>
 

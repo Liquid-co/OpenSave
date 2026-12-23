@@ -9,6 +9,8 @@ import { openSettings, closeSettings, settingsMenu } from './settingsmenu.js';
 import { restoreProgressText } from './restoreprogress.js';
 import { api } from './api.js';
 import { shownName, withShownNames } from './gamename.js';
+import { appearance } from './appearance.js';
+import { leave, takeBack } from './place.js';
 
 // In the reader's language, as of when it is said.
 const say = (key, params) => get(t)(key, params);
@@ -130,7 +132,16 @@ export function navigate(name, params = {}) {
   }
   // Going to a page leaves Settings, which would otherwise stay over it.
   if (get(settingsMenu)) closeSettings();
-  view.set({ name, params });
+  view.set(leave(get(view), { name, params }, { on: get(appearance).keepPlace }));
+}
+
+/** Back to the page this one was opened from, as it was left (lib/place.js).
+ *  With that off, or nowhere to go back to, it is the Library. */
+export function goBack() {
+  if (!get(appearance).keepPlace) return navigate('home');
+  const from = get(view);
+  const to = takeBack(from, get(games));
+  if (to.name !== from.name || to.params.gameId !== from.params?.gameId) view.set(to);
 }
 
 // In-app confirmation dialog (replaces window.confirm, which renders as

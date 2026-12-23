@@ -101,7 +101,10 @@ export const DEFAULT_APPEARANCE = Object.freeze({
   // choice: it does not travel.
   sameLook: false,
   // The Steam Deck layout (lib/decklayout.js): 'auto' on a Deck or handheld.
-  deckLayout: 'auto'
+  deckLayout: 'auto',
+  // Going back goes to the page you came from, as you left it (lib/place.js),
+  // rather than to the top of the Library.
+  keepPlace: true
 });
 
 // Controller navigation (lib/controller.js): on by itself when a controller is
@@ -160,7 +163,8 @@ export function sanitizeAppearance(raw) {
     backdropCycle: typeof v.backdropCycle === 'boolean' ? v.backdropCycle : DEFAULT_APPEARANCE.backdropCycle,
     coverColours: typeof v.coverColours === 'boolean' ? v.coverColours : DEFAULT_APPEARANCE.coverColours,
     sameLook: typeof v.sameLook === 'boolean' ? v.sameLook : DEFAULT_APPEARANCE.sameLook,
-    deckLayout: ['auto', 'on', 'off'].includes(v.deckLayout) ? v.deckLayout : DEFAULT_APPEARANCE.deckLayout
+    deckLayout: ['auto', 'on', 'off'].includes(v.deckLayout) ? v.deckLayout : DEFAULT_APPEARANCE.deckLayout,
+    keepPlace: typeof v.keepPlace === 'boolean' ? v.keepPlace : DEFAULT_APPEARANCE.keepPlace
   };
 }
 

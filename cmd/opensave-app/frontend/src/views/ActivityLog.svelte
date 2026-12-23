@@ -15,6 +15,7 @@
   import CalendarRange from 'lucide-svelte/icons/calendar-range';
   import { logEntries, gameList, navigate, toast, peers, activityTick, games } from '../lib/stores.js';
   import { api } from '../lib/api.js';
+  import { keeps } from '../lib/place.js';
   import Copy from 'lucide-svelte/icons/copy';
   import { asText, feedByDay, filterEntries, linkGames } from '../lib/activity.js';
   import { PERIODS, periodStart, deviceSlots, activityStats, barParts } from '../lib/activityview.js';
@@ -40,15 +41,16 @@
   } catch {}
 
   // ── The period and the device ──
-  let period = 'month';
-  let device = '';
+  const was = keeps('activity', () => ({ period, device, show, query, report }));
+  let period = was?.period ?? 'month';
+  let device = was?.device ?? '';
   let periodOpen = false;
   let deviceOpen = false;
 
   // ── The report, reaching back to the start of the period ──
   // A page at a time, up to ten (5,000 things): past that the counts say
   // "at least".
-  let report = null;
+  let report = was?.report ?? null;
   let reportError = '';
   let loading = 0;
   async function loadReport(p) {
@@ -81,7 +83,7 @@
   $: reportDevices = (report?.games ?? []).flatMap((g) => (g.devices ?? []).map((d) => d.device));
   $: slots = deviceSlots(here, Object.values($peers), reportDevices);
   $: deviceNames = [...slots.keys()];
-  $: if (device && !deviceNames.includes(device)) device = '';
+  $: if (device && report && !deviceNames.includes(device)) device = '';
   $: complete = !!report && (!report.more || (report.items[report.items.length - 1]?.atMs ?? 0) < periodStart(period));
   $: stats = activityStats({ items: report?.items ?? [], games: (report?.games ?? []).filter((g) => $games[g.gameId]), here, period, device, complete });
   $: playedParts = barParts(stats.byDevice, slots);
@@ -105,8 +107,8 @@
     localStorage.setItem(MODE_KEY, technical ? 'technical' : 'feed');
   } catch {}
 
-  let show = 'highlights';
-  let query = '';
+  let show = was?.show ?? 'highlights';
+  let query = was?.query ?? '';
   $: problemCount = filterEntries($logEntries, { show: 'problems' }).length;
   $: shown = filterEntries($logEntries, { show, query });
   $: groups = feedByDay(shown, now);

@@ -24,6 +24,7 @@
   import { arrive, gatedFlip, pop, slidingIndicator, unfold } from '../../lib/motion.js';
   import LibraryTile from './LibraryTile.svelte';
   import LibraryViewOptions from './LibraryViewOptions.svelte';
+  import { keeps } from '../../lib/place.js';
   import { untrackGames } from '../../lib/gameactions.js';
   import { hangFrom } from '../../lib/pagesize.js';
   import { pressElsewhere } from '../../lib/elsewhere.js';
@@ -41,8 +42,9 @@
   const firstShow = !shownBefore;
   shownBefore = true;
 
-  let query = '';
-  let status = 'all';
+  const was = keeps('library', () => ({ query, status }));
+  let query = was?.query ?? '';
+  let status = was?.status ?? 'all';
 
   $: filters = offeredFilters(rows);
   // A filter chosen while it made sense stays chosen only while it still does.

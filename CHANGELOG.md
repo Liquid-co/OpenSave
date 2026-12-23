@@ -62,6 +62,10 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **Only the snapshots you marked.** A game's history in the new interface can
   show just the pinned ones, those with a note, the safety copies or the ones
   you took yourself.
+- **Going back keeps your place.** In the new interface, going back from a game
+  opens the page you came from, scrolled as you left it and with your search
+  still there. The mouse's back button and Alt+Left do the same. It can be
+  switched off in Settings, under Appearance.
 - **A game's tabs stay in reach.** Scrolled down its history in the new
   interface, the tabs stay at the top of the window, with the game's name and
   Play beside them.

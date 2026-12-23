@@ -21,6 +21,7 @@
   import { motionOn } from '../../lib/motion.js';
   import { pageWidth, pageZoom } from '../../lib/pagesize.js';
   import CoverImage from '../../components/CoverImage.svelte';
+  import { keeps } from '../../lib/place.js';
   import { gameCover } from '../../lib/api.js';
   import { navigate, settings, toast } from '../../lib/stores.js';
   import { openGameMenu } from '../../lib/contextmenu.js';
@@ -57,8 +58,8 @@
   $: tileH = (tileW * 215) / 460;
   $: span = shown.length * step;
   // How far the belt has moved, px; a tile's place follows from it.
-  let offset = 0;
-  $: if (!belt) offset = 0;
+  let offset = keeps('recent', () => beltRest(offset, step)) ?? 0;
+  $: if (width && !belt) offset = 0; // not before its width is known: it may be coming back to a turned one
   $: place = (i) => (belt ? beltX(i, shown.length, step, offset) : i * step);
 
   // The newest play arriving goes back to the start, the short way round.

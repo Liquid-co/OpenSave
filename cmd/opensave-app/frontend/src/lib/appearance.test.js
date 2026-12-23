@@ -76,7 +76,7 @@ describe('sanitizeAppearance', () => {
       coverColours: true,
       customThemes: [],
       sameLook: false,
-      deckLayout: 'auto'
+      deckLayout: 'auto', keepPlace: true
     });
     expect(sanitizeAppearance({ controller: 'sometimes' }).controller).toBe('auto');
     expect(sanitizeAppearance({ sameLook: true }).sameLook).toBe(true);
@@ -113,7 +113,7 @@ describe('loadAppearance and saveAppearance', () => {
   it('round-trips, and falls back to the default when storage is garbled or refuses', () => {
     const s = memoryStorage();
     saveAppearance({ theme: 'system', accent: 'rose', scale: 0.9, motion: false, controller: 'off' }, s);
-    expect(loadAppearance(s)).toEqual({ family: 'opensave', theme: 'system', accent: 'rose', customAccents: [], scale: 0.9, motion: false, controller: 'off', backdrop: 'cover', backdropCycle: true, coverColours: true, customThemes: [], sameLook: false, deckLayout: 'auto' });
+    expect(loadAppearance(s)).toEqual({ family: 'opensave', theme: 'system', accent: 'rose', customAccents: [], scale: 0.9, motion: false, controller: 'off', backdrop: 'cover', backdropCycle: true, coverColours: true, customThemes: [], sameLook: false, deckLayout: 'auto', keepPlace: true });
     // A picked colour, and the ones kept beside the presets, come back too.
     saveAppearance({ ...DEFAULT_APPEARANCE, accent: '#12AB34', customAccents: ['#ff0000', '#12ab34'] }, s);
     expect(loadAppearance(s)).toMatchObject({ accent: '#12ab34', customAccents: ['#ff0000', '#12ab34'] });

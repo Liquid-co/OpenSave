@@ -6,6 +6,7 @@
   import ArrowDown from 'lucide-svelte/icons/arrow-down';
   import CoverImage from '../../components/CoverImage.svelte';
   import { gameCover } from '../../lib/api.js';
+  import { keeps } from '../../lib/place.js';
   import { games, conflicts, navigate } from '../../lib/stores.js';
   import { t } from '../../lib/i18n.js';
   import { timeAgoParts } from '../../lib/timeago.js';
@@ -24,7 +25,7 @@
 
   // Normal is by name; a column header goes descending, ascending, then back
   // to normal, and choosing another column resets this one (nextSort).
-  let sort = NORMAL_SORT;
+  let sort = keeps('yourGames', () => sort) ?? NORMAL_SORT;
   let now = Date.now();
   const tick = setInterval(() => (now = Date.now()), 60_000);
   onDestroy(() => clearInterval(tick));

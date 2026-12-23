@@ -35,6 +35,7 @@ export const SHORTCUTS = [
   ['Ctrl B', 'Hide or show the sidebar'],
   ...PAGES.map((p, i) => [`Ctrl ${i + 1}`, `Go to ${p.label}`]),
   ['Ctrl ,', 'Settings'],
+  ['Alt ←', 'The page you came from'],
   ['← → ↑ ↓', 'Move between games in the library'],
   ['Shift F10', 'Actions for the focused game (or the menu key)'],
   ['?', 'This list'],
@@ -61,10 +62,12 @@ export function matchShortcut(e) {
     if (k === 'f') return 'find';
     if (k === ',') return 'go:settings';
     if (k === 'b' && !e.shiftKey) return 'sidebar';
+    if (k === '[' && e.metaKey) return 'back'; // a Mac's own key for it: there Alt+← moves by a word
     const n = Number(e.key);
     if (Number.isInteger(n) && n >= 1 && n <= PAGES.length && !e.shiftKey) return `go:${PAGES[n - 1].id}`;
     return null;
   }
+  if (e.key === 'ArrowLeft' && e.altKey && !mod && !e.shiftKey && !isTyping(e.target)) return 'back';
   if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e.target)) return 'help';
   return null;
 }

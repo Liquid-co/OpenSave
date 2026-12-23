@@ -17,6 +17,19 @@ import { browserPads } from './padsource.js';
 
 export const CONTROLLER_MODES = { auto: 'Automatic', on: 'On', off: 'Off' };
 
+/** Out of whatever is open over the page, as Escape is, or else `back` a page.
+ *  B, and the mouse's back button. `typing`: in a text field, only out of it. */
+export function backOut(back, { doc = globalThis.document, typing = false } = {}) {
+  const target = doc.activeElement ?? doc.body;
+  // Asked before Escape goes out: by the time it has, whatever was open is
+  // closed, and this would close it and go back a page too.
+  const open = !!doc.querySelector(LAYERS) || (typing && isTyping(target));
+  const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+  if (open || typing) target.dispatchEvent(esc);
+  // Nothing open to close: go back to where you came from.
+  if (!open && !esc.defaultPrevented) back?.();
+}
+
 /** Whether a controller has been used since the app opened. */
 export const padUsed = writable(false);
 
@@ -169,16 +182,7 @@ export function startController({ isOn, wantsPad = () => true, actions, win = gl
           });
           break;
         case 'b':
-          fire(name, now, false, () => {
-            const target = doc.activeElement ?? doc.body;
-            // Asked before Escape goes out: by the time it has, whatever was
-            // open is closed, and B would close it and go back a page too.
-            const open = !!doc.querySelector(LAYERS) || isTyping(target);
-            const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
-            target.dispatchEvent(esc);
-            // Nothing open to close: go back to where you came from.
-            if (!open && !esc.defaultPrevented) actions.back?.();
-          });
+          fire(name, now, false, () => backOut(actions.back, { doc, typing: true }));
           break;
         case 'x':
           fire(name, now, false, () => actions.menu?.(doc.activeElement));

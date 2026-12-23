@@ -75,6 +75,7 @@ export const SETTINGS_INDEX = [
     backdrop: ['settings.appearance.backdrop', 'settings.appearance.backdropHint'],
     backdropCycle: ['settings.appearance.backdropCycle', 'settings.appearance.backdropCycleHint'],
     sidebar: ['settings.appearance.sidebar'],
+    keepPlace: ['settings.appearance.keepPlace', 'settings.appearance.keepPlaceHint'],
     size: ['settings.appearance.size', 'settings.appearance.sizeHint'],
     animations: ['settings.appearance.animations', 'settings.appearance.animationsHint']
   }],
