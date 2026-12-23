@@ -1075,6 +1075,8 @@
   "notifications.event.autoSyncOn": "{game} 已恢復自動同步",
   "notifications.event.turnedOffBy": "由 {device} 關閉",
   "notifications.event.turnedOnBy": "由 {device} 重新開啟",
+  "notifications.support.title": "{hours} 小時的遊玩，都已妥善保存",
+  "notifications.support.detail": "OpenSave 是免費的，捐贈能讓它繼續走下去。",
   "notifications.example.detail": "範例：其他裝置的存檔到達時的樣子",
   "notifications.waiting.conflict": "{game}：選擇存檔",
   "notifications.waiting.conflictDetail": "本機與 {device} 上的不一樣",

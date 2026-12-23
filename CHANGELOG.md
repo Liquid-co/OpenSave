@@ -78,6 +78,9 @@ All notable changes to OpenSave are documented here. This project adheres to
   game was played and for how long, so Activity shows play on your other
   devices too. Only the game and the two times are sent. A device on 2.5.0 or
   older does not tell.
+- **Supporting OpenSave.** After 100 hours of play in all, the bell has a line
+  that leads to where you can donate, and again after 250, 500, 750 and 1,000.
+  It comes when nothing needs you, and goes when you put it away.
 - **Fewer snapshots in the cloud than on this device.** The cloud goes on
   keeping as many automatic snapshots of a game as this device does, or now
   only the newest few, or all of them. Before that deletes anything you are

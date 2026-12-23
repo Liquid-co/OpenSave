@@ -6,6 +6,7 @@
   // goes in and when it counts as read.
   import { onDestroy, tick as settled } from 'svelte';
   import Bell from 'lucide-svelte/icons/bell';
+  import Heart from 'lucide-svelte/icons/heart';
   import Info from 'lucide-svelte/icons/info';
   import Sparkles from 'lucide-svelte/icons/sparkles';
   import X from 'lucide-svelte/icons/x';
@@ -28,18 +29,22 @@
     clearAllHappened,
     openBell
   } from '../lib/notifications.js';
+  import { loadAsked, saveAsked, hoursPlayed, timeToAsk, supportLine } from '../lib/support.js';
   import { timeAgoParts } from '../lib/timeago.js';
   import { t } from '../lib/i18n.js';
 
   let open = false;
   let items = [];
+  let report = []; // how long each game was played, and where
   let seenAt = loadSeenAt();
   let bell;
   let panel;
 
   async function load() {
     try {
-      items = (await api.get('/api/activity?limit=120')).items ?? [];
+      const activity = await api.get('/api/activity?limit=120');
+      items = activity.items ?? [];
+      report = activity.games ?? [];
     } catch {
       // Nothing to add: the questions still show.
     }
@@ -69,15 +74,25 @@
   // An update heads what happened: it is news, and waits on nobody.
   $: update = [updateNews($availableUpdate, $t)].filter(Boolean);
   $: past = [...$exampleEvents, ...happened(items, $games, seenAt, now)];
-  $: listed = new Set([...$everyWaiting, ...update, ...past].map((it) => it.id));
+  // Support, asked for now and then (lib/support.js).
+  let asked = loadAsked();
+  $: hours = hoursPlayed($games, report);
+  $: {
+    const step = timeToAsk(hours, asked, $needsYou.length);
+    if (step) asked = saveAsked({ at: Date.now(), step });
+  }
+  $: support = supportLine({ hours, asked, seenAt, now }, $t, { view: 'settings', params: { section: 'about' } });
+  $: listed = new Set([...$everyWaiting, ...update, ...past, ...support].map((it) => it.id));
   $: events = notCleared(past, $cleared).filter((e) => !stillAsked(e, $needsYou));
-  $: news = [...notCleared(update, $cleared), ...newsLines(events, $t, ago, now)];
+  $: asking = notCleared(support, $cleared);
+  $: news = [...notCleared(update, $cleared), ...[...newsLines(events, $t, ago, now), ...asking].sort((a, b) => b.atMs - a.atMs)];
+  $: unread = [...events, ...asking].filter((e) => e.unread).length;
   $: count = $needsYou.length;
   // The bell swings when something new comes in, to do or to read — not when
   // there is less, nor when the page first learns what was already there.
   let rang = 0;
   let lastNew = null;
-  $: fresh = count + events.filter((e) => e.unread).length;
+  $: fresh = count + unread;
   $: {
     if (lastNew !== null && fresh > lastNew) rang++;
     lastNew = fresh;
@@ -169,7 +184,7 @@
     <div class="panel" bind:this={panel} role="dialog" aria-label={$t('notifications.title')} transition:unfold>
       <header>
         <h2>{$t('notifications.title')}</h2>
-        {#if events.some((e) => e.unread)}
+        {#if unread}
           <button class="link" on:click={markAllRead}>{$t('notifications.markAllRead')}</button>
         {/if}
       </header>
@@ -200,9 +215,9 @@
             <button class="link" on:click={clearAll} title={$t('notifications.clearAllTitle')}>{$t('notifications.clearAll')}</button>
           </div>
           {#each news as e, i (e.id)}
-            <div class="past">
+            <div class="past" class:support={e.kind === 'support'}>
               <button class="item leads" style="--i: {Math.min(count + i, 10)}" on:click={() => go(e.go)}>
-                <WaitingCover item={e} icon={e.example ? Info : Sparkles} />
+                <WaitingCover item={e} icon={e.example ? Info : e.kind === 'support' ? Heart : Sparkles} />
                 <span class="text">
                   <span class="t" class:strong={e.unread} title={e.title}>{e.title}</span>
                   <span class="d" title={e.detail}>{e.detail}</span>
@@ -478,6 +493,24 @@
   .dismiss:hover {
     background: var(--bg-active);
     color: var(--text);
+  }
+  /* The line about supporting OpenSave stands out a little, in the heart's
+     red. */
+  .support .item {
+    background: rgba(var(--heart-rgb), 0.1);
+  }
+  .support:hover .item {
+    background: rgba(var(--heart-rgb), 0.16);
+  }
+  .support .d {
+    color: var(--text-dim);
+  }
+  .support :global(.cover) {
+    background: rgba(var(--heart-rgb), 0.18);
+    color: rgb(var(--heart-rgb));
+  }
+  .support :global(.cover svg) {
+    fill: currentColor;
   }
   /* Something new: the bell swings from its top, a little less each way. */
   .clapper {

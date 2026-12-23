@@ -1396,6 +1396,8 @@
   "timeAgo.onDate": "{date}",
   "timeAgo.never": "從未",
   "notifications.event.gameLine": "{game}：{what}",
+  "notifications.support.title": "{hours} 小時的遊玩，都已妥善保存",
+  "notifications.support.detail": "OpenSave 是免費的，捐贈能讓它繼續走下去。",
   "notifications.example.detail": "這是一個示例——其他裝置的存檔到達時就是這樣顯示的",
   "notifications.waiting.conflict": "{game} 需要你做出決定",
   "notifications.waiting.conflictDetail": "它的存檔在這裡和另一台裝置上不一樣",

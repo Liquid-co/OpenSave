@@ -5,6 +5,7 @@
   import { onDestroy } from 'svelte';
   import Bell from 'lucide-svelte/icons/bell';
   import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
+  import Heart from 'lucide-svelte/icons/heart';
   import Info from 'lucide-svelte/icons/info';
   import X from 'lucide-svelte/icons/x';
   import CoverImage from './CoverImage.svelte';
@@ -28,6 +29,7 @@
   } from '../lib/notifications.js';
   import { whenLabel } from '../lib/snapshots.js';
   import { fmtSize } from '../lib/format.js';
+  import { loadAsked, saveAsked, hoursPlayed, timeToAsk, supportLine } from '../lib/support.js';
   import { timeAgoParts } from '../lib/timeago.js';
   import { t } from '../lib/i18n.js';
 
@@ -86,6 +88,7 @@
 
   let open = false;
   let items = [];
+  let report = []; // how long each game was played, and where
   let seenAt = loadSeenAt();
   let cleared = loadCleared();
   let bell;
@@ -93,7 +96,9 @@
 
   async function load() {
     try {
-      items = (await api.get('/api/activity?limit=120')).items ?? [];
+      const activity = await api.get('/api/activity?limit=120');
+      items = activity.items ?? [];
+      report = activity.games ?? [];
     } catch {
       // Nothing to add: the questions still show.
     }
@@ -125,7 +130,16 @@
     newGames: $newGames,
     update: $availableUpdate
   });
-  $: allEvents = [...$exampleEvents, ...happened(items, $games, seenAt, now)];
+  // Support, asked for now and then (lib/support.js). An update waits on
+  // nobody, so it does not hold it up.
+  let asked = loadAsked();
+  $: hours = hoursPlayed($games, report);
+  $: {
+    const step = timeToAsk(hours, asked, allWaiting.filter((w) => !w.id.startsWith('update:')).length);
+    if (step) asked = saveAsked({ at: Date.now(), step });
+  }
+  $: support = supportLine({ hours, asked, seenAt, now }, $t, { view: 'settings', params: { tab: 'support' } });
+  $: allEvents = [...$exampleEvents, ...happened(items, $games, seenAt, now), ...support].sort((a, b) => b.atMs - a.atMs);
   // The same cases, said in the reader's language (lib/notifications.js's
   // waitingText returns them in waitingOnYou's order). Bind each item's words
   // BEFORE filtering, so clearing one cannot shift the pairs out of step.
@@ -153,6 +167,7 @@
       const what = lead($t('activity.event.received', { n: 3, device: 'Steam Deck', where: '' }), 'Steam Deck');
       return { ...e, line: $t('notifications.event.gameLine', { game: 'Hades', what }), detail: $t('notifications.example.detail') };
     }
+    if (e.kind === 'support') return { ...e, line: e.title };
     const it = rawById.get(e.id);
     const s = it ? happenedSay(it, now, $t) : null;
     const game = $games[e.gameId]?.name;
@@ -254,9 +269,11 @@
           {#each eventsShown as e, i (e.id)}
             {@const w = agoKey(iso(e.atMs), now)}
             <div class="row">
-            <button class="item dismissable" class:unread={e.unread} style="--i: {Math.min(waiting.length + i, 10)}" on:click={() => go(e)}>
+            <button class="item dismissable" class:unread={e.unread} class:support={e.kind === 'support'} style="--i: {Math.min(waiting.length + i, 10)}" on:click={() => go(e)}>
               {#if e.example}
                 <span class="thumb icon"><Info size={15} /></span>
+              {:else if e.kind === 'support'}
+                <span class="thumb icon"><Heart size={15} /></span>
               {:else}
                 <span class="thumb"><span class="initials">{initials($games[e.gameId]?.name)}</span><CoverImage src={gameCover($games[e.gameId])} alt="" /></span>
               {/if}
@@ -430,6 +447,24 @@
   }
   .tone-warn .thumb.icon {
     color: var(--warn);
+  }
+  /* The line about supporting OpenSave stands out a little, in the heart's
+     red. */
+  .item.support {
+    background: rgba(var(--heart-rgb), 0.1);
+  }
+  .item.support:hover {
+    background: rgba(var(--heart-rgb), 0.16);
+  }
+  .support .thumb.icon {
+    background: rgba(var(--heart-rgb), 0.18);
+    color: rgb(var(--heart-rgb));
+  }
+  .support .thumb :global(svg) {
+    fill: currentColor;
+  }
+  .support .d {
+    color: var(--text-dim);
   }
   .initials {
     font-size: 0.66rem;

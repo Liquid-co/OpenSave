@@ -48,6 +48,7 @@
   --danger: #e05d5d;
   --danger-rgb: 224, 93, 93;
   --danger-text: #f3a5a5;
+  --heart-rgb: 255, 82, 98; /* asking for support: a warmer red than danger */
   --btn-bg: rgba(255, 255, 255, 0.06);
   --btn-bg-hover: rgba(255, 255, 255, 0.1);
   --btn-border: rgba(255, 255, 255, 0.07);
@@ -75,6 +76,7 @@
   --danger: #dc2626;
   --danger-rgb: 220, 38, 38;
   --danger-text: #b91c1c;
+  --heart-rgb: 214, 32, 58;
   --btn-bg: rgba(20, 20, 40, 0.05);
   --btn-bg-hover: rgba(20, 20, 40, 0.09);
   --btn-border: rgba(20, 20, 40, 0.08);

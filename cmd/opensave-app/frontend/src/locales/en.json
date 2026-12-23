@@ -1228,6 +1228,11 @@
   "notifications.event.autoSyncOn": "{game}: automatic sync on",
   "notifications.event.turnedOffBy": "{device} turned it off",
   "notifications.event.turnedOnBy": "{device} turned it back on",
+  "notifications.support.title": {
+    "one": "{hours} hour of play, kept safe",
+    "other": "{hours} hours of play, kept safe"
+  },
+  "notifications.support.detail": "OpenSave is free. A donation keeps it going.",
   "notifications.example.detail": "An example of a save arriving",
   "notifications.waiting.conflict": "{game}: choose a save",
   "notifications.waiting.conflictDetail": "Different here and on {device}",

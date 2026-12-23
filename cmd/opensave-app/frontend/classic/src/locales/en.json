@@ -1606,6 +1606,11 @@
   "timeAgo.onDate": "on {date}",
   "timeAgo.never": "never",
   "notifications.event.gameLine": "{game}: {what}",
+  "notifications.support.title": {
+    "one": "{hours} hour of play, kept safe",
+    "other": "{hours} hours of play, kept safe"
+  },
+  "notifications.support.detail": "OpenSave is free. A donation keeps it going.",
   "notifications.example.detail": "An example — this is how a save arriving from another device shows",
   "notifications.waiting.conflict": "{game} needs a decision",
   "notifications.waiting.conflictDetail": "Its save is different here and on another device",
