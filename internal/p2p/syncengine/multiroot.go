@@ -25,6 +25,8 @@ import (
 type sharedRoot struct {
 	root   syncRoot
 	remote delta.Manifest
+	// unfiltered is remote before this device's exclusion rules.
+	unfiltered delta.Manifest
 }
 
 // sharedRoots works out which extra locations this sync can actually cover.
@@ -57,6 +59,7 @@ func (e *Engine) sharedRoots(gameID string, remoteData ManifestResponse) []share
 		if !ok {
 			continue
 		}
+		whole := remoteData.unfiltered.Root(name)
 		out = append(out, sharedRoot{
 			root: syncRoot{Name: name, Path: path},
 			remote: delta.Manifest{
@@ -64,6 +67,7 @@ func (e *Engine) sharedRoots(gameID string, remoteData ManifestResponse) []share
 				Dirs:        remoteRoot.Dirs,
 				LatestMtime: remoteData.Manifest.LatestMtime,
 			},
+			unfiltered: delta.Manifest{Files: whole.Files, Dirs: whole.Dirs},
 		})
 	}
 	return out
@@ -116,7 +120,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	// the sync carried it across anyway.
 	rules := e.rulesFor(gameID)
 	remote := sr.remote
-	unfilteredLocal, unfilteredRemote := local, remote
+	unfilteredLocal, unfilteredRemote := local, sr.unfiltered
 	local = filterManifest(local, rules)
 	remote = filterManifest(remote, rules)
 	e.noteHeld(gameID, sr.root.Name, local) // behind.go
@@ -219,25 +223,16 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	// with an empty base, so a named location ranked files by mtime even when
 	// one side was still the confirmed version.
 	base := e.Store.GetAgreedHashForRoot(gameID, peer.ID, sr.root.Name)
-	// A base recorded before the rules existed was hashed over everything, so
-	// it can equal neither filtered side — and a base matching neither reads
-	// as both having moved, which is a conflict on the first sync after anyone
-	// adds a rule. If a side's UNFILTERED state still hashes to the base then
-	// that side has not changed, and its filtered hash says the same thing in
-	// today's terms. Same translation the main folder does.
-	if base != "" {
-		switch base {
-		case unfilteredLocal.RootHash(delta.PrimaryRoot):
-			base = local.RootHash(delta.PrimaryRoot)
-		case unfilteredRemote.RootHash(delta.PrimaryRoot):
-			base = remote.RootHash(delta.PrimaryRoot)
-		}
+	// One recorded under other rules, or none, as the main folder reads it
+	// (formerrules.go).
+	base, neverAgreed := e.inTodaysTerms(gameID, base, local, remote, unfilteredLocal, unfilteredRemote)
+	if !neverAgreed {
+		base = cmp.Or(putBack, base)
 	}
-	base = cmp.Or(putBack, base)
 	// As for the main folder: a copy taken from a third device (behind.go).
 	judged := e.unchangedButForPeerDeletions(gameID, peer.ID, sr.root.Name, local, base)
 	lastSyncMs := e.lastSyncMsOf(gameID, peer.ID, sr.root.Name)
-	if side := e.whoIsBehind(ctx, gameID, peer, sr.root.Name, base, local, remote, remoteData); side != unknownBehind {
+	if side := e.whoIsBehind(ctx, gameID, peer, sr.root.Name, base, local, remote, remoteData); side != unknownBehind && !neverAgreed {
 		base = e.bankBehind(gameID, peer, sr.root.Name, side, local, remote)
 		judged = local
 		if fileList, dirList, err = e.Store.GetSyncStateForRoot(gameID, peer.ID, sr.root.Name); err != nil {

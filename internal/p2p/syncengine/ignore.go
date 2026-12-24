@@ -1,7 +1,6 @@
 package syncengine
 
 import (
-	"context"
 	"strings"
 
 	"github.com/opensave/opensave/internal/delta"
@@ -205,23 +204,4 @@ func filterPathList(paths []string, rules ignore.Rules) []string {
 		out = append(out, p)
 	}
 	return out
-}
-
-// FilteredContentHash is the merge base a game would have right now under a
-// given set of rules — its save as the sync engine sees it.
-//
-// Used when a game's exclusion rules change: the two devices agreed a moment
-// before, and removing files from consideration leaves them agreeing on what
-// remains, so this value can be written as the new base without claiming
-// anything that was not already true.
-func (e *Engine) FilteredContentHash(gameID string, game store.Game) string {
-	// Read while no sync is writing it: a base taken from a half-applied save
-	// would name a state neither device holds (settle.go).
-	ctx, cancel := context.WithTimeout(context.Background(), ServeSettleWait)
-	defer cancel()
-	m, err := e.ReadManifest(ctx, gameID, game.SavePath)
-	if err != nil {
-		return ""
-	}
-	return filterManifest(m, ignore.Parse(e.IgnoreText(game))).ManifestHash()
 }

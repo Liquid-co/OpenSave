@@ -121,7 +121,7 @@ func cmdIgnore(d *daemon.Daemon, args []string) int {
 		fmt.Println("  " + p)
 	}
 	fmt.Println()
-	note("These files stay on the device that has them. They are still captured in snapshots, and restores leave them as they are.")
+	note("Syncs and restores leave these files as they are on this device. They are still captured in snapshots.")
 	fmt.Println()
 	return 0
 }
@@ -136,13 +136,10 @@ func saveIgnore(d *daemon.Daemon, asJSON bool, gameID, gameName string, lines []
 	oldIgnore := d.IgnoreText(game)
 	game.SyncIgnore = strings.Join(lines, "\n")
 
-	// Same reset the API performs: the recorded agreement was measured over a
-	// save that included files the new rules exclude, and the last-snapshot
-	// hash likewise. Leaving them makes the next sync read a divergence that
-	// is not there.
-	if err := d.Store.RebaseAgreedHashesForGame(gameID,
-		d.P2P.Sync.FilteredContentHash(gameID, game)); err != nil {
-		d.Log.Log("warn", "could not reset sync agreement after an exclusion change: "+err.Error())
+	// As the API does: what was agreed with the other devices is read with the
+	// rules it was recorded under, and the last-snapshot hash is restated.
+	if err := d.Store.NoteFormerRules(gameID, oldIgnore); err != nil {
+		d.Log.Log("warn", err.Error())
 	}
 	game.LastManifestHash = d.LastSnapshotHashUnder(game, oldIgnore)
 
@@ -156,7 +153,7 @@ func saveIgnore(d *daemon.Daemon, asJSON bool, gameID, gameName string, lines []
 		return emitJSON(lines)
 	}
 	success("exclusions updated for %q (%s)", gameName, plural(len(lines), "pattern", "patterns"))
-	note("Set the same patterns on your other devices — each one applies its own.")
+	note("Set the same patterns on your other devices too, or they can still take these files from here.")
 	return 0
 }
 
@@ -322,8 +319,9 @@ Patterns are written like a .gitignore:
   logs/            a folder and everything in it
   !keep.log        an exception to an earlier pattern
 
-Matching ignores case. Set the same patterns on your other devices — each
-applies its own, and a device without them is unaffected.
+Matching ignores case. A sync leaves these files as they are on this device.
+Set the same patterns on your other devices too, or they can still take the
+files from here.
 
 Excluded files are still captured in snapshots, and restores leave them as
 they are: a rollback never deletes or overwrites one. Restore one on its own

@@ -518,30 +518,16 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 		forgetCoverMiss(game.AppID)
 	}
 
-	if s.Daemon.IgnoreText(game) != oldIgnore {
-		// The merge bases were computed over a save that included files the
-		// new rules exclude, so neither device could ever match them again —
-		// which reads as permanent divergence and prompts a conflict on every
-		// sync, over files nobody is syncing. The next sync re-establishes
-		// agreement over the new view.
-		// Rebased, not cleared. The stored base was a hash of a save that
-		// included files the new rules exclude, so neither device can match it
-		// again — but the two DID agree a moment ago, and taking files out of
-		// consideration leaves them still agreeing on what remains. Writing
-		// today's filtered hash says exactly that.
-		//
-		// Clearing it instead would drop conflict detection onto its
-		// mtime-based fallback, where a device that merely RECEIVED files in
-		// the last sync looks freshly modified — and the first sync after
-		// adding an exclusion would prompt about a divergence that does not
-		// exist.
-		if err := s.Daemon.Store.RebaseAgreedHashesForGame(gameID,
-			s.Daemon.P2P.Sync.FilteredContentHash(gameID, game)); err != nil {
-			s.Daemon.Log.Log("warn", fmt.Sprintf(
-				"could not reset sync agreement for %q after its exclusions changed: %v", game.Name, err))
+	rulesChanged := s.Daemon.IgnoreText(game) != oldIgnore
+	if rulesChanged {
+		// What was agreed with the other devices is a hash of the save as the
+		// old rules saw it, and can only be read with them
+		// (syncengine/formerrules.go).
+		if err := s.Daemon.Store.NoteFormerRules(gameID, oldIgnore); err != nil {
+			s.Daemon.Log.Log("warn", err.Error())
 		}
-		// The last-snapshot hash too, for exactly the same reason: it was
-		// recorded over the old view, and the sync engine compares against it
+		// The last-snapshot hash is restated. It was recorded over the old
+		// view, and the sync engine compares against it
 		// to decide whether the save holds changes a pull would overwrite. A
 		// value that can never match again makes that check fire on every
 		// pull. Restated in the new view when the save provably has not
@@ -588,6 +574,11 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 		if game.AutoSync {
 			s.Daemon.RewatchGame(gameID)
 		}
+	}
+	// A file that syncs again goes to the others now, and a question about one
+	// that no longer does is over, here and there.
+	if rulesChanged {
+		s.Daemon.SyncSoon(gameID)
 	}
 
 	s.BroadcastGamesUpdate()

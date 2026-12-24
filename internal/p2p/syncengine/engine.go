@@ -786,6 +786,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// Filtered always, not only with rules: launcher files (delta.NeverSynced)
 	// are left out the same way.
 	localManifest = filterManifest(localManifest, ignoreRules)
+	remoteData.unfiltered = unfilteredRemote
 	remoteData.Manifest = filterManifest(remoteData.Manifest, ignoreRules)
 	if !aligned {
 		e.noteHeld(gameID, delta.PrimaryRoot, localManifest) // behind.go
@@ -953,22 +954,10 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// base that matches neither side reads as both having moved: a conflict on
 	// the first sync after anyone adds a rule.
 	//
-	// Rewriting the base when the rules change is not enough on its own,
-	// because an in-flight sync can record an unfiltered one straight
-	// afterwards. Translating it here needs no such timing to hold: if a
-	// side's UNFILTERED state still hashes to the base then that side has not
-	// changed since, whichever view the base was written in, and its filtered
-	// hash is the same fact expressed in today's terms.
-	if agreedHash != "" {
-		switch agreedHash {
-		case unfilteredLocal.ManifestHash():
-			agreedHash = localManifest.ManifestHash()
-		case unfilteredRemote.ManifestHash():
-			agreedHash = remoteData.Manifest.ManifestHash()
-		}
-	}
+	// So is one recorded under the rules the game had before (formerrules.go).
+	agreedHash, neverAgreed := e.inTodaysTerms(gameID, agreedHash, localManifest, remoteData.Manifest, unfilteredLocal, unfilteredRemote)
 
-	if !aligned {
+	if !aligned && !neverAgreed {
 		agreedHash = e.sincePutBack(gameID, game.Name, peer, delta.PrimaryRoot, agreedHash, localManifest, remoteData.Manifest,
 			remoteData.Agreed[delta.PrimaryRoot].Agreement) // putback.go
 	}
@@ -995,7 +984,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// The states the two have held say which carries on from the other, if they
 	// know it (behind.go).
 	side := unknownBehind
-	if !aligned {
+	if !aligned && !neverAgreed {
 		side = e.whoIsBehind(ctx, gameID, peer, delta.PrimaryRoot, agreedHash, localManifest, remoteData.Manifest, remoteData)
 	}
 	if side != unknownBehind {
@@ -1024,7 +1013,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// it replaced (CommitRefreshedRootLineage). One changed before took the
 	// record with it.
 	rootGenerations, generationsErr := e.Store.GameRootsMappedSince(gameID)
-	if shared := e.sharedRoots(gameID, remoteData); !aligned && side == unknownBehind && generationsErr == nil &&
+	if shared := e.sharedRoots(gameID, remoteData); !aligned && !neverAgreed && side == unknownBehind && generationsErr == nil &&
 		(len(shared) > 0 || DetectConflict(localManifest, remoteData.Manifest, lastSyncMs, agreedHash)) {
 		if base, whose, ok := e.carriedOn(ctx, game, localManifest, remoteData.Manifest, peer, remoteData.SaveRecord); ok {
 			was := agreedHash

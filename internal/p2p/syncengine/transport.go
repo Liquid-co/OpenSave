@@ -117,6 +117,10 @@ type ManifestResponse struct {
 
 	// asked is when this device asked for it, in Unix milliseconds.
 	asked int64
+
+	// unfiltered is Manifest as the peer sent it, once Manifest has been
+	// through this device's exclusion rules.
+	unfiltered delta.Manifest
 }
 
 // FileRef identifies one file inside one of a game's save locations.
