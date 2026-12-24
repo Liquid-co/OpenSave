@@ -107,6 +107,17 @@ func (x emptiness) back(held map[string][]string) bool {
 	return true
 }
 
+// givenBack says whether, for every location of a hold's that still lacks files
+// here, a device that has the location was synced with since they were asked for.
+func (e *Engine) givenBack(gameID string, x emptiness, held map[string][]string) bool {
+	for name, files := range held {
+		if !x.back(map[string][]string{name: files}) && !e.Store.PutBackGiven(gameID, name) {
+			return false
+		}
+	}
+	return true
+}
+
 // emptiedLocations looks at a game's save for what a hold is about.
 // Excluded files do not count on either side. A location that cannot be read
 // — a folder not there at all — is not empty; it is missing, which the daemon
@@ -347,7 +358,7 @@ func (e *Engine) checkHold(gameID string, serving, settled bool) (held bool, err
 			e.holdChanged(gameID)
 			return false, nil
 		}
-		if hold.State == store.HoldFetching && len(x.held) == 0 && e.Store.PutBackGiven(gameID) {
+		if hold.State == store.HoldFetching && len(x.held) == 0 && e.givenBack(gameID, x, hold.Files()) {
 			// Another device has given what it has of them. The rest can come
 			// from the others, if any, and each of those is still shown nothing
 			// until it has been synced with (store/put_back.go).

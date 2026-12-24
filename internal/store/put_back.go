@@ -61,14 +61,17 @@ func (s *Store) AwaitPutBack(gameID, root string) error {
 	return s.noteForPeers(gameID, root, "0 ", `DO NOTHING`)
 }
 
-// PutBackGiven reports whether one of the paired devices that sync the game has
-// been synced with since its save was put back.
-func (s *Store) PutBackGiven(gameID string) bool {
+// PutBackGiven reports whether a location that was put back has been synced
+// since with one of the paired devices that have it, or none is waited for.
+func (s *Store) PutBackGiven(gameID, root string) bool {
 	var is bool
-	_ = s.db.Get(&is, `SELECT EXISTS (SELECT 1 FROM game_peer_sync_state g JOIN peers p ON p.id = g.peer_id
-		WHERE g.game_id = ? AND NOT EXISTS (SELECT 1 FROM peer_notes n
-			WHERE n.game_id = g.game_id AND n.peer_id = g.peer_id AND substr(n.kind, 1, ?) = ?))`,
-		gameID, len(notePutBack), notePutBack)
+	_ = s.db.Get(&is, `SELECT EXISTS (SELECT 1 FROM (
+			SELECT game_id, peer_id, '' AS root FROM game_peer_sync_state UNION ALL
+			SELECT game_id, peer_id, root FROM game_root_sync_state) g JOIN peers p ON p.id = g.peer_id
+		WHERE g.game_id = ? AND g.root = ? AND NOT EXISTS (SELECT 1 FROM peer_notes n
+			WHERE n.game_id = g.game_id AND n.peer_id = g.peer_id AND n.kind = ?))
+		OR NOT EXISTS (SELECT 1 FROM peer_notes WHERE game_id = ? AND kind = ?)`,
+		gameID, root, notePutBack+root, gameID, notePutBack+root)
 	return is
 }
 

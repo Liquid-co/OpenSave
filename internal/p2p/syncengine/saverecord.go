@@ -376,14 +376,11 @@ func (e *Engine) bankCarriedOn(gameID string, peer Peer, local, remote, base del
 		if was == theirs || was == hash {
 			continue
 		}
+		if held {
+			continue // as for the record of files; its own sync finds what it is to start from
+		}
 		side := delta.Manifest{Files: root.Files, Dirs: root.Dirs}
 		files, dirs := e.rootLineagePaths(gameID, peer.ID, sr.root.Name, side, side)
-		if held {
-			var err error
-			if files, dirs, err = e.Store.GetSyncStateForRoot(gameID, peer.ID, sr.root.Name); err != nil {
-				continue
-			}
-		}
 		if _, err := e.Store.CommitRefreshedRootLineage(gameID, peer.ID, sr.root.Name, generations[sr.root.Name], files, dirs, hash); err != nil {
 			e.Log("warn", fmt.Sprintf("recording what the %q location shares with %s failed: %v", sr.root.Name, peer.Name, err))
 		}

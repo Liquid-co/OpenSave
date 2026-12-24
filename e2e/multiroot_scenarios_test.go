@@ -1234,10 +1234,9 @@ func TestMultiRootScenario_PutBackOfAnEmptiedLocationSurvivesALostReport(t *test
 			}
 		}
 	}
-	a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, nil)
 
-	// What a lost report leaves for the location: the base behind what the
-	// peer holds, and the push still on record.
+	// What a lost report left for the location: the base behind what the peer
+	// holds, and the push still on record.
 	m, err := delta.BuildManifest(bConfig)
 	if err != nil {
 		t.Fatal(err)
@@ -1248,6 +1247,7 @@ func TestMultiRootScenario_PutBackOfAnEmptiedLocationSurvivesALostReport(t *test
 	if err := a.Daemon.Store.SetPushedHashForRoot(gameID, b.NodeID(), "config", m.RootHash(delta.PrimaryRoot)); err != nil {
 		t.Fatal(err)
 	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, nil)
 
 	syncBothWays(t, gameID, a, b)
 	for rel, want := range files {

@@ -86,17 +86,27 @@ func TestAwaitPutBack(t *testing.T) {
 	if at, after := f.s.HeldAfterPutBack("g", "p", "", "two"); at != "one" || !after {
 		t.Errorf("the save put back is %q (%v), want one", at, after)
 	}
-	if f.s.PutBackGiven("g") {
-		t.Error("said to be given before any device was synced with")
+	given := func(main, config bool) {
+		t.Helper()
+		if m, c := f.s.PutBackGiven("g", ""), f.s.PutBackGiven("g", "config"); m != main || c != config {
+			t.Errorf("given: %v in the main folder, %v in the other; want %v, %v", m, c, main, config)
+		}
 	}
-	f.s.SettleNewFolder("g", "p", "")
-	if !f.s.WithheldPutBack("g", "p") || f.s.PutBackGiven("g") {
-		t.Error("given to a device whose other location is still to be synced")
+	given(false, false)
+	if !f.s.PutBackGiven("g", "nobody else has it") {
+		t.Error("a location that no other device has is waited for")
 	}
 	f.s.SettleNewFolder("g", "q", "")
-	if f.s.WithheldPutBack("g", "q") || !f.s.PutBackGiven("g") {
+	if f.s.WithheldPutBack("g", "q") {
 		t.Error("withheld over a location that device does not sync")
 	}
+	given(true, false) // that device has nothing of the other one to give
+	f.s.SettleNewFolder("g", "p", "")
+	if !f.s.WithheldPutBack("g", "p") {
+		t.Error("given to a device whose other location is still to be synced")
+	}
+	f.s.SettleNewFolder("g", "p", "config")
+	given(true, true)
 }
 
 // A save being put back as OpenSave is updated to a version that notes for each
