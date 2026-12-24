@@ -50,7 +50,7 @@
     const { name } = was;
     was = null;
     navigate('home');
-    toast('', 'info', { title: $i18n('game.gone', { name }), detail: $i18n('game.goneDetail') });
+    toast('', 'info', { title: name, detail: $i18n('game.gone') });
   }
 
   // One action at a time across the whole page — see lib/runner.js. Its

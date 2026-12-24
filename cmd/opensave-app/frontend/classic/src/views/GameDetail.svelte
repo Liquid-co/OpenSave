@@ -29,7 +29,7 @@
     const { name } = was;
     was = null;
     navigate('home');
-    toast(`${$i18n('game.gone', { name })} — ${$i18n('game.goneDetail')}`, 'info');
+    toast($i18n('game.gone', { name }), 'info');
   }
 
   // One action at a time across the whole page — see lib/runner.js.
