@@ -15,6 +15,15 @@ All notable changes to OpenSave are documented here. This project adheres to
   Activity keeps who turned it. "Sync now" still works while it is off. Where
   two devices have it differently when you update, off counts. A device on
   2.5.0 or older keeps its own switch.
+- **"Files that shouldn't sync" is one list for all your devices.** It was each
+  device's own, so a file left out on one was still taken from there by the
+  others, which could then ask which save to keep over it. Changing the list on
+  one device now changes it on every paired device that has the game, and one
+  that is away follows when they are next in touch. Each device keeps its own
+  version of the files on it. When you update, a device without a list takes
+  the other's; two that differ both stay until you change either. The restore
+  list stays each device's own, and so does the list of a device on 2.5.0 or
+  older.
 - **Starting a different OpenSave replaces the one running.** On Windows,
   starting a new build or a portable copy while another OpenSave ran, often
   unseen in the tray, only brought back the old window. The one running is now
@@ -128,6 +137,39 @@ All notable changes to OpenSave are documented here. This project adheres to
   that carried on from its own, and taking it led to a conflict nobody had
   caused once both devices were on. Paired devices now tell each other which
   save they are at.
+- **Changing the files that shouldn't sync keeps your progress.** Changed while
+  another device was off, the save here was taken for the one both had agreed
+  on, and that device's older save replaced it without a question. And a file
+  taken off the list, with another version on each device, was replaced on one
+  of them. The save now stays, and the file is asked about.
+- **Choosing the other device's save leaves the files you excluded alone.** It
+  wrote over them.
+- **A restored file stays.** A file deleted on one device and brought back from
+  a snapshot was deleted again on all of them with the next sync.
+- **An emptied save comes back as it last was.** Putting it back could bring an
+  older snapshot than the save it had been.
+- **A restore changes nothing while a save file is open.** With the game
+  running, a restore or a switch of branches could write some of the files and
+  fail on the rest, and leave a save that was neither. It now says that the
+  save is in use, and leaves it as it is.
+- **A sync puts a save in place whole.** Broken off half way, it could leave
+  files of two different saves beside each other.
+- **A save made right after a sync is kept and sent.** One made in the moment
+  the sync ended could go unnoticed until the next change.
+- **Three or more devices come to the same save.** A question answered on one
+  could be asked again by the next, and a device could wait for a save that
+  another already had.
+- **A branch you switch to stays.** With three devices, one that had not
+  followed yet could bring the others back, and fill a new empty branch with
+  the old save.
+- **Devices sync as soon as they are paired or back in reach.** It took up to a
+  minute.
+- **A newer save in the cloud is offered until you answer.** The question could
+  go away by itself while a file of the save was open.
+- **"Last played" counts a save that changed here** when OpenSave did not see
+  the game run, rather than naming the device it was last seen on.
+- **A space in a branch's name becomes a hyphen.** It was left out, and "before
+  boss" became "beforeboss".
 - **"Synced" is said only once both devices hold the same save.** It was said
   as soon as the other device had been asked to take the save: after "keep
   mine", for one, while that device still held its own version.
