@@ -368,6 +368,9 @@ func (e *Engine) catchUpWorker() {
 	}
 }
 
+// catchUpAgainAfter is when a game is looked at again that a sync was writing.
+const catchUpAgainAfter = time.Second
+
 // catchUpOne checks one game against the hash recorded at its last
 // auto-snapshot, and snapshots it if the folder has moved on.
 //
@@ -384,6 +387,15 @@ func (e *Engine) catchUpOne(job catchUpJob) {
 	}
 	last, err := e.cb.GetLastManifestHash(job.gameID)
 	if err != nil || last == "" {
+		return
+	}
+	// A sync is writing it: looked at once that is done. Following the other
+	// devices to a branch that is new here empties the folder before it fills
+	// it, and the watch can start in between, as a game is tracked or as
+	// OpenSave starts. The empty folder was snapshotted, and all of the save
+	// taken for deleted here.
+	if e.syncWritingNow(job.gameID) {
+		time.AfterFunc(catchUpAgainAfter, func() { e.queueCatchUp(job) })
 		return
 	}
 	// A baseline exists, so the ordinary change path answers the question: it
