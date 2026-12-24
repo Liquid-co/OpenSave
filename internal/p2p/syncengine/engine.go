@@ -1781,7 +1781,9 @@ func (e *Engine) ConfirmInSync(ctx context.Context, gameID string, peer Peer, cl
 	// save, or one excluded, is another on each device, and the two never read
 	// as agreed.
 	local = filterManifest(local, e.rulesFor(gameID))
-	e.noteHeld(gameID, delta.PrimaryRoot, local)
+	if !e.inPlace(ctx, gameID, at, func() { e.noteHeld(gameID, delta.PrimaryRoot, local) }) {
+		return // about a save that is not the game's any more
+	}
 	paths, _ := e.Store.GameRootPaths(gameID)
 	if claimedHash != "" && local.ManifestHash() == claimedHash && len(paths) == 0 {
 		if e.inPlace(ctx, gameID, at, func() {
@@ -1840,9 +1842,9 @@ func (e *Engine) RefreshLineage(ctx context.Context, gameID string, peer Peer) {
 	}
 	rules := e.rulesFor(gameID) // as in ConfirmInSync
 	local, remoteData.Manifest = filterManifest(local, rules), filterManifest(remoteData.Manifest, rules)
-	e.noteHeld(gameID, delta.PrimaryRoot, local)
 	same := local.ManifestHash() == remoteData.Manifest.ManifestHash()
 	if !e.inPlace(ctx, gameID, at, func() {
+		e.noteHeld(gameID, delta.PrimaryRoot, local)
 		// Two saves never synced share no file by having one of the same
 		// name each. Written down as shared, it made them two that had been
 		// synced (HasSynced), and one then replaced the other unasked.
@@ -1912,7 +1914,9 @@ func (e *Engine) refreshRootLineage(ctx context.Context, gameID string, at saveA
 		version := expected[sr.root.Name]
 		rules := e.rulesFor(gameID) // as in ConfirmInSync
 		local, sr.remote = filterManifest(local, rules), filterManifest(sr.remote, rules)
-		e.noteHeld(gameID, sr.root.Name, local)
+		if !e.inPlace(ctx, gameID, at, func() { e.noteHeld(gameID, sr.root.Name, local) }) {
+			return false
+		}
 		files, dirs := e.rootLineagePaths(gameID, peer.ID, sr.root.Name, local, sr.remote)
 		hash := ""
 		if local.RootHash(delta.PrimaryRoot) == sr.remote.RootHash(delta.PrimaryRoot) {

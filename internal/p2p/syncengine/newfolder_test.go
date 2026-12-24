@@ -2,9 +2,11 @@ package syncengine
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"github.com/opensave/opensave/internal/delta"
+	"github.com/opensave/opensave/internal/store"
 )
 
 // anotherFolder points the test game at a folder of its own.
@@ -39,6 +41,74 @@ func TestNewFolder_AComparisonOfTheOldFolderIsNotWrittenDown(t *testing.T) {
 	}
 	if !env.store.NewFolder("game1", env.peer.ID, "") {
 		t.Error("the new folder counts as settled with the peer")
+	}
+}
+
+// A save read just before the game was given another folder, or switched to
+// another branch, is not one this device has held where it is now. Noted all the
+// same, the old copy in the new folder had gone on from the save that the other
+// device has, and replaced it.
+func TestNewFolder_ASaveReadBeforeIsNotOneHeldThere(t *testing.T) {
+	ctx := context.Background()
+	readers := map[string]func(env *engineEnv, m delta.Manifest){
+		"the peer holds the same": func(env *engineEnv, m delta.Manifest) {
+			env.engine.ConfirmInSync(ctx, "game1", env.peer, m.ManifestHash())
+		},
+		"the peer took files": func(env *engineEnv, _ delta.Manifest) { env.engine.RefreshLineage(ctx, "game1", env.peer) },
+		"in another location": func(env *engineEnv, m delta.Manifest) {
+			at := env.engine.whereSaveIs("game1")
+			since, _ := env.store.GameRootsMappedSince("game1")
+			env.engine.refreshRootLineage(ctx, "game1", at, remoteWithRoots(ProtoMultiRoot, map[string]delta.RootManifest{"config": {Files: m.Files}}), env.peer, since)
+		},
+		"a snapshot":                           func(env *engineEnv, _ delta.Manifest) { env.engine.NoteSave("game1", false) },
+		"a change of what shouldn't be synced": func(env *engineEnv, _ delta.Manifest) { env.engine.NoteHeldNow(ctx, "game1") },
+	}
+	moves := map[string]func(env *engineEnv){
+		"another folder": func(env *engineEnv) { anotherFolder(t, env) },
+		"another branch": func(env *engineEnv) {
+			if _, err := env.engine.SwitchBranch("game1", "fresh"); err != nil {
+				t.Error(err)
+			}
+		},
+		"another folder of the other location": func(env *engineEnv) {
+			if err := env.store.AddGameRoot("game1", "config", t.TempDir()); err != nil {
+				t.Error(err)
+			}
+		},
+	}
+	for move, moved := range moves {
+		for name, read := range readers {
+			t.Run(move+", "+name, func(t *testing.T) {
+				env := setupEngine(t)
+				config := t.TempDir()
+				for _, dir := range []string{env.localDir, env.remoteDir, config} {
+					write(t, dir, "save.dat", "the save")
+				}
+				if err := env.store.AddGameRoot("game1", "config", config); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := env.engine.Snapshots.CreateBranch("game1", "fresh", false); err != nil {
+					t.Fatal(err)
+				}
+				m, err := delta.BuildManifest(env.localDir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var once sync.Once
+				env.engine.DeviceSettingsFor = func(store.Game) []string { // asked for as the save is read
+					once.Do(func() { moved(env) })
+					return nil
+				}
+				read(env, m)
+				hash := m.RootHash(delta.PrimaryRoot)
+				if move != "another folder of the other location" && env.store.HasHeld("game1", "", hash) {
+					t.Error("counts as held in the main folder")
+				}
+				if move != "another folder" && env.store.HasHeld("game1", "config", hash) {
+					t.Error("counts as held in the other location")
+				}
+			})
+		}
 	}
 }
 

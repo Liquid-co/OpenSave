@@ -60,9 +60,13 @@ func (e *Engine) NoteSave(gameID string, restoring bool) {
 	if !restoring && e.WritingNow(gameID) {
 		return // half-way between two saves, and noted by whoever is writing it
 	}
+	at := e.whereSaveIs(gameID)
 	saves, err := e.savesHere(gameID)
 	if err != nil {
 		return // no save to speak of
+	}
+	if e.whereSaveIs(gameID) != at {
+		return // not inPlace: whoever is replacing the save may be waiting for this snapshot
 	}
 	for root, m := range saves {
 		if len(m.Files) > 0 {

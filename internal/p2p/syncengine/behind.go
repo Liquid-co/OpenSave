@@ -153,6 +153,7 @@ func (e *Engine) noteHeld(gameID, root string, filtered delta.Manifest) {
 // was off, with another version of a file that no longer syncs, is at it when it
 // comes back, and was taken for one that had changed its save as well.
 func (e *Engine) NoteHeldNow(ctx context.Context, gameID string) {
+	at := e.whereSaveIs(gameID)
 	game, err := e.Store.GetGame(gameID)
 	if err != nil {
 		return
@@ -164,7 +165,7 @@ func (e *Engine) NoteHeldNow(ctx context.Context, gameID string) {
 	rules := e.rulesFor(gameID)
 	for root, path := range folders {
 		if m, err := e.ReadManifest(ctx, gameID, path); err == nil {
-			e.noteHeld(gameID, root, filterManifest(m, rules))
+			e.inPlace(ctx, gameID, at, func() { e.noteHeld(gameID, root, filterManifest(m, rules)) })
 		}
 	}
 }

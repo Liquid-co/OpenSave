@@ -2,6 +2,7 @@ package syncengine
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -105,18 +106,21 @@ func (e *Engine) SaveFolderChanged(gameID string) {
 
 // saveAt is where the save of a game was when it was read: in the main folder
 // it has had since then, on that branch. switches tells a branch left and come
-// back to from one never left.
+// back to from one never left, and others is since when it has had its other
+// save folders.
 type saveAt struct {
 	folder   int64
 	branch   string
 	switches int
+	others   string
 }
 
 func (e *Engine) whereSaveIs(gameID string) saveAt {
 	e.mu.Lock()
 	n := e.switches[gameID]
 	e.mu.Unlock()
-	return saveAt{folder: e.Store.SaveFolderSince(gameID), branch: e.branchOf(gameID), switches: n}
+	others, _ := e.Store.GameRootsMappedSince(gameID)
+	return saveAt{folder: e.Store.SaveFolderSince(gameID), branch: e.branchOf(gameID), switches: n, others: fmt.Sprint(others)}
 }
 
 // inPlace runs record, which writes down what a comparison found, if the save
@@ -127,6 +131,10 @@ func (e *Engine) whereSaveIs(gameID string) saveAt {
 // The branch did not count once. What two devices shared on the branch just
 // left was then written down for the new one, and there its files read as
 // deleted: a branch started empty was held back as an emptied save.
+//
+// What a device holds is written down in here as well (noteHeld). Noted late,
+// the save of the folder before was one this device had held in the new one and
+// gone on from, and an old copy there replaced the later save of the others.
 func (e *Engine) inPlace(ctx context.Context, gameID string, at saveAt, record func()) bool {
 	done, err := e.Reading(ctx, gameID)
 	if err != nil {
