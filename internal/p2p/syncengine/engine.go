@@ -39,6 +39,8 @@ type Conflict struct {
 	// remoteHash is the peer's save as the conflict found it: what "Keep
 	// mine" declines (choices.go).
 	remoteHash string
+	// localHash is this device's own, as compared with it.
+	localHash string
 	// fromPeer: asked here because the peer is asking (undecided.go), and for
 	// as long as it is.
 	fromPeer bool
@@ -97,7 +99,9 @@ type Result struct {
 	// device and a folder holding other files on the other, so nothing was
 	// synced (shape.go). auto_sync_off: the peer has the game set not to sync
 	// by itself, so a sync nobody asked for ended there (autosync.go).
-	Status    string `json:"status"` // in_sync | updated | updated_bidirectional | deletions_synced | triggered_peer_pull | conflict | peer_missing | peer_awaiting_folder | peer_holding | peer_new_folder | peer_busy | shape_mismatch | auto_sync_off
+	// peer_asking: its user is being asked about the very save this device
+	// has, seen on another one (undecided.go).
+	Status    string `json:"status"` // in_sync | updated | updated_bidirectional | deletions_synced | triggered_peer_pull | conflict | peer_missing | peer_awaiting_folder | peer_holding | peer_new_folder | peer_busy | shape_mismatch | auto_sync_off | peer_asking
 	Direction string `json:"direction"`
 	PeerID    string `json:"peerId,omitempty"`
 	PeerName  string `json:"peerName,omitempty"`
@@ -491,7 +495,7 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 		// divergence from the NEXT sync, causing the peer to silently overwrite
 		// its own changes instead of detecting the conflict and asking.
 		switch res.Status {
-		case "conflict", "error", "unwritable", "peer_playing", "shape_mismatch":
+		case "conflict", "peer_asking", "error", "unwritable", "peer_playing", "shape_mismatch":
 		default:
 			if res.same {
 				e.recordSynced(gameID, peer.ID)
@@ -738,7 +742,10 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		case existing.Peer.ID == peer.ID && existing.fromPeer && !remoteData.asks(delta.PrimaryRoot):
 			// It was that device's question, and it has been answered there.
 			e.Log("info", fmt.Sprintf("%s is no longer asking which save of %q to keep", peer.Name, game.Name))
+		case answeredElsewhere(existing.Peer.ID, existing.remoteHash, peer, e.Store.GetAgreedHash(gameID, peer.ID), localManifest.ManifestHash(), remoteData.Manifest.ManifestHash()):
+			e.Log("info", fmt.Sprintf("%s has gone on with %s's save of %q — so does this device", peer.Name, existing.Peer.Name, game.Name))
 		default:
+			e.refreshConflict(gameID, existing, peer, localManifest, remoteData)
 			return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
 		}
 		e.clearConflict(gameID)
@@ -963,6 +970,13 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// the clocks and the base say (OnlyBehind).
 	if DetectConflict(judged, remoteData.Manifest, lastSyncMs, agreedHash) &&
 		!OnlyBehind(judged, remoteData.Manifest, lineageFiles) {
+		if !aligned && e.declineAsBefore(gameID, peer, delta.PrimaryRoot, localManifest, remoteData.Manifest, remoteData) {
+			return Result{Status: "triggered_peer_pull", Direction: "push", PeerID: peer.ID, PeerName: peer.Name}, nil
+		}
+		if remoteData.askedAlready(delta.PrimaryRoot, localManifest.ManifestHash()) {
+			e.Log("info", fmt.Sprintf("%s is already asking about this version of %q", peer.Name, game.Name))
+			return Result{Status: "peer_asking", PeerID: peer.ID, PeerName: peer.Name}, nil
+		}
 		e.registerConflict(gameID, peer, localManifest, remoteData)
 		return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
 	}
@@ -1006,6 +1020,9 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// The peer is waiting for its user to choose between the two, and would
 	// not take what this sync is about to send it (undecided.go).
 	if peerWantsAnAnswer(remoteData, delta.PrimaryRoot, decision) {
+		if !aligned && e.declineAsBefore(gameID, peer, delta.PrimaryRoot, localManifest, remoteData.Manifest, remoteData) {
+			return Result{Status: "triggered_peer_pull", Direction: "push", PeerID: peer.ID, PeerName: peer.Name}, nil
+		}
 		e.Log("info", fmt.Sprintf("%s is asking which save of %q to keep — asking here too", peer.Name, game.Name))
 		e.registerPeersConflict(gameID, peer, localManifest, remoteData)
 		return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
@@ -1762,6 +1779,26 @@ func (e *Engine) addConflict(gameID string, peer Peer, localManifest delta.Manif
 	if !already {
 		e.RecordActivity(store.ActivityEvent{GameID: gameID, Kind: store.ActivityConflict, Device: peer.Name})
 	}
+	e.setConflict(gameID, peer, localManifest, remoteData, fromPeer)
+
+	e.Log("warn", fmt.Sprintf("sync conflict on %q with %q: both sides modified since last sync", gameID, peer.Name))
+	if e.Progress.OnConflict != nil {
+		e.Progress.OnConflict(gameID)
+	}
+}
+
+// refreshConflict brings a question that has waited up to date: either device
+// can have been played on since it came up, and what is compared, and what
+// "Keep mine" declines, is the save each has now.
+func (e *Engine) refreshConflict(gameID string, c *Conflict, peer Peer, localManifest delta.Manifest, remoteData ManifestResponse) {
+	if c.Peer.ID != peer.ID || (c.localHash == localManifest.ManifestHash() && c.remoteHash == remoteData.Manifest.ManifestHash()) {
+		return
+	}
+	e.setConflict(gameID, peer, localManifest, remoteData, c.fromPeer)
+	e.questionsChanged(gameID)
+}
+
+func (e *Engine) setConflict(gameID string, peer Peer, localManifest delta.Manifest, remoteData ManifestResponse, fromPeer bool) {
 	localSnap := SnapshotInfo{ID: "current", Timestamp: time.UnixMilli(int64(localManifest.LatestMtime)).UTC().Format(time.RFC3339), Comment: "Current active saves"}
 	if latest, err := e.Snapshots.LatestSnapshot(gameID, ""); err == nil {
 		localSnap = SnapshotInfo{ID: latest.ID, Timestamp: latest.Timestamp, Comment: latest.Comment}
@@ -1792,15 +1829,11 @@ func (e *Engine) addConflict(gameID string, peer Peer, localManifest delta.Manif
 		DiffFiles:      diffs,
 		DiffTotal:      total,
 		OnlyLocalTotal: counts["only-local"], OnlyRemoteTotal: counts["only-remote"], ChangedTotal: counts["changed"],
+		localHash:  localManifest.ManifestHash(),
 		remoteHash: remoteData.Manifest.ManifestHash(),
 		fromPeer:   fromPeer,
 	}
 	e.mu.Unlock()
-
-	e.Log("warn", fmt.Sprintf("sync conflict on %q with %q: both sides modified since last sync", gameID, peer.Name))
-	if e.Progress.OnConflict != nil {
-		e.Progress.OnConflict(gameID)
-	}
 }
 
 // manifestStats summarises a manifest for the conflict comparison UI.

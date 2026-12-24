@@ -24,6 +24,17 @@ func DeclinedNote(root string) string {
 	return NoteDeclined + ":" + root
 }
 
+// DeclinedAs returns the note of a save location's copy that was declined of
+// any device, where it is one of values, or "".
+func (s *Store) DeclinedAs(gameID, root, value, orValue string) string {
+	var v string
+	if err := s.db.Get(&v, `SELECT value FROM peer_notes WHERE game_id = ? AND kind = ? AND value IN (?, ?) LIMIT 1`,
+		gameID, DeclinedNote(root), value, orValue); err != nil {
+		return ""
+	}
+	return v
+}
+
 // ClearDeclined removes what was declined of a game: in every save location,
 // and from every peer.
 func (s *Store) ClearDeclined(gameID string) {

@@ -93,6 +93,11 @@ type ManifestResponse struct {
 	// about, between its copy and the asker's (undecided.go), "" being the
 	// main one. Absent, not empty, from a build that predates it.
 	Undecided []string `json:"undecided"`
+
+	// UndecidedCopies is the other device's copy each open question on the
+	// responder is about, whichever device that is: save location ("" being
+	// the main one) to the hash of its files.
+	UndecidedCopies map[string]string `json:"undecidedCopies,omitempty"`
 }
 
 // FileRef identifies one file inside one of a game's save locations.

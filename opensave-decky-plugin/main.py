@@ -111,6 +111,7 @@ CHANGED = ("updated", "updated_bidirectional", "deletions_synced", "triggered_pe
 WAITING = {
     "peer_awaiting_folder": "{who} is waiting for a folder to be chosen for it",
     "peer_holding": "{who} is holding it back: its save was emptied there",
+    "peer_asking": "{who} is asking which save to keep",
     "peer_new_folder": "{who} keeps it in another save folder now, and is working out what that holds first",
     "peer_playing": "It's being played on {who} — its save comes over when that session ends",
     "peer_paused": "{who} has syncing paused",

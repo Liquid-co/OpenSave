@@ -1,6 +1,7 @@
 package syncengine
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -53,6 +54,80 @@ func (e *Engine) UndecidedAbout(gameID, peerID string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// Several devices can hold the same two saves, and with five of them that made
+// for up to fourteen questions about one choice: every device that had only
+// taken a copy of one of the two asked about it again. A choice is between two
+// saves, whichever devices hold them, so it is asked once:
+//
+//   - answered with "Keep mine" about one device's copy, it is answered for
+//     every device with that same copy (declineAsBefore);
+//   - while a device is asking about a copy, others holding that copy do not
+//     ask as well (askedAlready);
+//   - once a device that held this one's save has gone on with the other, so
+//     does this one (answeredElsewhere).
+
+// UndecidedCopies is the copy each open question here is about, by save
+// location: what other devices holding that copy need not ask as well.
+func (e *Engine) UndecidedCopies(gameID string) map[string]string {
+	out := map[string]string{}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if c := e.activeConflicts[gameID]; c != nil {
+		out[delta.PrimaryRoot] = c.remoteHash
+	}
+	for _, c := range e.rootConflicts {
+		if c.GameID == gameID {
+			out[c.Root] = c.remoteHash
+		}
+	}
+	return out
+}
+
+// askedAlready reports whether the peer is asking its user about exactly the
+// copy this device holds, having seen it on another device. Whatever is
+// answered there is about this copy too.
+func (r ManifestResponse) askedAlready(root, localHash string) bool {
+	return !r.asks(root) && localHash != "" && r.UndecidedCopies[root] == localHash
+}
+
+// answeredElsewhere reports whether peer has gone on with the save a question
+// here is about, from one the two had agreed on and this device still has: the
+// same choice, made there.
+func answeredElsewhere(askedAbout, asked string, peer Peer, agreedHash, localHash, remoteHash string) bool {
+	return askedAbout != peer.ID && asked != "" && remoteHash == asked && agreedHash == localHash
+}
+
+// declineAsBefore declines the peer's copy of a save location if the same copy
+// was declined here when another device had it, and reports whether it was.
+// As "Keep mine" does (markResolvedLocal), it records this device's copy as
+// agreed and only what both hold as shared.
+func (e *Engine) declineAsBefore(gameID string, peer Peer, root string, local, remote delta.Manifest, remoteData ManifestResponse) bool {
+	remoteHash := remote.RootHash(delta.PrimaryRoot)
+	localHash := local.RootHash(delta.PrimaryRoot)
+	note := e.Store.DeclinedAs(gameID, root, remoteHash, keptBoth+remoteHash)
+	if note == "" || remoteHash == localHash {
+		return false
+	}
+	if _, held, err := e.Store.GetDeletionHold(gameID); err != nil || held {
+		return false // the save here is not what was kept
+	}
+	files, dirs := IntersectLineage(local, remote)
+	if err := e.Store.SetSyncStateForRoot(gameID, peer.ID, root, files, dirs); err != nil {
+		return false
+	}
+	if err := e.Store.SetAgreedHashForRoot(gameID, peer.ID, root, localHash); err != nil {
+		return false
+	}
+	if err := e.Store.SetPeerNote(gameID, peer.ID, store.DeclinedNote(root), note); err != nil {
+		return false
+	}
+	e.Log("info", fmt.Sprintf("%s holds the version of %s that was already declined here — asking it to take this device's", peer.Name, gameID))
+	e.noteAsking(gameID, peer, root, remoteData)
+	e.questionsChanged(gameID)
+	e.Transport.TriggerPeerPull(peer, gameID)
+	return true
 }
 
 // peerWantsAnAnswer reports whether a sync that has decided d must ask here

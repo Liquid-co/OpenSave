@@ -692,6 +692,9 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 		"autoSync":          w.engine.Sync.AutoSyncOf(game.ID),
 		"undecided":         w.engine.Sync.UndecidedAbout(game.ID, peerID),
 	}
+	if copies := w.engine.Sync.UndecidedCopies(game.ID); len(copies) > 0 {
+		resp["undecidedCopies"] = copies
+	}
 	if given := w.engine.Sync.GivenNewFolders(game.ID, peerID); len(given) > 0 {
 		resp["newFolders"] = given
 	}

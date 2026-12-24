@@ -393,9 +393,20 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 		s.Hub.Broadcast("conflict-resolved", payload)
 		s.BroadcastGamesUpdate()
 		s.BroadcastPeersUpdate()
+		if err == nil {
+			s.syncAfterAnswer(ctx, gameID)
+		}
 	})
 
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "status": "applying", "resolution": body.Resolution})
+}
+
+// syncAfterAnswer goes on with a game whose question has just been answered.
+// It synced with nobody while it waited, and the answer itself is told only to
+// the device it was about: any others would hear of it at the next check, up
+// to a minute later. A game set not to sync by itself is left alone.
+func (s *Server) syncAfterAnswer(ctx context.Context, gameID string) {
+	_, _ = s.Daemon.P2P.SyncGame(syncengine.Automatic(ctx), gameID)
 }
 
 func itoa(n int) string {

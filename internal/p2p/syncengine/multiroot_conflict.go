@@ -245,7 +245,8 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 		// Until the peer has taken it, this device's next sync must not take
 		// back the copy declined here (choices.go).
 		e.noteAsking(gameID, peer, root, remoteData)
-		_ = e.Store.SetPeerNote(gameID, peerID, store.DeclinedNote(root), conflict.remoteHash)
+		now := filterManifest(delta.Manifest{Files: remoteRoot.Files, Dirs: remoteRoot.Dirs}, e.rulesFor(gameID))
+		_ = e.Store.SetPeerNote(gameID, peerID, store.DeclinedNote(root), now.RootHash(delta.PrimaryRoot))
 		e.clearRootConflict(gameID, root)
 		e.Transport.TriggerPeerPull(peer, gameID)
 		e.Log("info", fmt.Sprintf("the %q save location of %q resolved: this device's version becomes the shared one",

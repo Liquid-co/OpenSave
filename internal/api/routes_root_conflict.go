@@ -49,6 +49,9 @@ func (s *Server) handleResolveRootConflict(w http.ResponseWriter, r *http.Reques
 		s.Hub.Broadcast("location-conflict-resolved", payload)
 		s.BroadcastPeersUpdate()
 		s.BroadcastGamesUpdate()
+		if err == nil {
+			s.syncAfterAnswer(ctx, gameID)
+		}
 	})
 
 	writeJSON(w, http.StatusOK, map[string]any{"accepted": true})

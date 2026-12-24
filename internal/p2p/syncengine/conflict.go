@@ -43,14 +43,19 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		// see both sides still differing from the stale base and re-conflict
 		// immediately — the "keep looping" bug.
 		e.Log("info", fmt.Sprintf("conflict on %q resolved: keep LOCAL — our version becomes the shared state", gameID))
-		if err := e.markResolvedLocal(ctx, gameID, peer); err != nil {
+		declined, err := e.markResolvedLocal(ctx, gameID, peer)
+		if err != nil {
 			return "", err
 		}
 		// Until the peer has taken it, its save is still the one declined
 		// here, and this device's next sync must not take that back
-		// (choices.go, GitHub #81).
-		if conflict.remoteHash != "" {
-			_ = e.Store.SetPeerNote(gameID, peer.ID, store.NoteDeclined, conflict.remoteHash)
+		// (choices.go, GitHub #81). The save it has now: it can have been
+		// played on since the question came up.
+		if declined == "" {
+			declined = conflict.remoteHash
+		}
+		if declined != "" {
+			_ = e.Store.SetPeerNote(gameID, peer.ID, store.NoteDeclined, declined)
 		}
 		e.clearConflict(gameID)
 		e.Transport.TriggerPeerPull(peer, gameID)
@@ -124,7 +129,7 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		// From here it is "keep mine": this device's version becomes the
 		// shared one, and the peer is asked to take it — which, if it has
 		// changes of its own, asks the person there in turn.
-		if err := e.markResolvedLocal(ctx, gameID, peer); err != nil {
+		if _, err := e.markResolvedLocal(ctx, gameID, peer); err != nil {
 			return "", err
 		}
 		// And the peer's version, on its branch now, must not be taken by this
@@ -198,20 +203,23 @@ func (e *Engine) markResolvedConverged(gameID string, peer Peer) {
 // the two saves as they stand; a file only this device has is new to the
 // peer, not deleted by it, and goes over on the next sync. If the peer cannot
 // be asked, nothing is recorded as shared, so nothing can be read as deleted.
-func (e *Engine) markResolvedLocal(ctx context.Context, gameID string, peer Peer) error {
+//
+// It returns the hash of the save the peer has now, "" if it cannot be asked.
+func (e *Engine) markResolvedLocal(ctx context.Context, gameID string, peer Peer) (peerHash string, err error) {
 	game, err := e.Store.GetGame(gameID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	e.touchSaveMtimes(gameID, game.SavePath)
 	local, err := delta.BuildManifest(game.SavePath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var files, dirs []string
 	if remote, err := e.peerStateForResolution(ctx, gameID, peer); err == nil {
 		files, dirs = IntersectLineage(local, remote.Manifest)
 		e.noteAsking(gameID, peer, delta.PrimaryRoot, remote)
+		peerHash = filterManifest(remote.Manifest, e.rulesFor(gameID)).ManifestHash()
 	} else {
 		e.noteAsking(gameID, peer, delta.PrimaryRoot, ManifestResponse{})
 		e.Log("info", fmt.Sprintf("could not read %s's save while resolving %q (%v) — nothing is recorded as shared, so nothing it lacks is taken as deleted", peer.Name, gameID, err))
@@ -228,7 +236,7 @@ func (e *Engine) markResolvedLocal(ctx context.Context, gameID string, peer Peer
 	// this one, which it may ask its user about first. The game is stamped once
 	// it has (SyncGame).
 	_ = e.Store.UpdatePeerLastSynced(peer.ID, syncedNow())
-	return nil
+	return peerHash, nil
 }
 
 // touchSaveMtimes bumps every file's mtime under root to now without

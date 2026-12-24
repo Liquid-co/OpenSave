@@ -109,6 +109,8 @@ func outcomeFromPeers(gameID string, peers map[string]peerSyncResult) syncOutcom
 			waiting = append(waiting, who+" is waiting for a folder to be chosen for it")
 		case "peer_holding":
 			waiting = append(waiting, who+" is holding it back: its save was emptied there")
+		case "peer_asking":
+			waiting = append(waiting, who+" is asking which save to keep")
 		case "peer_new_folder":
 			waiting = append(waiting, who+" keeps it in another save folder now, and is working out what that holds first")
 		case "peer_playing":

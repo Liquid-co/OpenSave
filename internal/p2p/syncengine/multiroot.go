@@ -139,6 +139,9 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 				sr.root.Name, game.Name, peer.Name))
 		case waiting.Peer.ID == peer.ID && waiting.fromPeer && !remoteData.asks(sr.root.Name):
 			// As for the main folder: that device's question, answered there.
+		case answeredElsewhere(waiting.Peer.ID, waiting.remoteHash, peer, e.Store.GetAgreedHashForRoot(gameID, peer.ID, sr.root.Name),
+			local.RootHash(delta.PrimaryRoot), remote.RootHash(delta.PrimaryRoot)):
+			// And that choice, made on another device.
 		default:
 			return false, nil
 		}
@@ -242,6 +245,10 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	}
 	if DetectConflict(judged, remote, e.lastSyncMsOf(gameID, peer.ID, sr.root.Name), base) &&
 		!OnlyBehind(judged, remote, lineageFiles) {
+		if e.declineAsBefore(gameID, peer, sr.root.Name, local, remote, remoteData) ||
+			remoteData.askedAlready(sr.root.Name, local.RootHash(delta.PrimaryRoot)) {
+			return false, nil // as for the main folder
+		}
 		// Neither side is touched. There is no per-location resolution screen
 		// yet, so this location simply stops syncing until the two are made to
 		// agree by hand — which is the safe half of the bargain, and is said
@@ -253,6 +260,9 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 		return false, nil
 	}
 	if peerWantsAnAnswer(remoteData, sr.root.Name, decision) { // as for the main folder
+		if e.declineAsBefore(gameID, peer, sr.root.Name, local, remote, remoteData) {
+			return false, nil
+		}
 		e.Log("info", fmt.Sprintf("%s is asking which copy of the %q save location of %q to keep — asking here too",
 			peer.Name, sr.root.Name, game.Name))
 		e.registerRootConflict(gameID, sr, peer, local, true)

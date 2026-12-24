@@ -186,3 +186,155 @@ func TestUndecided_NothingWaitsOnceTheGameHasMovedOn(t *testing.T) {
 		})
 	}
 }
+
+// The question had waited a while, and the other device was played on in the
+// meantime. "Keep mine" is about the save it has now, not the one it had when
+// the question came up: this device's next sync took that for a change to
+// follow, and the save just kept was replaced.
+func TestUndecided_KeepMineIsAboutThePeersSaveOfNow(t *testing.T) {
+	env := setupEngine(t)
+	write(t, env.localDir, "save.dat", "shared")
+	write(t, env.remoteDir, "save.dat", "shared")
+	syncOnce(t, env, "in_sync")
+	write(t, env.localDir, "save.dat", "mine")
+	write(t, env.remoteDir, "save.dat", "theirs")
+	syncOnce(t, env, "conflict")
+	write(t, env.remoteDir, "save.dat", "theirs, played on")
+	if _, err := env.engine.ResolveConflict(context.Background(), "game1", env.peer.ID, "keep-local"); err != nil {
+		t.Fatal(err)
+	}
+	syncOnce(t, env, "triggered_peer_pull")
+	if got := readSave(t, env.localDir, "save.dat"); got != "mine" {
+		t.Errorf("save.dat is %q after \"keep mine\"", got)
+	}
+}
+
+// twoPeers is this device and two others, all three having held "shared". The
+// fake peer answers for both, so what is in its folder is on both of them.
+func twoPeers(t *testing.T) (*engineEnv, Peer) {
+	t.Helper()
+	env := setupEngine(t)
+	env.transport.undecided = []string{}
+	third := Peer{ID: "node_third", Name: "Third Device", Address: "127.0.0.1", Port: 9998}
+	if err := env.store.UpsertPeer(store.Peer{ID: third.ID, Name: third.Name, Address: third.Address, Port: third.Port, Status: "online"}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, env.localDir, "save.dat", "shared")
+	write(t, env.remoteDir, "save.dat", "shared")
+	syncOnce(t, env, "in_sync")
+	syncWith(t, env, third, "in_sync")
+	return env, third
+}
+
+func syncWith(t *testing.T, env *engineEnv, peer Peer, want string) {
+	t.Helper()
+	res, err := env.engine.SyncWithPeer(context.Background(), "game1", peer)
+	if err != nil || res.Status != want {
+		t.Fatalf("sync with %s: %+v %v, want %s", peer.Name, res, err, want)
+	}
+}
+
+// "Keep mine" was said about a save another device holds a copy of too. It is
+// the same choice, so it is not asked again for that device.
+func TestUndecided_DeclinedOnceForEveryDeviceThatHoldsIt(t *testing.T) {
+	env, third := twoPeers(t)
+	write(t, env.localDir, "save.dat", "mine")
+	write(t, env.remoteDir, "save.dat", "theirs")
+	syncOnce(t, env, "conflict")
+	if _, err := env.engine.ResolveConflict(context.Background(), "game1", env.peer.ID, "keep-local"); err != nil {
+		t.Fatal(err)
+	}
+	syncWith(t, env, third, "triggered_peer_pull")
+	syncWith(t, env, third, "triggered_peer_pull")
+	if asksHere(env) {
+		t.Error("asked again about a save that was already declined")
+	}
+	if got := readSave(t, env.localDir, "save.dat"); got != "mine" {
+		t.Errorf("save.dat is %q, want the one that was kept", got)
+	}
+	// Another save on that device is another choice.
+	write(t, env.localDir, "save.dat", "mine, played on")
+	write(t, env.remoteDir, "save.dat", "a third save")
+	env.store.ClearPeerNote("game1", third.ID, store.NoteDeclined)
+	syncWith(t, env, third, "conflict")
+	if !asksHere(env) {
+		t.Error("nobody was asked about a save never seen before")
+	}
+}
+
+// Another device holds the same save as this one and its owner is already
+// asked about it: asking here as well would be the same question twice. The
+// moment that question is gone and the two still differ, it is asked here.
+func TestUndecided_NotAskedTwiceAboutOneSave(t *testing.T) {
+	env, _ := twoPeers(t)
+	write(t, env.localDir, "save.dat", "mine")
+	write(t, env.remoteDir, "save.dat", "theirs")
+	m, err := delta.BuildManifest(env.localDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.transport.undecidedCopies = map[string]string{delta.PrimaryRoot: m.ManifestHash()}
+	syncOnce(t, env, "peer_asking")
+	if asksHere(env) {
+		t.Error("asked here about the save the other device is already asking about")
+	}
+	env.transport.undecidedCopies = map[string]string{delta.PrimaryRoot: "some other save"}
+	syncOnce(t, env, "conflict")
+	if !asksHere(env) {
+		t.Error("the other device asks about another save, and nobody about these two")
+	}
+	if got := env.engine.UndecidedCopies("game1"); len(got) != 1 || got[delta.PrimaryRoot] == "" || got[delta.PrimaryRoot] == m.ManifestHash() {
+		t.Errorf("told the others it is asking about %q, want the peer's copy", got)
+	}
+}
+
+// The question here is about another device's save. A third device this one
+// had been in step with has gone on with that save: chosen there, so chosen.
+// Not where this device has been played on since: then it is asked still.
+func TestUndecided_AnsweredOnAnotherDevice(t *testing.T) {
+	for name, playedOn := range map[string]bool{"in step": false, "played on since": true} {
+		t.Run(name, func(t *testing.T) {
+			env, third := twoPeers(t)
+			write(t, env.localDir, "save.dat", "mine")
+			write(t, env.remoteDir, "save.dat", "mine")
+			syncWith(t, env, third, "in_sync")
+			write(t, env.remoteDir, "save.dat", "theirs")
+			syncOnce(t, env, "conflict")
+			if playedOn {
+				write(t, env.localDir, "save.dat", "mine, played on")
+				syncWith(t, env, third, "conflict")
+				if !asksHere(env) {
+					t.Error("a save played on since was given up without asking")
+				}
+				return
+			}
+			syncWith(t, env, third, "updated")
+			if asksHere(env) {
+				t.Error("still asking after the choice was made")
+			}
+			if got := readSave(t, env.localDir, "save.dat"); got != "theirs" {
+				t.Errorf("save.dat is %q, want the one that was chosen", got)
+			}
+		})
+	}
+}
+
+// What is compared, and what "Keep mine" declines, is the save each has now.
+func TestUndecided_AWaitingQuestionKeepsUpToDate(t *testing.T) {
+	env, _ := twoPeers(t)
+	write(t, env.localDir, "save.dat", "mine")
+	write(t, env.remoteDir, "save.dat", "theirs")
+	syncOnce(t, env, "conflict")
+	changes := 0
+	env.engine.Progress.OnConflict = func(string) { changes++ }
+	syncOnce(t, env, "conflict")
+	if changes != 0 {
+		t.Errorf("told %d times of a question that has not changed", changes)
+	}
+	write(t, env.remoteDir, "save.dat", "theirs, played on for a while")
+	syncOnce(t, env, "conflict")
+	c := env.engine.ActiveConflicts()["game1"]
+	if want := int64(len("theirs, played on for a while")); c.RemoteStats.TotalBytes != want || changes != 1 {
+		t.Errorf("compares with a save of %d bytes, want %d (told %d times, want 1)", c.RemoteStats.TotalBytes, want, changes)
+	}
+}
