@@ -48,6 +48,10 @@ type SaveRecord struct {
 	// PutBack says somebody put this save back from the history there
 	// (store.CloudHead.PutBack).
 	PutBack bool `json:"putBack,omitempty"`
+	// Comment is Snapshot's: which device's it is, for the copy kept of it. The
+	// newest snapshot there is often another, the copy kept of the save it
+	// replaced.
+	Comment string `json:"comment,omitempty"`
 }
 
 // snapshotID is what a snapshot id looks like. A peer's record is written to
@@ -84,8 +88,12 @@ func (e *Engine) SaveRecordFor(gameID string, served delta.Manifest, whole bool)
 	if err != nil || !ok || rec.Snapshot == "" {
 		return nil
 	}
+	comment := ""
+	if snap, err := e.Store.GetSnapshot(rec.Snapshot); err == nil {
+		comment = snap.Comment
+	}
 	return &SaveRecord{
-		Snapshot: rec.Snapshot, Since: rec.Since, Chain: rec.Chain, PutBack: rec.PutBack,
+		Snapshot: rec.Snapshot, Since: rec.Since, Chain: rec.Chain, PutBack: rec.PutBack, Comment: comment,
 		Exact: whole && e.saveIs(gameID, rec.Snapshot, served),
 	}
 }
@@ -471,7 +479,7 @@ func mirrorOf(remoteData ManifestResponse) (SnapshotInfo, bool) {
 	}
 	if r.usable() && r.Exact && (latest == nil || latest.ID != r.Snapshot) {
 		ms, _ := snapshotMillis(r.Snapshot)
-		return SnapshotInfo{ID: r.Snapshot, Timestamp: time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z")}, true
+		return SnapshotInfo{ID: r.Snapshot, Comment: r.Comment, Timestamp: time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z")}, true
 	}
 	if latest == nil {
 		return SnapshotInfo{}, false

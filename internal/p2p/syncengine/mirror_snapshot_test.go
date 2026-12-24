@@ -81,7 +81,7 @@ func TestSync_TheCopyKeptGoesByTheSaveThePeerIsAt(t *testing.T) {
 	env.engine.Snapshots.OnUpload = func(zipPath, remoteName string) { sent = append(sent, remoteName) }
 	write(t, env.remoteDir, "save.dat", "the older save")
 	env.transport.latestSnap = &SnapshotInfo{ID: "snap_900", Timestamp: "2026-06-02T00:00:00.000Z", Comment: "Pre-rollback safety restore point"}
-	env.transport.record = &SaveRecord{Snapshot: "snap_800", Chain: []string{"snap_800"}, Exact: true, PutBack: true}
+	env.transport.record = &SaveRecord{Snapshot: "snap_800", Chain: []string{"snap_800"}, Exact: true, PutBack: true, Comment: "Auto backup"}
 
 	if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestSync_TheCopyKeptGoesByTheSaveThePeerIsAt(t *testing.T) {
 	if _, err := env.store.GetSnapshot("snap_900"); err == nil {
 		t.Error("the older save is kept under the name of the one it replaced there")
 	}
-	if snap, err := env.store.GetSnapshot("snap_800"); err != nil || snap.Comment != MirrorCommentPrefix+env.peer.Name {
+	if snap, err := env.store.GetSnapshot("snap_800"); err != nil || snap.Comment != MirrorCommentPrefix+env.peer.Name+" (Auto backup)" {
 		t.Errorf("the copy kept = %+v, %v, want it under snap_800", snap, err)
 	}
 	if len(sent) != 1 || sent[0] != "game1__main__snap_800.zip" {
