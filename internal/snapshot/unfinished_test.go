@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -123,11 +124,11 @@ var (
 // the other devices.
 func TestUnfinished_ARestoreCutShortIsUndone(t *testing.T) {
 	parts := map[string]func(rel string) string{
-		"nothing":         nil,
-		"its name":        func(string) string { return "" },
-		"the beginning":   func(rel string) string { return savedOnce[rel][:2] },
+		"nothing":          nil,
+		"its name":         func(string) string { return "" },
+		"the beginning":    func(rel string) string { return savedOnce[rel][:2] },
 		"zeros at the end": func(rel string) string { return savedOnce[rel][:2] + "\x00\x00\x00" },
-		"all":             func(rel string) string { return savedOnce[rel] },
+		"all":              func(rel string) string { return savedOnce[rel] },
 	}
 	for written, part := range parts {
 		cut := 0
@@ -172,7 +173,8 @@ func TestUnfinished_ARestoreThatWasDoneStays(t *testing.T) {
 	}
 	putTree(t, env.saveDir, savedNow)
 	var records []store.UnfinishedChange
-	extractFault = func(string) error { records, _ = env.store.UnfinishedChanges(); return nil }
+	var once sync.Once // several files are written side by side
+	extractFault = func(string) error { once.Do(func() { records, _ = env.store.UnfinishedChanges() }); return nil }
 	defer func() { extractFault = nil }()
 	if _, err := env.mgr.Restore("game1", snap.ID); err != nil {
 		t.Fatal(err)
