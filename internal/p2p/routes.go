@@ -1368,6 +1368,7 @@ func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data m
 		e.Sync.RecordActivity(store.ActivityEvent{GameID: e.localGameID(gameID), Kind: store.ActivitySent, Device: peer.Name, Files: len(took)})
 	}
 	root, _ := data["root"].(string)
+	branch, _ := data["branch"].(string)
 	if root != delta.PrimaryRoot {
 		reported, ok := data["mappedMs"].(float64)
 		generations, err := e.Store.GameRootsMappedSince(gameID)
@@ -1376,9 +1377,9 @@ func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data m
 			refreshAfterPull(e, gameID, peer)
 			return
 		}
-		e.Sync.AddConfirmedLineageForMappedRoot(gameID, peer.ID, root, current, took)
+		e.Sync.AddConfirmedLineageForMappedRoot(gameID, peer.ID, root, branch, current, took)
 	} else {
-		e.Sync.AddConfirmedLineageForRoot(gameID, peer.ID, root, took)
+		e.Sync.AddConfirmedLineageForRoot(gameID, peer.ID, root, branch, took)
 	}
 	refreshAfterPull(e, gameID, peer)
 }

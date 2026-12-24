@@ -172,7 +172,7 @@ func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Ga
 	e.clearRootConflict(gameID, root.Name)
 	if len(decision.FilesToPull) > 0 {
 		e.Transport.ReportSyncEvent(peer, gameID, "sync-complete", map[string]any{
-			"peerName": e.deviceName(), "direction": "upload", "pulledFiles": decision.FilesToPull, "root": root.Name,
+			"peerName": e.deviceName(), "direction": "upload", "pulledFiles": decision.FilesToPull, "root": root.Name, "branch": game.ActiveBranch,
 		})
 		if e.Progress.OnSyncComplete != nil {
 			e.Progress.OnSyncComplete(gameID, ProgressEvent{PeerName: peer.Name, Direction: "download"})

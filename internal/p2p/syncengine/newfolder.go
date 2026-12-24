@@ -103,18 +103,37 @@ func (e *Engine) SaveFolderChanged(gameID string) {
 	e.clearConflict(gameID)
 }
 
-// inFolder runs record, which writes down what a comparison found, if the
-// game's main save folder is still the one it was compared in: since is
-// store.SaveFolderSince from before it was read. A folder cannot be changed
-// while this runs (TryTopologyMutation waits for readers). It reports whether
-// record ran.
-func (e *Engine) inFolder(ctx context.Context, gameID string, since int64, record func()) bool {
+// saveAt is where the save of a game was when it was read: in the main folder
+// it has had since then, on that branch. switches tells a branch left and come
+// back to from one never left.
+type saveAt struct {
+	folder   int64
+	branch   string
+	switches int
+}
+
+func (e *Engine) whereSaveIs(gameID string) saveAt {
+	e.mu.Lock()
+	n := e.switches[gameID]
+	e.mu.Unlock()
+	return saveAt{folder: e.Store.SaveFolderSince(gameID), branch: e.branchOf(gameID), switches: n}
+}
+
+// inPlace runs record, which writes down what a comparison found, if the save
+// is still where it was compared: at is whereSaveIs from before it was read.
+// Neither can change while this runs (TryTopologyMutation and a switch wait
+// for readers). It reports whether record ran.
+//
+// The branch did not count once. What two devices shared on the branch just
+// left was then written down for the new one, and there its files read as
+// deleted: a branch started empty was held back as an emptied save.
+func (e *Engine) inPlace(ctx context.Context, gameID string, at saveAt, record func()) bool {
 	done, err := e.Reading(ctx, gameID)
 	if err != nil {
 		return false
 	}
 	defer done()
-	if e.Store.SaveFolderSince(gameID) != since {
+	if e.whereSaveIs(gameID) != at {
 		return false
 	}
 	record()

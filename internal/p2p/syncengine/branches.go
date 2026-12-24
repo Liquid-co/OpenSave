@@ -108,6 +108,10 @@ func (e *Engine) leftBranch(gameID string) {
 			delete(e.rootConflicts, key)
 		}
 	}
+	if e.switches == nil {
+		e.switches = map[string]int{}
+	}
+	e.switches[gameID]++
 	e.mu.Unlock()
 	e.clearConflict(gameID)
 	e.holdChanged(gameID)

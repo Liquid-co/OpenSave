@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/opensave/opensave/internal/delta"
@@ -228,6 +229,55 @@ func TestBranch_SwitchedWhileASyncRuns(t *testing.T) {
 			}
 			if n := env.store.PeerNote("game1", env.peer.ID, store.NoteLeftBranch); n != "main" {
 				t.Errorf("noted as left %q, want main", n)
+			}
+		})
+	}
+}
+
+// What a peer reports of a sync can arrive while this device follows another one
+// onto a new branch. Written down for that branch, the files of the old one read
+// as deleted there, and the branch just started was held back as an emptied save.
+func TestBranch_ALateReportIsNotWrittenDownForTheNextBranch(t *testing.T) {
+	for name, report := range map[string]func(env *engineEnv, follow func()){
+		"holding the same": func(env *engineEnv, follow func()) {
+			m, err := delta.BuildManifest(env.localDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var once sync.Once
+			env.engine.DeviceSettingsFor = func(store.Game) []string { // asked for once the save was read
+				once.Do(follow)
+				return nil
+			}
+			env.engine.ConfirmInSync(context.Background(), "game1", env.peer, m.ManifestHash())
+		},
+		"having taken files": func(env *engineEnv, follow func()) {
+			follow()
+			env.engine.AddConfirmedLineageForRoot("game1", env.peer.ID, delta.PrimaryRoot, "main", []string{"slot1.sav"})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := setupEngine(t)
+			write(t, env.localDir, "slot1.sav", "save")
+			write(t, env.remoteDir, "slot1.sav", "save")
+			if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := env.engine.Snapshots.CreateBranch("game1", "fresh", false); err != nil {
+				t.Fatal(err)
+			}
+			report(env, func() {
+				game, _ := env.store.GetGame("game1")
+				defer env.engine.Writing("game1")()
+				if ok, err := env.engine.followBranch(game, Peer{ID: "another"}, ManifestResponse{ActiveBranch: "fresh", BranchSince: since(2000)}); err != nil || !ok {
+					t.Errorf("followed %v, %v", ok, err)
+				}
+			})
+			if shared, err := env.store.SharedFiles("game1"); err != nil || len(shared[delta.PrimaryRoot]) > 0 {
+				t.Errorf("shared on the new branch: %v, %v, want nothing", shared, err)
+			}
+			if held, err := env.engine.CheckHold("game1", false); err != nil || held {
+				t.Errorf("held back as emptied: %v, %v", held, err)
 			}
 		})
 	}

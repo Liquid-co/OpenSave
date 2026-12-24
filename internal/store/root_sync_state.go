@@ -165,10 +165,17 @@ func (s *Store) SetSyncStateForRoot(gameID, peerID, root string, files, dirs []s
 	return nil
 }
 
+// SetSyncStateOnBranch is SetSyncState if the game is still on the branch the
+// files were shared on.
+func (s *Store) SetSyncStateOnBranch(gameID, peerID, branch string, files, dirs []string) error {
+	return s.setSyncState(gameID, peerID, files, dirs, gameIsOnBranch, gameID, branch)
+}
+
 // SetSyncStateForRootIfMapped records immediate lineage only if this root
-// still has the mapping generation that the serving peer advertised. One
-// SQLite statement binds the generation check and the write atomically.
-func (s *Store) SetSyncStateForRootIfMapped(gameID, peerID, root string, mappedMs int64, files, dirs []string) (bool, error) {
+// still has the mapping generation that the serving peer advertised, and the
+// game is still on the branch the files were shared on. One SQLite statement
+// binds the checks and the write atomically.
+func (s *Store) SetSyncStateForRootIfMapped(gameID, peerID, root, branch string, mappedMs int64, files, dirs []string) (bool, error) {
 	if root == "" || mappedMs <= 0 {
 		return false, nil
 	}
@@ -189,13 +196,13 @@ func (s *Store) SetSyncStateForRootIfMapped(gameID, peerID, root string, mappedM
 	result, err := s.db.Exec(`
 		INSERT INTO game_root_sync_state (game_id, peer_id, root, last_synced_files, last_synced_dirs)
 		SELECT ?, ?, ?, ?, ?
-		WHERE `+gameIsTracked+` AND EXISTS (SELECT 1 FROM game_root_mapped m
+		WHERE `+gameIsOnBranch+` AND EXISTS (SELECT 1 FROM game_root_mapped m
 			JOIN game_roots r ON r.game_id = m.game_id AND r.name = m.name
 			WHERE m.game_id = ? AND m.name = ? AND m.mapped_ms = ? AND r.path != '')
 		ON CONFLICT(game_id, peer_id, root) DO UPDATE SET
 			last_synced_files = excluded.last_synced_files,
 			last_synced_dirs = excluded.last_synced_dirs`,
-		gameID, peerID, root, string(filesJSON), string(dirsJSON), gameID, gameID, root, mappedMs)
+		gameID, peerID, root, string(filesJSON), string(dirsJSON), gameID, branch, gameID, root, mappedMs)
 	if err != nil {
 		return false, fmt.Errorf("write confirmed root lineage: %w", err)
 	}

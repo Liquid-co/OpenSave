@@ -226,6 +226,9 @@ type Engine struct {
 	rootConflicts map[string]*RootConflict
 	// answers are the questions being answered (answering.go).
 	answers answers
+	// switches counts how often a game was switched to another branch
+	// (newfolder.go, whereSaveIs).
+	switches map[string]int
 
 	// TakeSaveRecord is told that the save here was found to be the one a peer
 	// describes, replacing the record of the snapshot it was (saverecord.go).
@@ -1590,7 +1593,7 @@ func keepPendingDirDeletions(fresh, previous, localDirs, remoteDirs []string) []
 // shared set, and overwriting the lineage with it would drop every other file
 // the two devices agree on — which would then look like a mass deletion.
 func (e *Engine) AddConfirmedLineage(gameID, peerID string, files []string) {
-	e.AddConfirmedLineageForRoot(gameID, peerID, delta.PrimaryRoot, files)
+	e.AddConfirmedLineageForRoot(gameID, peerID, delta.PrimaryRoot, "", files)
 }
 
 // AddConfirmedLineageForRoot is AddConfirmedLineage for one save location.
@@ -1604,18 +1607,25 @@ func (e *Engine) AddConfirmedLineage(gameID, peerID string, files []string) {
 //
 // A location this device does not have is ignored rather than recorded
 // against the main folder, which is the mistake this exists to stop.
-func (e *Engine) AddConfirmedLineageForRoot(gameID, peerID, root string, files []string) {
-	e.addConfirmedLineageForRoot(gameID, peerID, root, 0, files)
+//
+// So is a report about another branch than the game is on here now. branch is
+// "" from a peer that does not say.
+func (e *Engine) AddConfirmedLineageForRoot(gameID, peerID, root, branch string, files []string) {
+	e.addConfirmedLineageForRoot(gameID, peerID, root, branch, 0, files)
 }
 
 // AddConfirmedLineageForMappedRoot binds fast-path acknowledgement to the
 // recipient's current root incarnation, including the SQLite write.
-func (e *Engine) AddConfirmedLineageForMappedRoot(gameID, peerID, root string, mappedMs int64, files []string) {
-	e.addConfirmedLineageForRoot(gameID, peerID, root, mappedMs, files)
+func (e *Engine) AddConfirmedLineageForMappedRoot(gameID, peerID, root, branch string, mappedMs int64, files []string) {
+	e.addConfirmedLineageForRoot(gameID, peerID, root, branch, mappedMs, files)
 }
 
-func (e *Engine) addConfirmedLineageForRoot(gameID, peerID, root string, mappedMs int64, files []string) {
+func (e *Engine) addConfirmedLineageForRoot(gameID, peerID, root, branch string, mappedMs int64, files []string) {
 	if len(files) == 0 {
+		return
+	}
+	on := e.branchOf(gameID)
+	if branch != "" && branch != on {
 		return
 	}
 	// What it pulled was in the folder before this one: until this one is
@@ -1654,11 +1664,11 @@ func (e *Engine) addConfirmedLineageForRoot(gameID, peerID, root string, mappedM
 	merged = filterPathList(merged, e.rulesFor(gameID))
 	sort.Strings(merged)
 	if mappedMs > 0 {
-		if _, err := e.Store.SetSyncStateForRootIfMapped(gameID, peerID, root, mappedMs, merged, existingDirs); err != nil {
+		if _, err := e.Store.SetSyncStateForRootIfMapped(gameID, peerID, root, on, mappedMs, merged, existingDirs); err != nil {
 			e.Log("warn", fmt.Sprintf("recording confirmed lineage failed: %v", err))
 		}
 	} else if root == delta.PrimaryRoot {
-		if err := e.Store.SetSyncStateForRoot(gameID, peerID, root, merged, existingDirs); err != nil {
+		if err := e.Store.SetSyncStateOnBranch(gameID, peerID, on, merged, existingDirs); err != nil {
 			e.Log("warn", fmt.Sprintf("recording confirmed lineage failed: %v", err))
 		}
 	}
@@ -1751,7 +1761,7 @@ func IntersectLineage(local, remote delta.Manifest) (files, dirs []string) {
 // plain lineage refresh and record no timestamp: the conflict guard's
 // window must never shrink on unverified state.
 func (e *Engine) ConfirmInSync(ctx context.Context, gameID string, peer Peer, claimedHash string) {
-	folder := e.Store.SaveFolderSince(gameID)
+	at := e.whereSaveIs(gameID)
 	game, err := e.Store.GetGame(gameID)
 	if err != nil {
 		return
@@ -1774,7 +1784,7 @@ func (e *Engine) ConfirmInSync(ctx context.Context, gameID string, peer Peer, cl
 	e.noteHeld(gameID, delta.PrimaryRoot, local)
 	paths, _ := e.Store.GameRootPaths(gameID)
 	if claimedHash != "" && local.ManifestHash() == claimedHash && len(paths) == 0 {
-		if e.inFolder(ctx, gameID, folder, func() {
+		if e.inPlace(ctx, gameID, at, func() {
 			e.persistLineage(gameID, peer.ID, local, local) // identical sides: lineage = our own paths
 			_ = e.Store.SetAgreedHash(gameID, peer.ID, claimedHash)
 			e.recordSynced(gameID, peer.ID)
@@ -1798,8 +1808,8 @@ func (e *Engine) RefreshLineage(ctx context.Context, gameID string, peer Peer) {
 	// after the peer's manifest was fetched, or after ours was read — must
 	// still count as made after the time it stamps (recordSyncedAt).
 	checkedAt := syncedNow()
-	// And which folder was read, for the same reason as the generations below.
-	folder := e.Store.SaveFolderSince(gameID)
+	// And which save was read, for the same reason as the generations below.
+	at := e.whereSaveIs(gameID)
 	game, err := e.Store.GetGame(gameID)
 	if err != nil {
 		return
@@ -1819,6 +1829,9 @@ func (e *Engine) RefreshLineage(ctx context.Context, gameID string, peer Peer) {
 	if err != nil {
 		return
 	}
+	if remoteData.ActiveBranch != "" && remoteData.ActiveBranch != at.branch {
+		return // another save: nothing the two share
+	}
 	// The lineage is what both sides hold, so neither side may be mid-write:
 	// theirs is seen to by the manifest they served, ours by this (settle.go).
 	local, err := e.ReadManifest(ctx, gameID, game.SavePath)
@@ -1829,7 +1842,7 @@ func (e *Engine) RefreshLineage(ctx context.Context, gameID string, peer Peer) {
 	local, remoteData.Manifest = filterManifest(local, rules), filterManifest(remoteData.Manifest, rules)
 	e.noteHeld(gameID, delta.PrimaryRoot, local)
 	same := local.ManifestHash() == remoteData.Manifest.ManifestHash()
-	if !e.inFolder(ctx, gameID, folder, func() {
+	if !e.inPlace(ctx, gameID, at, func() {
 		// Two saves never synced share no file by having one of the same
 		// name each. Written down as shared, it made them two that had been
 		// synced (HasSynced), and one then replaced the other unasked.
@@ -1839,7 +1852,7 @@ func (e *Engine) RefreshLineage(ctx context.Context, gameID string, peer Peer) {
 	}) {
 		return
 	}
-	rootsAgree := e.refreshRootLineage(ctx, gameID, remoteData, peer, rootGenerations)
+	rootsAgree := e.refreshRootLineage(ctx, gameID, at, remoteData, peer, rootGenerations)
 	// Peer finished pulling: if both sides now hash identically, that's a
 	// verified convergence — ratchet the merge-base. It is also the moment
 	// the sync this side started actually finished, on both sides, checked
@@ -1854,7 +1867,7 @@ func (e *Engine) RefreshLineage(ctx context.Context, gameID string, peer Peer) {
 	// and a change made on both devices then read as neither having changed.
 	// One side's edit was overwritten with no conflict raised. It took a
 	// report arriving late — after both edits — which under load it does.
-	if same && e.inFolder(ctx, gameID, folder, func() {
+	if same && e.inPlace(ctx, gameID, at, func() {
 		_ = e.Store.SetAgreedHash(gameID, peer.ID, local.ManifestHash())
 		e.foundSame(gameID, peer, delta.PrimaryRoot, local.ManifestHash())
 		if rootsAgree {
@@ -1885,7 +1898,7 @@ func (e *Engine) notifySyncConfirmed(gameID string) {
 //
 // It reports whether every shared location holds the same on both sides; one
 // that could not be read does not count as agreeing.
-func (e *Engine) refreshRootLineage(ctx context.Context, gameID string, remoteData ManifestResponse, peer Peer, expected map[string]int64) bool {
+func (e *Engine) refreshRootLineage(ctx context.Context, gameID string, at saveAt, remoteData ManifestResponse, peer Peer, expected map[string]int64) bool {
 	agree := true
 	for _, sr := range e.sharedRoots(gameID, remoteData) {
 		local, err := e.ReadManifest(ctx, gameID, sr.root.Path)
@@ -1911,13 +1924,16 @@ func (e *Engine) refreshRootLineage(ctx context.Context, gameID string, remoteDa
 				continue // as for the main folder in RefreshLineage
 			}
 		}
-		committed, err := e.Store.CommitRefreshedRootLineage(gameID, peer.ID, sr.root.Name, version, files, dirs, hash)
+		committed := false
+		e.inPlace(ctx, gameID, at, func() {
+			committed, err = e.Store.CommitRefreshedRootLineage(gameID, peer.ID, sr.root.Name, version, files, dirs, hash)
+		})
 		if err != nil {
 			e.Log("warn", fmt.Sprintf("refresh lineage for the %q location failed: %v", sr.root.Name, err))
 			agree = false
 		} else if !committed {
-			// Root removed/re-added (or remapped) while this asynchronous
-			// request was in flight: the old manifests cannot authorize lineage.
+			// Root removed/re-added (or remapped), or the branch switched, while
+			// this asynchronous request was in flight: the old manifests cannot authorize lineage.
 			agree = false
 		}
 	}
@@ -2623,6 +2639,9 @@ func (e *Engine) pullFiles(ctx context.Context, peer Peer, gameID string, game s
 			// that are not there. Empty for the main folder; older versions leave
 			// it out, which reads the same.
 			"root": root.Name,
+			// And which branch was on. Reported after the other device had been
+			// switched, they counted as shared on a branch that never held them.
+			"branch": game.ActiveBranch,
 		}
 		if root.Name != delta.PrimaryRoot {
 			if generation := remoteData.RootMappedMs[root.Name]; generation != 0 {
