@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/opensave/opensave/internal/p2p/syncengine"
+	"github.com/opensave/opensave/internal/snapshot"
 	"github.com/opensave/opensave/internal/store"
 )
 
@@ -294,6 +295,7 @@ func (d *Daemon) gameActivity(only, here string) ([]GameActivity, error) {
 			}
 		}
 
+		changedHere := int64(0)
 		branches, _ := d.Store.ListBranches(g.ID)
 		for _, b := range branches {
 			snaps, _ := d.Store.ListSnapshots(g.ID, b) // newest first
@@ -316,6 +318,18 @@ func (d *Daemon) gameActivity(only, here string) ([]GameActivity, error) {
 					break
 				}
 			}
+			for _, s := range snaps {
+				if s.IsSystemAuto && !s.Safety && s.Comment == snapshot.SaveChanged {
+					changedHere = max(changedHere, isoMs(s.Timestamp))
+					break
+				}
+			}
+		}
+		// So was a save that changed on this one. Without a program OpenSave
+		// knows there are no sessions here, and the game was said to be last
+		// played on another device whatever happened on this one.
+		if changedHere > ga.LastPlayedAt {
+			ga.LastPlayedAt, ga.LastPlayedOn = changedHere, ""
 		}
 
 		synced, _ := d.Store.GameLastSynced(g.ID)

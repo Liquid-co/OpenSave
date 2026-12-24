@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/opensave/opensave/internal/snapshot"
 	"github.com/opensave/opensave/internal/store"
 )
 
@@ -102,5 +103,49 @@ func TestActivity_TimePlayedOnEachDevice(t *testing.T) {
 	}
 	if played != 2 {
 		t.Fatalf("%d sessions on the deck in the timeline, want 2", played)
+	}
+}
+
+// A game whose program OpenSave does not know has no play sessions. A save
+// that changed here then says it was played here, as one that arrived says it
+// was played there; a copy kept before a sync replaced the save says nothing.
+func TestActivity_LastPlayedHereWithoutASession(t *testing.T) {
+	arrived := time.Now().Add(-time.Hour)
+	for name, c := range map[string]struct {
+		at      time.Duration // after the save from the Laptop arrived
+		comment string
+		safety  bool
+		want    string
+	}{
+		"changed here since":       {10 * time.Minute, snapshot.SaveChanged, false, ""},
+		"changed here before that": {-10 * time.Minute, snapshot.SaveChanged, false, "Laptop"},
+		"a copy kept since":        {10 * time.Minute, "before sync replaced local files", true, "Laptop"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newTestDaemon(t)
+			if err := d.Store.CreateGame(store.Game{ID: "elden", Name: "Elden Ring", SavePath: filepath.Join(t.TempDir(), "elden"), ActiveBranch: "main"}); err != nil {
+				t.Fatal(err)
+			}
+			at := arrived.Add(c.at)
+			if err := d.Store.CreateSnapshot(store.Snapshot{ID: "snap_1", GameID: "elden", BranchName: "main", IsSystemAuto: true, Safety: c.safety,
+				Timestamp: at.UTC().Format("2006-01-02T15:04:05.000Z"), Comment: c.comment}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Store.RecordActivity(store.ActivityEvent{AtMs: arrived.UnixMilli(), GameID: "elden", Kind: store.ActivityReceived, Device: "Laptop"}); err != nil {
+				t.Fatal(err)
+			}
+			report, err := d.Activity(0, "elden", 50)
+			if err != nil || len(report.Games) != 1 {
+				t.Fatalf("report %+v, %v", report, err)
+			}
+			g := report.Games[0]
+			wantAt := arrived.UnixMilli()
+			if c.want == "" {
+				wantAt = at.UnixMilli()
+			}
+			if g.LastPlayedOn != c.want || g.LastPlayedAt != wantAt {
+				t.Errorf("last played on %q at %d, want %q at %d", g.LastPlayedOn, g.LastPlayedAt, c.want, wantAt)
+			}
+		})
 	}
 }
