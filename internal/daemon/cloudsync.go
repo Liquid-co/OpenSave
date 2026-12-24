@@ -168,6 +168,7 @@ func (d *Daemon) noteSnapshotForCloud(snap store.Snapshot, current bool) {
 	if err != nil || snap.BranchName != game.ActiveBranch {
 		return
 	}
+	d.P2P.Sync.NoteSave(game.ID, false)
 	d.cloudRd.heads.Lock()
 	defer d.cloudRd.heads.Unlock()
 	rec, _, err := d.Store.GetCloudHead(game.ID)
@@ -207,6 +208,7 @@ func (d *Daemon) noteRestoreForCloud(snap store.Snapshot) {
 	if err != nil {
 		return
 	}
+	d.P2P.Sync.NoteSave(game.ID, true)
 	d.cloudRd.heads.Lock()
 	rec, _, err := d.Store.GetCloudHead(game.ID)
 	if err == nil {

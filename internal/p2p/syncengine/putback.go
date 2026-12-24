@@ -39,8 +39,28 @@ func (e *Engine) PuttingBack(gameID string) (done func()) {
 	}
 }
 
+// NoteSave records that this device holds the save of a game as it is now, for
+// one just snapshotted or restored. A sync does so too, but not of a save
+// made while no other device was around. restoring says the caller holds
+// Writing.
+func (e *Engine) NoteSave(gameID string, restoring bool) {
+	if !restoring && e.WritingNow(gameID) {
+		return // half-way between two saves, and noted by whoever is writing it
+	}
+	saves, err := e.savesHere(gameID)
+	if err != nil {
+		return // no save to speak of
+	}
+	for root, m := range saves {
+		if len(m.Files) > 0 {
+			e.noteHeld(gameID, root, m)
+		}
+	}
+}
+
 // savesHere reads every save location of a game, as this device's exclusion
-// rules see them. The caller holds Writing or Reading.
+// rules see them. The caller holds Writing or Reading, unless a save being
+// written meanwhile does no harm.
 func (e *Engine) savesHere(gameID string) (map[string]delta.Manifest, error) {
 	saves := map[string]delta.Manifest{}
 	game, err := e.Store.GetGame(gameID)

@@ -45,13 +45,14 @@ func (s *Store) notePutBack(gameID, root string, upTo int64, hash string) error 
 }
 
 // PutBackAt records what a location was put back at. The notes stay where this
-// device has held another state after it, up to upTo, and go otherwise: there
-// was none, or this is one it was never known to hold, a save made since it
-// last met anybody.
+// device has held another state after it, up to upTo, and go otherwise. One it
+// is not known to have held is from before those that are: from before the game
+// followed a switch to another branch, say, which starts the list again. A save
+// made here is on it from its snapshot on (syncengine.NoteSave).
 func (s *Store) PutBackAt(gameID, root, hash string, upTo int64) error {
 	var later bool
 	if err := s.db.Get(&later, `SELECT EXISTS (SELECT 1 FROM held_states WHERE game_id = ? AND root = ? AND hash != ? AND seq <= ?
-		AND seq > (SELECT MAX(seq) FROM held_states WHERE game_id = ? AND root = ? AND hash = ? AND seq <= ?))`,
+		AND seq > (SELECT COALESCE(MAX(seq), 0) FROM held_states WHERE game_id = ? AND root = ? AND hash = ? AND seq <= ?))`,
 		gameID, root, hash, upTo, gameID, root, hash, upTo); err != nil {
 		return fmt.Errorf("the states %s has held: %w", gameID, err)
 	}
@@ -83,7 +84,7 @@ func (s *Store) HeldAfterPutBack(gameID, peerID, root string, states ...string) 
 		var is bool
 		_ = s.db.Get(&is, `SELECT ? NOT IN ('', ?) AND
 			(SELECT MAX(seq) FROM held_states WHERE game_id = ? AND root = ? AND hash = ? AND seq <= ?) >
-			(SELECT MAX(seq) FROM held_states WHERE game_id = ? AND root = ? AND hash = ? AND seq <= ?) IS TRUE`,
+			(SELECT COALESCE(MAX(seq), 0) FROM held_states WHERE game_id = ? AND root = ? AND hash = ? AND seq <= ?) IS TRUE`,
 			hash, at, gameID, root, hash, upTo, gameID, root, at, upTo)
 		if is {
 			return at, true

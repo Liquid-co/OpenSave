@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/opensave/opensave/internal/delta"
+	"github.com/opensave/opensave/internal/store"
 	"github.com/opensave/opensave/testutil"
 )
 
@@ -203,9 +204,9 @@ func TestEmptiedFolder_AgainRightAfterItWasPutBack(t *testing.T) {
 
 // spoilNewest marks a device's newest snapshots as unreadable, until the one
 // left on top holds slot1.sav as want.
-func spoilNewest(t *testing.T, d *testutil.TestDaemon, gameID, want string) {
+func spoilNewest(t *testing.T, d *testutil.TestDaemon, gameID, branch, want string) {
 	t.Helper()
-	snaps, err := d.Daemon.Store.ListSnapshots(gameID, "main")
+	snaps, err := d.Daemon.Store.ListSnapshots(gameID, branch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,10 +244,41 @@ func emptiedAfterAnUnkeptSave(t *testing.T, gameID string, a *testutil.TestDaemo
 		}
 	}
 	testutil.SettleSync(t, gameID, all...)
-	spoilNewest(t, a, gameID, emptiedSave["slot1.sav"])
+	spoilNewest(t, a, gameID, "main", emptiedSave["slot1.sav"])
 	emptyFolder(t, a.SaveDir)
 	if !testutil.WaitFor(30*time.Second, func() bool { return emptiedState(t, a, gameID) != nil }) {
 		t.Fatal("waited for the emptied save to be asked about")
+	}
+}
+
+// The same where the last save came with a switch to another branch, made and
+// played on while this device was away. It forgets there what it held before,
+// and the save it can put back is from before.
+func TestEmptiedFolder_PutBackFromBeforeASwitch(t *testing.T) {
+	a, b, gameID := pairAndTrack(t, "Emptied After A Switch Game", emptiedSave)
+	testutil.SettleSync(t, gameID, a, b)
+	a.API(http.MethodPost, "/api/sync/pause", map[string]any{"untilRestart": true}, nil)
+	b.API(http.MethodPost, "/api/games/"+gameID+"/branch", map[string]any{"name": "second", "copyCurrentSave": true}, nil)
+	b.API(http.MethodPost, "/api/games/"+gameID+"/branch/switch", map[string]string{"name": "second"}, nil)
+	b.WriteSave("slot1.sav", "the last one")
+	a.API(http.MethodPost, "/api/sync/resume", nil, nil)
+	if !testutil.WaitFor(40*time.Second, func() bool { return a.ReadSave("slot1.sav") == "the last one" }) {
+		t.Fatal("waited for the switch to be followed")
+	}
+	time.Sleep(3 * time.Second) // for the snapshots of it
+	testutil.SettleSync(t, gameID, a, b)
+	spoilNewest(t, a, gameID, "second", emptiedSave["slot1.sav"])
+	emptyFolder(t, a.SaveDir)
+	if !testutil.WaitFor(30*time.Second, func() bool { return emptiedState(t, a, gameID) != nil }) {
+		t.Fatal("waited for the emptied save to be asked about")
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, nil)
+	testutil.WaitFor(20*time.Second, func() bool { return a.ReadSave("slot1.sav") == "the last one" })
+	syncBothWays(t, gameID, a, b)
+	for name, d := range map[string]*testutil.TestDaemon{"the emptied device": a, "the other device": b} {
+		if got := d.ReadSave("slot1.sav"); got != "the last one" {
+			t.Errorf("%s has %q", name, got)
+		}
 	}
 }
 
@@ -292,6 +324,46 @@ func TestEmptiedFolder_PutBackOlderThanTheOthersHave(t *testing.T) {
 		if !testutil.WaitFor(40*time.Second, func() bool { return d.ReadSave("slot1.sav") == "played on" }) {
 			t.Errorf("%s has %q after it was played on", name, d.ReadSave("slot1.sav"))
 		}
+	}
+}
+
+// A save made here, or gone back to, that the other device has never seen is
+// the last one: put back, it goes there.
+func TestEmptiedFolder_PutBackOneTheOtherHasNotSeen(t *testing.T) {
+	for name, want := range map[string]string{"played on": "played on alone", "gone back": emptiedSave["slot1.sav"]} {
+		t.Run(name, func(t *testing.T) {
+			a, b, gameID := pairAndTrack(t, "Emptied While Alone Game", emptiedSave)
+			testutil.SettleSync(t, gameID, a, b)
+			var first store.Snapshot
+			a.API(http.MethodPost, "/api/games/"+gameID+"/snapshot", map[string]string{"comment": "the first"}, &first)
+			if name == "gone back" {
+				a.WriteSave("slot1.sav", "a mistake")
+				if !testutil.WaitFor(40*time.Second, func() bool { return b.ReadSave("slot1.sav") == "a mistake" }) {
+					t.Fatal("waited for the second save to reach the other device")
+				}
+				testutil.SettleSync(t, gameID, a, b)
+			}
+			a.API(http.MethodPost, "/api/sync/pause", map[string]any{"untilRestart": true}, nil)
+			if name == "gone back" {
+				a.API(http.MethodPost, "/api/games/"+gameID+"/rollback", map[string]string{"snapshotId": first.ID}, nil)
+			} else {
+				a.WriteSave("slot1.sav", want)
+			}
+			time.Sleep(4 * time.Second) // for its snapshot
+			emptyFolder(t, a.SaveDir)
+			if !testutil.WaitFor(30*time.Second, func() bool { return emptiedState(t, a, gameID) != nil }) {
+				t.Fatal("waited for the emptied save to be asked about")
+			}
+			a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, nil)
+			a.API(http.MethodPost, "/api/sync/resume", nil, nil)
+			testutil.WaitFor(20*time.Second, func() bool { return b.ReadSave("slot1.sav") == want })
+			syncBothWays(t, gameID, a, b)
+			for where, d := range map[string]*testutil.TestDaemon{"the emptied device": a, "the other device": b} {
+				if got := d.ReadSave("slot1.sav"); got != want {
+					t.Errorf("%s has %q, want %q", where, got, want)
+				}
+			}
+		})
 	}
 }
 
