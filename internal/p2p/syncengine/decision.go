@@ -126,6 +126,21 @@ type Decision struct {
 	DirsToPush           []string
 	DirsToDeleteOnPeer   []string
 	DirsToDeleteLocally  []string
+
+	// HandsDeletions is whether there are files for the peer to delete, which
+	// it is given when it comes for this save (handover.go).
+	HandsDeletions bool
+
+	// OnlyPeerMoved is whether this side is at the very state both last agreed
+	// on, so that all of it was decided by what the peer changed since.
+	OnlyPeerMoved bool
+}
+
+func (d Decision) pullIntent() []pullIntent {
+	if d.OnlyPeerMoved {
+		return []pullIntent{pullOnlyPeerMoved}
+	}
+	return nil
 }
 
 // HasChanges reports whether anything at all needs to happen.
@@ -138,10 +153,18 @@ func (d Decision) HasChanges() bool {
 
 // HasPull / HasPush / HasDeletions mirror the JS result classification.
 func (d Decision) HasPull() bool { return len(d.FilesToPull) > 0 || len(d.DirsToPull) > 0 }
-func (d Decision) HasPush() bool { return len(d.FilesToPush) > 0 || len(d.DirsToPush) > 0 }
+func (d Decision) HasPush() bool {
+	return len(d.FilesToPush) > 0 || len(d.DirsToPush) > 0 || d.HandsDeletions
+}
 func (d Decision) HasDeletions() bool {
 	return len(d.FilesToDeleteOnPeer) > 0 || len(d.FilesToDeleteLocally) > 0 ||
 		len(d.DirsToDeleteOnPeer) > 0 || len(d.DirsToDeleteLocally) > 0
+}
+
+// OnlyPulls reports whether nothing is asked of the peer, so that this device
+// holds what the peer does once the decision is carried out.
+func (d Decision) OnlyPulls() bool {
+	return !d.HasPush() && len(d.FilesToDeleteOnPeer) == 0 && len(d.DirsToDeleteOnPeer) == 0
 }
 
 // Compute classifies every file and directory across both manifests using
@@ -181,8 +204,24 @@ func ComputeWithBase(local, remote delta.Manifest, lastSyncedFiles, lastSyncedDi
 //
 // A nil map is the old behaviour exactly.
 func ComputeWithDeletions(local, remote delta.Manifest, lastSyncedFiles, lastSyncedDirs map[string]struct{}, baseHash string, deleted map[string]DeletedRecord) Decision {
+	return compute(local, remote, lastSyncedFiles, lastSyncedDirs, baseHash, baseHash, deleted)
+}
+
+// compute is ComputeWithDeletions with the state last agreed on, and with the
+// hash of the side that has not changed a file since, which can be another
+// one (directionBase): that side lacks what a third device had it delete, and
+// the peer is to delete that too.
+func compute(local, remote delta.Manifest, lastSyncedFiles, lastSyncedDirs map[string]struct{}, agreed, baseHash string, deleted map[string]DeletedRecord) Decision {
 	var d Decision
 	localHash, remoteHash := local.ManifestHash(), remote.ManifestHash()
+	// Whether one of the two is at the very state both last agreed on, and
+	// only the other has moved. What that one lacks was not shared, then, and
+	// what the other lacks of it was deleted there, whatever the record of
+	// shared files says: it runs behind when a deletion came by way of a third
+	// device. A file written anew under the name of one just deleted read as
+	// deleted on the peer, and was deleted here.
+	onlyLocalMoved := agreed != "" && remoteHash == agreed && localHash != agreed
+	d.OnlyPeerMoved = agreed != "" && localHash == agreed && remoteHash != agreed
 
 	allFiles := map[string]struct{}{}
 	for p := range local.Files {
@@ -200,7 +239,12 @@ func ComputeWithDeletions(local, remote delta.Manifest, lastSyncedFiles, lastSyn
 		case hasRemote && !hasLocal:
 			rec, recorded := deleted[relPath]
 			_, synced := lastSyncedFiles[relPath]
-			if recorded && rec.Hash != remoteFile.Hash {
+			if d.OnlyPeerMoved {
+				d.FilesToPull = append(d.FilesToPull, relPath)
+			} else if onlyLocalMoved && synced {
+				// Whatever the record says it held when it was deleted.
+				d.FilesToDeleteOnPeer = append(d.FilesToDeleteOnPeer, relPath)
+			} else if recorded && rec.Hash != remoteFile.Hash {
 				// This device wrote down deleting the file, and what the peer
 				// holds now is NOT what was deleted: they changed it since, or
 				// wrote a new file under the same name. Their bytes are the
@@ -234,7 +278,7 @@ func ComputeWithDeletions(local, remote delta.Manifest, lastSyncedFiles, lastSyn
 			}
 
 		case hasLocal && !hasRemote:
-			if _, synced := lastSyncedFiles[relPath]; synced {
+			if _, synced := lastSyncedFiles[relPath]; synced && !onlyLocalMoved {
 				d.FilesToDeleteLocally = append(d.FilesToDeleteLocally, relPath)
 			} else {
 				d.FilesToPush = append(d.FilesToPush, relPath)
@@ -247,7 +291,7 @@ func ComputeWithDeletions(local, remote delta.Manifest, lastSyncedFiles, lastSyn
 				// peer is the only side that changed. A restored or touched
 				// copy of the base can have a later mtime; that is not an edit.
 				d.FilesToPull = append(d.FilesToPull, relPath)
-			case baseHash != "" && remoteHash == baseHash && localHash != baseHash:
+			case onlyLocalMoved:
 				d.FilesToPush = append(d.FilesToPush, relPath)
 			case remoteFile.MtimeMs > localFile.MtimeMs:
 				d.FilesToPull = append(d.FilesToPull, relPath)
@@ -295,13 +339,13 @@ func ComputeWithDeletions(local, remote delta.Manifest, lastSyncedFiles, lastSyn
 
 		switch {
 		case hasRemote && !hasLocal:
-			if _, synced := lastSyncedDirs[relDir]; synced {
+			if _, synced := lastSyncedDirs[relDir]; synced && !d.OnlyPeerMoved {
 				d.DirsToDeleteOnPeer = append(d.DirsToDeleteOnPeer, relDir)
 			} else {
 				d.DirsToPull = append(d.DirsToPull, relDir)
 			}
 		case hasLocal && !hasRemote:
-			if _, synced := lastSyncedDirs[relDir]; synced {
+			if _, synced := lastSyncedDirs[relDir]; synced && !onlyLocalMoved {
 				d.DirsToDeleteLocally = append(d.DirsToDeleteLocally, relDir)
 			} else {
 				d.DirsToPush = append(d.DirsToPush, relDir)

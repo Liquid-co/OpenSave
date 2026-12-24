@@ -230,6 +230,9 @@ func (s *Store) UnpairPeer(id string) error {
 	if _, err := tx.Exec(`DELETE FROM peer_notes WHERE peer_id = ?`, id); err != nil {
 		return fmt.Errorf("delete notes for peer %s: %w", id, err)
 	}
+	if _, err := tx.Exec(`DELETE FROM agreed_states WHERE peer_id = ?`, id); err != nil {
+		return fmt.Errorf("delete what was agreed with peer %s: %w", id, err)
+	}
 	// Offers this device never answered. An offer is a request to place a
 	// game so it can sync with the device that asked; once that device is
 	// unpaired there is nothing to sync it with, and leaving the row would

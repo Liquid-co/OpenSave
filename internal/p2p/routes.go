@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -892,6 +893,9 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 	if query.Held != "" {
 		resp.HeldYours = e.Sync.HeldState(game.ID, query.Held)
 	}
+	resp.Agreed = e.Sync.AgreedWith(game.ID, askingPeer)
+	resp.TakesDeletions = ServedProto() >= syncengine.ProtoMultiRoot // so that a test can answer as an older version
+	resp.ToDelete = e.Sync.ToDeleteBy(game.ID, askingPeer, manifest)
 	resp.SaveRecord = e.Sync.SaveRecordFor(game.ID, manifest, settled && rootsErr == nil && len(failures) == 0)
 	if latest, err := e.Snapshots.LatestSnapshot(gameID, ""); err == nil {
 		resp.LatestSnapshot = &syncengine.SnapshotInfo{ID: latest.ID, Timestamp: latest.Timestamp, Comment: latest.Comment}
@@ -951,6 +955,10 @@ func (e *Engine) handleBlocks(w http.ResponseWriter, r *http.Request) {
 	}
 
 	blocks, err := delta.ReadBlocks(fullPath, body.BlockIndices, body.BlockSize)
+	if os.IsNotExist(err) {
+		jsonError(w, http.StatusNotFound, syncengine.FileGoneMessage)
+		return
+	}
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, "read blocks failed: "+err.Error())
 		return
@@ -989,49 +997,73 @@ func (e *Engine) handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	peer, _ := e.requestPeer(r)
+	e.deleteForPeer(game.ID, body.Root, base, body.RelPath, peer)
+	jsonOK(w, map[string]any{"success": true})
+}
+
+// deleteForPeer removes a file, or an empty folder, from a save location
+// because another device asked for it. An unknown peer has no ID.
+func (e *Engine) deleteForPeer(gameID, root, base, relPath string, peer syncengine.Peer) {
 	// Resolved, not joined: this device's manifest advertises the agreed
 	// (composed) spelling, while the file on this disk may be stored
 	// decomposed — a macOS save. Joining the key verbatim would fail to
 	// find the very file this device just offered.
-	full := delta.LocalNameFor(base, body.RelPath)
+	full := delta.LocalNameFor(base, relPath)
 	_ = os.Chmod(full, 0o666)
 	deleting := time.Now()
-	if info, statErr := os.Stat(full); statErr == nil {
-		// What is removed is remembered, so a sync of this device's own that
-		// lands before the rest of the batch does not take it for a change
-		// made here (syncengine/peerdeleted.go).
-		var entry delta.FileEntry
-		if !info.IsDir() {
-			entry, _ = delta.FileEntryFor(full)
-		}
-		// Empty dirs only, for a folder, like rmdirSync.
-		// A change made at a peer's request, not by the game (owntouch).
-		owntouch.MarkRemoved(full)
-		if os.Remove(full) == nil && (info.IsDir() || entry.Hash != "") {
-			e.Sync.NotePeerDeletion(game.ID, body.Root, body.RelPath, entry, info.IsDir())
-			if peer, ok := e.requestPeer(r); ok && !info.IsDir() {
-				e.Sync.DeletionsShared(game.ID, body.Root, peer, map[string]string{body.RelPath: entry.Hash})
+	// Nobody reads the save between the deletion and the note of who asked.
+	deleted := e.Sync.Writing(gameID)
+	defer deleted()
+	info, err := os.Stat(full)
+	if err != nil {
+		return
+	}
+	// What is removed is remembered, so a sync of this device's own that
+	// lands before the rest of the batch does not take it for a change
+	// made here (syncengine/peerdeleted.go).
+	var entry delta.FileEntry
+	if !info.IsDir() {
+		entry, _ = delta.FileEntryFor(full)
+		// The game can have written it a moment ago, before the watcher took
+		// its snapshot, and the other device asked without knowing of it.
+		if kept, err := e.Store.IsContentCaptured(gameID, root, relPath, entry.Hash); err != nil || !kept {
+			if _, err := e.Snapshots.CreateBeforeReplacing(gameID, "before files were deleted for another device"); err != nil {
+				e.Log("warn", fmt.Sprintf("not deleting %s, which another device asked for: no snapshot holds it, and none could be taken: %v", relPath, err))
+				return
 			}
 		}
-		e.Log("info", fmt.Sprintf("peer-requested deletion applied: %s", body.RelPath))
-		asker := "another device"
-		if peer, ok := e.requestPeer(r); ok {
-			asker = peer.Name
-		}
-		e.Sync.NoteEmptiedByPeer(gameID, asker, deleting)
-
-		// This side just changed without running a sync, so nothing has
-		// updated its merge-base — it still describes a state that contains
-		// the file that was removed. A base behind both sides does not merely
-		// go stale, it manufactures conflicts: the next ordinary one-sided
-		// edit here reads as a two-way divergence and prompts on a save the
-		// peer never touched. Re-derive it now rather than waiting for some
-		// later sync to happen along and put it right.
-		if peer, ok := e.requestPeer(r); ok {
-			e.refreshLineageAfterDeletion(gameID, peer)
+	}
+	if info.IsDir() {
+		delta.ClearLeft(full)
+	}
+	// Empty dirs only, for a folder, like rmdirSync.
+	// A change made at a peer's request, not by the game (owntouch).
+	owntouch.MarkRemoved(full)
+	if os.Remove(full) == nil && (info.IsDir() || entry.Hash != "") {
+		e.Sync.NotePeerDeletion(gameID, root, relPath, entry, info.IsDir())
+		if peer.ID != "" && !info.IsDir() {
+			e.Sync.DeletionsShared(gameID, root, peer, map[string]string{relPath: entry.Hash})
 		}
 	}
-	jsonOK(w, map[string]any{"success": true})
+	deleted()
+	e.Log("info", fmt.Sprintf("peer-requested deletion applied: %s", relPath))
+	asker := "another device"
+	if peer.ID != "" {
+		asker = peer.Name
+	}
+	e.Sync.NoteEmptiedByPeer(gameID, asker, deleting)
+
+	// This side just changed without running a sync, so nothing has
+	// updated its merge-base — it still describes a state that contains
+	// the file that was removed. A base behind both sides does not merely
+	// go stale, it manufactures conflicts: the next ordinary one-sided
+	// edit here reads as a two-way divergence and prompts on a save the
+	// peer never touched. Re-derive it now rather than waiting for some
+	// later sync to happen along and put it right.
+	if peer.ID != "" {
+		e.refreshLineageAfterDeletion(gameID, peer)
+	}
 }
 
 // refreshLineageAfterDeletion re-reads the peer's manifest and re-records the
@@ -1058,11 +1090,12 @@ func (e *Engine) refreshLineageAfterDeletion(gameID string, peer syncengine.Peer
 	e.deleteRefresh[key] = false
 	e.deleteRefreshMu.Unlock()
 
-	e.GoSync(func(ctx context.Context) {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	e.GoSync(func(whole context.Context) {
+		ctx, cancel := context.WithTimeout(whole, 2*time.Minute)
 		defer cancel()
 		for {
 			e.Sync.RefreshLineage(ctx, gameID, peer)
+			e.passDeletionsOn(whole, gameID, key, peer)
 
 			e.deleteRefreshMu.Lock()
 			again := e.deleteRefresh[key]
@@ -1075,6 +1108,30 @@ func (e *Engine) refreshLineageAfterDeletion(gameID string, peer syncengine.Peer
 			e.deleteRefreshMu.Unlock()
 		}
 	})
+}
+
+// passDeletionsOn syncs a game with the other devices once the one that asked
+// for deletions here has no more to ask. They may not sync with that device,
+// and nothing else would tell them before the next routine check: the watcher
+// takes no notice of what OpenSave removed itself.
+func (e *Engine) passDeletionsOn(ctx context.Context, gameID, key string, asker syncengine.Peer) {
+	if !slices.ContainsFunc(e.OnlinePeers(), func(p syncengine.Peer) bool { return p.ID != asker.ID }) {
+		return
+	}
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(time.Second): // they come one request at a time
+	}
+	e.deleteRefreshMu.Lock()
+	more := e.deleteRefresh[key]
+	e.deleteRefreshMu.Unlock()
+	if more {
+		return // asked again after the next refresh
+	}
+	ctx, cancel := context.WithTimeout(syncengine.Automatic(ctx), 10*time.Minute)
+	defer cancel()
+	_, _ = e.SyncGame(ctx, gameID) // what stops it says so, or is not a failure
 }
 
 func (e *Engine) handleSyncEvent(w http.ResponseWriter, r *http.Request) {

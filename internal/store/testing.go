@@ -13,3 +13,19 @@ func (s *Store) ForgetPeerKeyForTest(peerID string) error {
 	_, err := s.db.Exec(`UPDATE peers SET public_key = '', auth_verified_ms = 0 WHERE id = ?`, peerID)
 	return err
 }
+
+// PutBackAgreementForTest puts back what this device last agreed on with a
+// peer about a game's save folder, as AgreementWith returned it: the report of
+// what they agreed on since was lost.
+//
+// Test-only. SetAgreedHash would record a new agreement on the old state,
+// later than the one the peer knows of.
+func (s *Store) PutBackAgreementForTest(gameID, peerID string, a Agreement) error {
+	if _, err := s.db.Exec(`UPDATE game_peer_sync_state SET agreed_hash = ? WHERE game_id = ? AND peer_id = ?`,
+		a.Hash, gameID, peerID); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`UPDATE agreed_states SET hash = ?, count = ?, seq = ? WHERE game_id = ? AND peer_id = ? AND root = ''`,
+		a.Hash, a.Count, a.seq, gameID, peerID)
+	return err
+}

@@ -1,0 +1,226 @@
+package syncengine
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/opensave/opensave/internal/delta"
+	"github.com/opensave/opensave/internal/store"
+)
+
+func TestLeftSince(t *testing.T) {
+	for _, c := range []struct {
+		name            string
+		agreed, base    string // by the peer's account, and by this device's
+		held            []string
+		current, before string
+	}{
+		{"nothing since", "x", "x", nil, "x", ""},
+		{"one more", "x", "x", []string{"y"}, "y", ""},
+		{"on the way to it", "x", "x", []string{"half", "y"}, "y", "half"},
+		{"put back to what was agreed on", "x", "x", []string{"y", "x"}, "x", "y"},
+		{"agreed on y since, which it has not recorded", "x", "y", []string{"half", "y", "z"}, "z", ""},
+		{"agreed on what it is at, which it has not recorded", "x", "y", []string{"half", "y"}, "y", ""},
+		{"agreed on something this device has no record of", "x", "never", []string{"y", "z"}, "z", "y"},
+	} {
+		got := leftSince(store.Agreement{Hash: c.agreed, Since: c.held}, c.base, c.current)
+		if want := []string{c.before}; c.before == "" && len(got) != 0 || c.before != "" && !slices.Equal(got, want) {
+			t.Errorf("%s: left %q, want %q", c.name, got, c.before)
+		}
+	}
+	if got := leftSince(store.Agreement{}, "x", "y"); len(got) != 0 {
+		t.Errorf("of a peer that says nothing: %q", got)
+	}
+}
+
+// Part-way through a change from another device, a save lacks what that change
+// deletes and has not got the rest. A third device tells from the state it was
+// at before, unless it has something of what was deleted itself.
+func TestWhoIsBehind_ADeletionAskedForByAThird(t *testing.T) {
+	m := func(files ...string) delta.Manifest {
+		out := delta.Manifest{Files: map[string]delta.FileEntry{}}
+		for _, f := range files {
+			out.Files[f[:1]] = delta.FileEntry{Hash: f}
+		}
+		return out
+	}
+	hash := func(m delta.Manifest) string { return m.RootHash(delta.PrimaryRoot) }
+	first, second := m("a1"), m("a1", "b1") // agreed on, and then taken by both
+	partWay, whole := m("a1"), m("a2")      // b deleted, and then a changed
+	partWay.Dirs = []string{"d"}            // not the very state agreed on
+	stillHasIt := m("a2", "b2")
+	// Two deletions, the first of them agreed on by both and b written anew
+	// since: only the second is still to be told from a change.
+	three := m("a1", "b1", "c1")
+	bAnew := m("a2", "b2")
+
+	for _, c := range []struct {
+		name  string
+		local delta.Manifest
+		asked []AskedToDelete
+		want  sideBehind
+	}{
+		{"it has the whole change", whole, []AskedToDelete{{hash(second), []string{"b"}}}, peerBehind},
+		{"it has gone on from the deleted file", stillHasIt, []AskedToDelete{{hash(second), []string{"b"}}}, unknownBehind},
+		{"it had the first of two deletions, and wrote that file anew", bAnew,
+			[]AskedToDelete{{hash(three), []string{"b", "c"}}, {hash(first), []string{"c"}}}, peerBehind},
+	} {
+		env := setupEngine(t)
+		for _, held := range []delta.Manifest{first, second, c.local} {
+			env.engine.noteHeld("game1", "", held)
+			if hash(held) == hash(first) {
+				_ = env.store.SetAgreedHash("game1", env.peer.ID, hash(first))
+			}
+		}
+		theirs := Agreed{store.Agreement{Hash: hash(first), Count: 1, Since: []string{hash(second), hash(partWay)}},
+			c.asked}
+		got := env.engine.whoIsBehind(t.Context(), "game1", env.peer, "", hash(first), c.local, partWay,
+			ManifestResponse{Agreed: map[string]Agreed{"": theirs}})
+		if got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// Deletions asked for by others are told apart from what the game does, one
+// by one, and a change of the game's ends that.
+func TestAskedToDelete(t *testing.T) {
+	env := setupEngine(t)
+	save := delta.Manifest{Files: map[string]delta.FileEntry{"a": {Hash: "1"}, "b": {Hash: "2"}, "c": {Hash: "3"}}}
+	env.engine.noteHeld("game1", "", save)
+	before := save.RootHash(delta.PrimaryRoot)
+	for i, p := range []string{"a", "b"} {
+		env.engine.noteGone("game1", "", p)
+		env.engine.noteHeld("game1", "", save) // read before it went
+		delete(save.Files, p)
+		env.engine.noteHeld("game1", "", save)
+		got := env.engine.askedToDelete("game1", "")
+		if len(got) != i+1 || got[0].Before != before || !slices.Equal(got[0].Lost, []string{"a", "b"}[:i+1]) ||
+			!slices.Equal(got[i].Lost, []string{p}) {
+			t.Errorf("after %s: %+v", p, got)
+		}
+	}
+	save.Files["c"] = delta.FileEntry{Hash: "4"}
+	env.engine.noteHeld("game1", "", save)
+	if got := env.engine.askedToDelete("game1", ""); len(got) != 0 {
+		t.Errorf("after the game saved: %+v", got)
+	}
+}
+
+// This device went back to a save from before, and the peer is still at a
+// state on the way there from the one after it. The save record says the
+// peer's was made after the snapshot this device is at, as it was: the restore
+// was undone. The states the two have held know better, and are asked first.
+func TestSync_TheStatesHeldAreAskedBeforeTheSaveRecord(t *testing.T) {
+	r := setupRecord(t) // at v1, by its record the snapshot of it
+	st, first := r.store, r.manifest(r.localDir).ManifestHash()
+	write(t, r.remoteDir, "slot2.sav", "x")
+	onTheWay := r.manifest(r.remoteDir).ManifestHash()
+	write(t, r.remoteDir, "slot1.sav", "v2")
+	agreed := r.manifest(r.remoteDir).ManifestHash()
+	if err := os.Remove(filepath.Join(r.remoteDir, "slot1.sav")); err != nil {
+		t.Fatal(err)
+	}
+	for _, hash := range []string{first, agreed} {
+		if err := st.NoteHeld("game1", "", hash); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.SetAgreedHash("game1", r.peer.ID, agreed); err != nil {
+		t.Fatal(err)
+	}
+	for _, hash := range []string{onTheWay, first} {
+		if err := st.NoteHeld("game1", "", hash); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.transport.agreed = map[string]Agreed{"": {Agreement: store.Agreement{Hash: agreed, Count: 1, Since: []string{onTheWay}}}}
+	r.transport.record = &SaveRecord{Snapshot: "snap_9000000000000", Chain: []string{r.snap.ID, "snap_9000000000000"}}
+
+	if _, err := r.engine.SyncWithPeer(context.Background(), "game1", r.peer); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.manifest(r.localDir).ManifestHash(); got != first {
+		t.Error("the save gone back to was replaced by one it had left")
+	}
+	if r.transport.pullTriggers == 0 {
+		t.Error("the peer was not asked to take the save gone back to")
+	}
+}
+
+// The peer took a file and deleted it again, and is back at the save this
+// device never left. A third device that still has the file is behind.
+func TestSync_InSyncTakesOverHowThePeerCameToTheSave(t *testing.T) {
+	env := setupEngine(t)
+	write(t, env.localDir, "slot1.sav", "v1")
+	write(t, env.remoteDir, "slot1.sav", "v1")
+	same := mustManifest(t, env.localDir).ManifestHash()
+	if err := env.store.NoteHeld("game1", "", same); err != nil {
+		t.Fatal(err)
+	}
+	for _, peer := range []string{env.peer.ID, "third"} {
+		if err := env.store.SetAgreedHash("game1", peer, same); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env.transport.agreed = map[string]Agreed{"": {Agreement: store.Agreement{Hash: same, Count: 1, Since: []string{"with the file", same}}}}
+	if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.store.AgreementWith("game1", "third", "").Since; !slices.Equal(got, []string{"with the file", same}) {
+		t.Errorf("since the agreement with the third device: %q", got)
+	}
+	if got := env.store.AgreementWith("game1", env.peer.ID, "").Since; len(got) != 0 {
+		t.Errorf("since the agreement with the peer, just made: %q", got)
+	}
+}
+
+// The peer is part-way through deletions this device asked for: a state only
+// the peer has held. It then takes the save here and is played on, before its
+// report arrives.
+func TestSync_AfterAStateOnlyThePeerHasHeld(t *testing.T) {
+	env := setupEngine(t)
+	for _, dir := range []string{env.localDir, env.remoteDir} {
+		for _, f := range []string{"a.sav", "gone1.sav", "gone2.sav"} {
+			write(t, dir, f, "one")
+		}
+	}
+	sync := func(want string) {
+		t.Helper()
+		res, err := env.engine.SyncWithPeer(t.Context(), "game1", env.peer)
+		if err != nil || res.Status != want {
+			t.Fatalf("got %+v, %v, want %s", res, err, want)
+		}
+	}
+	remove := func(dir, f string) {
+		t.Helper()
+		if err := os.Remove(filepath.Join(dir, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync("in_sync")
+	env.transport.takesDeletions = true
+	first := env.store.AgreementWith("game1", env.peer.ID, "")
+
+	remove(env.localDir, "gone1.sav")
+	remove(env.localDir, "gone2.sav")
+	write(t, env.localDir, "a.sav", "two")
+	remove(env.remoteDir, "gone1.sav")
+	env.transport.agreed = map[string]Agreed{"": {
+		Agreement: store.Agreement{Hash: first.Hash, Count: first.Count, Since: []string{manifestIn(t, env.remoteDir).ManifestHash()}},
+		Asked:     []AskedToDelete{{Before: first.Hash, Lost: []string{"gone1.sav"}}},
+	}}
+	sync("triggered_peer_pull")
+	here, now := manifestIn(t, env.localDir).ManifestHash(), env.store.AgreementWith("game1", env.peer.ID, "")
+	if now.Hash != manifestIn(t, env.remoteDir).ManifestHash() || !slices.Equal(now.Since, []string{here}) {
+		t.Errorf("agreed on %+v, want the peer's save, and %s held since", now, here)
+	}
+
+	remove(env.remoteDir, "gone2.sav")
+	write(t, env.remoteDir, "a.sav", "three")
+	env.transport.agreed = map[string]Agreed{"": {Agreement: store.Agreement{Hash: here, Count: now.Count + 1, Since: []string{manifestIn(t, env.remoteDir).ManifestHash()}}}}
+	sync("updated")
+}

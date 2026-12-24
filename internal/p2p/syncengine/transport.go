@@ -66,6 +66,18 @@ type ManifestResponse struct {
 	// asker's files (heldstate.go). Absent from a peer that predates it.
 	HeldYours bool `json:"heldYours,omitempty"`
 
+	// Agreed is what the responder last agreed on with the asker, by location,
+	// and the states it has held since (behind.go). Absent from a peer that
+	// predates it.
+	Agreed map[string]Agreed `json:"agreed,omitempty"`
+
+	// TakesDeletions says the responder can be given the files it is to delete
+	// with the save, in ToDelete, by location, when it asks for it
+	// (handover.go). Absent from a peer that predates it, which is sent a
+	// request for each.
+	TakesDeletions bool                `json:"takesDeletions,omitempty"`
+	ToDelete       map[string]ToDelete `json:"toDelete,omitempty"`
+
 	// NewFolders lists the locations the responder keeps in another folder than
 	// when the two last synced (newfolder.go), "" being the main one. Only an
 	// asker with no agreement of its own is told; any other is served nothing

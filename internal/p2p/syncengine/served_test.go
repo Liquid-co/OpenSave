@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/opensave/opensave/internal/delta"
+	"github.com/opensave/opensave/internal/store"
 )
 
 // halfWrittenPull sets up the case served.go exists for: both devices agreed
@@ -83,7 +84,7 @@ func TestServed_ARecordFromBeforeALaterAgreementIsIgnored(t *testing.T) {
 	// Some later agreement, on a state neither side holds now.
 	_ = env.store.SetAgreedHash("game1", env.peer.ID, "a-later-agreement")
 
-	if env.engine.servedUnderBase("game1", env.peer.ID, mustManifest(t, env.remoteDir).ManifestHash(), "a-later-agreement") {
+	if env.engine.servedUnderBase("game1", env.peer.ID, mustManifest(t, env.remoteDir).ManifestHash(), store.Agreement{Hash: "a-later-agreement"}) {
 		t.Fatal("a state served under an earlier base was accepted under a later one")
 	}
 	res, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer)
@@ -101,20 +102,43 @@ func TestServed_RecordsArePerPeerAndBounded(t *testing.T) {
 		return delta.Manifest{Files: map[string]delta.FileEntry{"a": {Hash: content}}}
 	}
 	env.engine.NoteServed("game1", "", m("nobody")) // an unidentified asker records nothing
-	if env.engine.servedUnderBase("game1", "", m("nobody").ManifestHash(), "") {
+	if env.engine.servedUnderBase("game1", "", m("nobody").ManifestHash(), store.Agreement{}) {
 		t.Error("a state served to nobody in particular was recorded")
 	}
 	env.engine.NoteServed("game1", "peer-a", m("x"))
-	if env.engine.servedUnderBase("game1", "peer-b", m("x").ManifestHash(), "") {
+	if env.engine.servedUnderBase("game1", "peer-b", m("x").ManifestHash(), store.Agreement{}) {
 		t.Error("a state served to one peer counted for another")
 	}
 	for i := 0; i < servedKeep+5; i++ {
 		env.engine.NoteServed("game1", "peer-a", m(string(rune('A'+i))))
 	}
-	if env.engine.servedUnderBase("game1", "peer-a", m("x").ManifestHash(), "") {
+	if env.engine.servedUnderBase("game1", "peer-a", m("x").ManifestHash(), store.Agreement{}) {
 		t.Error("more states were kept than servedKeep")
 	}
-	if !env.engine.servedUnderBase("game1", "peer-a", m(string(rune('A'+servedKeep+4))).ManifestHash(), "") {
+	if !env.engine.servedUnderBase("game1", "peer-a", m(string(rune('A'+servedKeep+4))).ManifestHash(), store.Agreement{}) {
 		t.Error("the latest state served was not kept")
+	}
+}
+
+// The two were at one save, went on to another, and came back. That this
+// device served the other in between, under the same base, says nothing about
+// the peer holding it again now: it was put back there.
+func TestServed_NotUnderAnEarlierAgreementOnTheSameState(t *testing.T) {
+	env := setupEngine(t)
+	st, other := env.store, delta.Manifest{Files: map[string]delta.FileEntry{"a": {Hash: "between"}}}
+	agree := func(hash string) store.Agreement {
+		if err := st.SetAgreedHash("game1", env.peer.ID, hash); err != nil {
+			t.Fatal(err)
+		}
+		return st.AgreementWith("game1", env.peer.ID, "")
+	}
+	first := agree("first")
+	env.engine.NoteServed("game1", env.peer.ID, other)
+	if !env.engine.servedUnderBase("game1", env.peer.ID, other.ManifestHash(), first) {
+		t.Fatal("setup: not noted")
+	}
+	agree(other.ManifestHash())
+	if env.engine.servedUnderBase("game1", env.peer.ID, other.ManifestHash(), agree("first")) {
+		t.Error("counts though the two have agreed on other states since")
 	}
 }

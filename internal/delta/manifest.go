@@ -50,9 +50,10 @@ func NeverSynced(rel string) bool {
 }
 
 // staleTmpAge is how old a leftover TmpSuffix file must be before the
-// manifest walk garbage-collects it. Generous enough that a patch actively
-// writing its temp file is never deleted out from under it.
-const staleTmpAge = 15 * time.Minute
+// manifest walk garbage-collects it. Generous enough that what has arrived of a
+// large save is still there when the computer is switched on the next day
+// (PatchWriter.Leave).
+const staleTmpAge = 24 * time.Hour
 
 const (
 	defaultBlockSize = 64 * 1024
@@ -409,7 +410,7 @@ func buildManifest(root string) (Manifest, error) {
 		// real save file. Exclude it, and garbage-collect it once it's
 		// clearly abandoned (old enough that no live patch still owns it).
 		if strings.HasSuffix(rel, TmpSuffix) {
-			if time.Since(walkInfo.ModTime()) > staleTmpAge {
+			if _, live := rebuilding.Load(path); !live && time.Since(walkInfo.ModTime()) > staleTmpAge {
 				_ = os.Remove(path)
 			}
 			return nil

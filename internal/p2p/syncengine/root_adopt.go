@@ -99,17 +99,22 @@ func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Ga
 		if current.ManifestHash() != before.ManifestHash() {
 			return fmt.Errorf("%q location changed after protective snapshot; retry resolution", root.Name)
 		}
+		if err := e.waitUntilFree(root, decision.FilesToPull, decision.FilesToDeleteLocally); err != nil {
+			return err
+		}
 		// No deletion or update ever reaches the chosen peer or primary root.
 		e.createPulledDirsIn(gameID, root, decision.DirsToPull, pullAdoptRemote)
 		if len(decision.FilesToPull) > 0 {
 			rootResp := ManifestResponse{Manifest: remote, Proto: remoteData.Proto,
 				ActiveBranch: remoteData.ActiveBranch}
 			if err := e.pullFiles(ctx, peer, gameID, game, root, local, rootResp,
-				decision.FilesToPull, pullAdoptRemote); err != nil {
+				decision.FilesToPull, nil, pullAdoptRemote); err != nil {
 				return fmt.Errorf("pull selected peer version: %w", err)
 			}
 		}
-		e.applyLocalDeletions(gameID, root, decision)
+		if err := e.applyLocalDeletions(gameID, root, current, decision); err != nil {
+			return err
+		}
 		// Normal pull and deletion helpers may skip files. Never claim
 		// success when the resulting filtered contents differ from choice.
 		delta.InvalidateRoot(root.Path)

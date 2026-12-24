@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+
+	"github.com/opensave/opensave/internal/delta"
 )
 
 // A transfer that stops part-way must never turn into deletions.
@@ -53,14 +55,19 @@ func interruptedThenResumed(t *testing.T, env *engineEnv, total, stopAfter int) 
 	env.transport.onFetchBlocks = nil
 	cancel()
 
-	got := countFiles(t, env.localDir)
-	if got == 0 || got >= total {
-		t.Fatalf("setup: after the interruption this side has %d of %d files; want a partial copy", got, total)
+	// Nothing of it is in the save, and what had arrived is not fetched again.
+	if m, err := delta.BuildManifest(env.localDir); err != nil || len(m.Files) != 0 {
+		t.Fatalf("after the interruption the save here holds %d files (%v), want none", len(m.Files), err)
 	}
+	fetched.Store(0)
+	env.transport.onFetchBlocks = func() { fetched.Add(1) }
 
 	// Resume. Nothing may be deleted anywhere, and everything must arrive.
 	if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
 		t.Fatalf("resumed sync: %v", err)
+	}
+	if n := fetched.Load(); n > int64(total-stopAfter+1) {
+		t.Errorf("fetched %d files after resuming, of the %d that were missing", n, total-stopAfter)
 	}
 	if len(env.transport.deletedOnPeer) > 0 {
 		t.Fatalf("the partial copy was propagated as %d deletions on the peer, e.g. %s",
@@ -77,6 +84,20 @@ func interruptedThenResumed(t *testing.T, env *engineEnv, total, stopAfter int) 
 func TestPartialPull_InterruptedThenResumed(t *testing.T) {
 	env := setupEngine(t)
 	interruptedThenResumed(t, env, 200, 60)
+}
+
+// A copy that is part of the save all the same: the app was closed while the
+// files were being put in place, or it is an older version's.
+func TestPartialCopy_NeverReadAsDeletions(t *testing.T) {
+	env := setupEngine(t)
+	writeSmallFiles(t, env.remoteDir, 200)
+	writeSmallFiles(t, env.localDir, 60)
+	if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
+		t.Fatal(err)
+	}
+	if here, there := countFiles(t, env.localDir), countFiles(t, env.remoteDir); here != 200 || there != 200 {
+		t.Fatalf("%d files here and %d there, want all 200 on both", here, there)
+	}
 }
 
 // The other side of the same situation: this device has everything, the peer

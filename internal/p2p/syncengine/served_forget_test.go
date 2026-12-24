@@ -18,7 +18,7 @@ func TestForgetServed_ForgetsOnlyThatGame(t *testing.T) {
 	e := env.engine
 	e.NoteServed("game1", env.peer.ID, m)
 	e.NoteServed("game10", env.peer.ID, m)
-	base := e.Store.GetAgreedHash("game1", env.peer.ID)
+	base := e.Store.AgreementWith("game1", env.peer.ID, "")
 	if !e.servedUnderBase("game1", env.peer.ID, m.ManifestHash(), base) {
 		t.Fatal("setup: the served state was not recorded")
 	}
@@ -28,7 +28,7 @@ func TestForgetServed_ForgetsOnlyThatGame(t *testing.T) {
 	if e.servedUnderBase("game1", env.peer.ID, m.ManifestHash(), base) {
 		t.Error("a state served before the untrack is still remembered")
 	}
-	if !e.servedUnderBase("game10", env.peer.ID, m.ManifestHash(), e.Store.GetAgreedHash("game10", env.peer.ID)) {
+	if !e.servedUnderBase("game10", env.peer.ID, m.ManifestHash(), e.Store.AgreementWith("game10", env.peer.ID, "")) {
 		t.Error("forgetting game1 also forgot game10")
 	}
 }

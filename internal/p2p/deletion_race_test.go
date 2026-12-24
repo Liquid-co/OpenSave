@@ -268,3 +268,28 @@ func TestAChangeOfBsOwnAmongPeerDeletionsIsStillAConflict(t *testing.T) {
 		t.Errorf("B changed slot3.sav and A deleted files: sync = %q, want a conflict", res.Status)
 	}
 }
+
+// What the game wrote a moment ago is in no snapshot yet, and the device that
+// asks for the file to be deleted has not seen it. It is kept first.
+func TestAFileJustWrittenIsKeptBeforeAPeerDeletesIt(t *testing.T) {
+	f := newRaceFixture(t, false)
+	if _, err := f.e.Snapshots.Create(f.gameID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	f.deleteRequest(t, "slot2.sav", "") // in the snapshot: no other is taken
+	if snaps, err := f.s.ListSnapshots(f.gameID, "main"); err != nil || len(snaps) != 1 {
+		t.Fatalf("%d snapshots, %v, want the one there was", len(snaps), err)
+	}
+	writeFile(t, filepath.Join(f.bDir, "slot1.sav"), "just played")
+	entry, err := delta.HashFile(filepath.Join(f.bDir, "slot1.sav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.deleteRequest(t, "slot1.sav", "")
+	if f.has(f.bDir, "slot1.sav") {
+		t.Error("the file is still there")
+	}
+	if kept, err := f.s.IsContentCaptured(f.gameID, "", "slot1.sav", entry.Hash); err != nil || !kept {
+		t.Errorf("what the game had just written is in no snapshot (%v)", err)
+	}
+}

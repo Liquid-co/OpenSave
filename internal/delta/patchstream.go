@@ -1,6 +1,7 @@
 package delta
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
@@ -19,6 +20,10 @@ import (
 // Blocks land at their own offset via WriteAt, so they may arrive in any
 // order and from any number of goroutines at once. That is what lets the
 // fetcher pipeline requests instead of collecting them.
+//
+// Nothing of the save is touched, no folder of it made either, until Place:
+// a sync rebuilds every file of a save this way first, and puts them in place
+// together.
 type PatchWriter struct {
 	filePath  string
 	tmpPath   string
@@ -36,35 +41,50 @@ type PatchWriter struct {
 	written  map[int]bool
 	firstErr error
 	closed   bool
+	placed   bool
+}
+
+// rebuilding is the temp files being written now or waiting to be put in
+// place. The manifest walk clears old ones away, and a large save over a slow
+// connection is older than that before the last of its files is here.
+var rebuilding sync.Map
+
+// tempFor is where a file is rebuilt: beside it, or while its folder is not
+// there, in the nearest one that is.
+func tempFor(filePath string) string {
+	dir := filepath.Dir(filePath)
+	for in := dir; in != filepath.Dir(in); in = filepath.Dir(in) {
+		if _, err := os.Stat(in); err != nil {
+			continue
+		}
+		if in == dir {
+			break
+		}
+		return filepath.Join(in, fmt.Sprintf(".%x", sha256.Sum256([]byte(filePath)))[:17]+TmpSuffix)
+	}
+	return filePath + TmpSuffix
 }
 
 // NewPatchWriter opens the temp file that filePath will be rebuilt into and
 // sizes it up front, so out-of-order blocks can be written at their offsets.
 func NewPatchWriter(filePath string, remoteEntry FileEntry) (*PatchWriter, error) {
-	if err := os.MkdirAll(filepath.Dir(filePath), 0o777); err != nil {
-		return nil, fmt.Errorf("create parent dir: %w", err)
-	}
-	// Read-only save files must not fail the write, same as PatchFile.
-	clearReadOnlyIfSet(filePath)
-
 	blockSize := int64(remoteEntry.BlockSize)
 	if blockSize <= 0 {
 		blockSize = defaultBlockSize
 	}
 
-	var size int64
-	for _, b := range remoteEntry.Blocks {
-		size += int64(b.Length)
-	}
-
-	tmpPath := filePath + TmpSuffix
+	size := sizeOfBlocks(remoteEntry)
+	tmpPath := tempFor(filePath)
+	rebuilding.Store(tmpPath, true) // written over what an earlier one left (Leave)
 	out, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o666)
 	if err != nil {
+		rebuilding.Delete(tmpPath)
 		return nil, fmt.Errorf("create temp file: %w", err)
 	}
 	if err := out.Truncate(size); err != nil {
 		out.Close()
 		removeWithRetry(tmpPath)
+		rebuilding.Delete(tmpPath)
 		return nil, fmt.Errorf("size temp file: %w", err)
 	}
 
@@ -77,6 +97,59 @@ func NewPatchWriter(filePath string, remoteEntry FileEntry) (*PatchWriter, error
 		size:      size,
 		written:   make(map[int]bool, len(remoteEntry.Blocks)),
 	}, nil
+}
+
+func sizeOfBlocks(entry FileEntry) (size int64) {
+	for _, b := range entry.Blocks {
+		size += int64(b.Length)
+	}
+	return size
+}
+
+// Rebuilt is a file with these contents that an earlier attempt finished and
+// left (Leave), ready for Place, or nil: a large save over a bad connection
+// need not start over every time it breaks off.
+func Rebuilt(filePath string, entry FileEntry) *PatchWriter {
+	tmpPath := tempFor(filePath)
+	info, err := os.Stat(tmpPath)
+	if err != nil || info.Size() != sizeOfBlocks(entry) {
+		return nil
+	}
+	if _, live := rebuilding.LoadOrStore(tmpPath, true); live {
+		return nil
+	}
+	if hash, err := hashFileWhole(tmpPath); err != nil || hash != entry.Hash {
+		rebuilding.Delete(tmpPath)
+		return nil
+	}
+	return &PatchWriter{filePath: filePath, tmpPath: tmpPath, entry: entry, closed: true}
+}
+
+// Leave leaves a finished file that was not put in place for the next attempt
+// (Rebuilt). The manifest walk clears it away if there is none for a while.
+//
+// It returns what is left, "" if nothing is, for RemoveLeft.
+func (w *PatchWriter) Leave() string {
+	if _, live := rebuilding.LoadAndDelete(w.tmpPath); !live || w.placed {
+		return ""
+	}
+	return w.tmpPath
+}
+
+// RemoveLeft removes a file that Leave left and nobody has come back for.
+func RemoveLeft(tmpPath string) {
+	if _, live := rebuilding.Load(tmpPath); !live {
+		_ = os.Remove(tmpPath)
+	}
+}
+
+// ClearLeft removes what is left in a folder that is itself to be removed,
+// which a folder holding a file cannot be.
+func ClearLeft(dir string) {
+	left, _ := filepath.Glob(filepath.Join(dir, "*"+TmpSuffix))
+	for _, p := range left {
+		RemoveLeft(p)
+	}
 }
 
 // SeedUnchanged copies every block that isn't being fetched from the existing
@@ -148,10 +221,17 @@ func (w *PatchWriter) fail(err error) error {
 	return err
 }
 
-// Commit verifies the rebuilt file against the manifest's whole-file hash and
-// only then atomically replaces the original. A failed check leaves the
-// existing save untouched.
+// Commit is Finish and Place in one.
 func (w *PatchWriter) Commit() error {
+	if err := w.Finish(); err != nil {
+		return err
+	}
+	return w.Place()
+}
+
+// Finish verifies the rebuilt file against the manifest's whole-file hash and
+// leaves it ready to be put in place. The existing save is not touched.
+func (w *PatchWriter) Finish() error {
 	w.mu.Lock()
 	if w.firstErr != nil {
 		err := w.firstErr
@@ -194,20 +274,34 @@ func (w *PatchWriter) Commit() error {
 		return fmt.Errorf("patch integrity check failed for %s: expected %s got %s",
 			w.filePath, w.entry.Hash, gotHash)
 	}
-
-	clearReadOnlyIfSet(w.tmpPath)
-	if err := replaceWithRetry(w.tmpPath, w.filePath); err != nil {
-		removeWithRetry(w.tmpPath)
-		return fmt.Errorf("finalize patched file: %w", err)
-	}
 	return nil
 }
 
-// Abort discards the partial reconstruction. Safe to call more than once, and
-// safe to defer alongside Commit.
+// Place atomically replaces the original with the file Finish left ready.
+func (w *PatchWriter) Place() error {
+	if err := os.MkdirAll(filepath.Dir(w.filePath), 0o777); err != nil {
+		w.Abort()
+		return fmt.Errorf("create parent dir: %w", err)
+	}
+	clearReadOnlyIfSet(w.tmpPath)
+	if err := replaceWithRetry(w.tmpPath, w.filePath); err != nil {
+		w.Abort()
+		return fmt.Errorf("finalize patched file: %w", err)
+	}
+	w.placed = true
+	rebuilding.Delete(w.tmpPath)
+	return nil
+}
+
+// Abort discards the reconstruction, unless it is in place already. Safe to
+// call more than once, and safe to defer alongside Commit.
 func (w *PatchWriter) Abort() {
+	if w.placed {
+		return
+	}
 	_ = w.close()
 	removeWithRetry(w.tmpPath)
+	rebuilding.Delete(w.tmpPath)
 }
 
 func (w *PatchWriter) close() error {

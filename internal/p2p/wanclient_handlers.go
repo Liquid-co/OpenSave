@@ -745,6 +745,13 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 	if query.Held != "" && w.engine.Sync.HeldState(game.ID, query.Held) {
 		resp["heldYours"] = true
 	}
+	if agreed := w.engine.Sync.AgreedWith(game.ID, peerID); len(agreed) > 0 {
+		resp["agreed"] = agreed
+	}
+	resp["takesDeletions"] = ServedProto() >= syncengine.ProtoMultiRoot
+	if gone := w.engine.Sync.ToDeleteBy(game.ID, peerID, manifest); len(gone) > 0 {
+		resp["toDelete"] = gone
+	}
 	// The relay carries the main save folder only, so a game with others is
 	// described in part.
 	extra, rootsErr := w.engine.Store.GameRootPaths(game.ID)
@@ -788,6 +795,9 @@ func (w *WanClient) serveBlocks(route string, rawBody json.RawMessage) (int, any
 		fullPath = game.SavePath
 	}
 	blocks, err := delta.ReadBlocks(fullPath, body.BlockIndices, body.BlockSize)
+	if os.IsNotExist(err) {
+		return 404, map[string]string{"error": syncengine.FileGoneMessage}
+	}
 	if err != nil {
 		return 500, map[string]string{"error": err.Error()}
 	}
@@ -822,38 +832,11 @@ func (w *WanClient) serveDeleteFile(route string, rawBody json.RawMessage, fromP
 	if !delta.IsSafePath(game.SavePath, body.RelPath) {
 		return 403, map[string]string{"error": "invalid path"}
 	}
-	// Resolved, not joined: this device's manifest advertises the agreed
-	// (composed) spelling, while the file on this disk may be stored
-	// decomposed — a macOS save. Joining the key verbatim would fail to
-	// find the very file this device just offered.
-	full := delta.LocalNameFor(game.SavePath, body.RelPath)
-	_ = os.Chmod(full, 0o666)
-	deleting := time.Now()
-	// Remembered as on the LAN route (syncengine/peerdeleted.go).
-	var entry delta.FileEntry
-	info, statErr := os.Stat(full)
-	if statErr == nil && !info.IsDir() {
-		entry, _ = delta.FileEntryFor(full)
+	var peer syncengine.Peer
+	if p, err := w.engine.Store.GetPeer(fromPeerID); err == nil {
+		peer = syncengine.Peer{ID: p.ID, Name: p.Name, Address: p.Address, Port: p.Port, IsWan: p.Address == "relay"}
 	}
-	if os.Remove(full) == nil {
-		if statErr == nil && (info.IsDir() || entry.Hash != "") {
-			w.engine.Sync.NotePeerDeletion(game.ID, "", body.RelPath, entry, info.IsDir())
-			if !info.IsDir() {
-				w.engine.Sync.DeletionsShared(game.ID, "", syncengine.Peer{ID: fromPeerID}, map[string]string{body.RelPath: entry.Hash})
-			}
-		}
-		asker := "another device"
-		if peer, err := w.engine.Store.GetPeer(fromPeerID); err == nil {
-			asker = peer.Name
-		}
-		w.engine.Sync.NoteEmptiedByPeer(gameID, asker, deleting)
-	}
-
-	if peer, pErr := w.engine.Store.GetPeer(fromPeerID); pErr == nil {
-		w.engine.refreshLineageAfterDeletion(gameID, syncengine.Peer{
-			ID: peer.ID, Name: peer.Name, Address: peer.Address, Port: peer.Port,
-		})
-	}
+	w.engine.deleteForPeer(game.ID, "", game.SavePath, body.RelPath, peer)
 	return 200, map[string]any{"success": true}
 }
 

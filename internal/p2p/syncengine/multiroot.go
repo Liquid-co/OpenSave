@@ -118,6 +118,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	unfilteredLocal, unfilteredRemote := local, remote
 	local = filterManifest(local, rules)
 	remote = filterManifest(remote, rules)
+	e.noteHeld(gameID, sr.root.Name, local) // behind.go
 
 	// One file here and a folder holding other files there, or the other way
 	// round: nothing is written, and it is said (shape.go).
@@ -227,6 +228,17 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 			base = remote.RootHash(delta.PrimaryRoot)
 		}
 	}
+	// As for the main folder: a copy taken from a third device (behind.go).
+	judged := e.unchangedButForPeerDeletions(gameID, peer.ID, sr.root.Name, local, base)
+	lastSyncMs := e.lastSyncMsOf(gameID, peer.ID, sr.root.Name)
+	if side := e.whoIsBehind(ctx, gameID, peer, sr.root.Name, base, local, remote, remoteData); side != unknownBehind {
+		base = e.bankBehind(gameID, peer, sr.root.Name, side, local, remote)
+		judged = local
+		if fileList, dirList, err = e.Store.GetSyncStateForRoot(gameID, peer.ID, sr.root.Name); err != nil {
+			return false, err
+		}
+		lineageFiles, lineageDirs = filterLineage(toSet(fileList), rules), filterLineage(toSet(dirList), rules)
+	}
 	// And the deletions this device recorded in this location, as the main
 	// folder uses them (see SyncWithPeer): a recorded deletion does not depend
 	// on the lineage surviving, and is acted on only while the peer's copy is
@@ -237,14 +249,16 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 			delete(deleted, path)
 		}
 	}
-	judged := e.unchangedButForPeerDeletions(gameID, sr.root.Name, local, base)
-	decision := ComputeWithDeletions(local, remote, lineageFiles, lineageDirs, directionBase(base, judged, local), deleted)
+	shared, sharedDirs := e.withToDelete(gameID, sr.root.Name, peer, local, remoteData, lineageFiles, lineageDirs) // handover.go
+	decision := compute(local, remote, shared, sharedDirs, base, directionBase(base, judged, local), deleted)
 	if !decision.HasChanges() {
 		e.persistRootLineage(gameID, peer.ID, sr.root.Name, local, remote)
+		e.clearLeft(gameID, sr.root.Name, peer.ID)
+		e.noteTaken(gameID, sr.root.Name, base, remote, remoteData) // as for the main folder
 		_ = e.Store.SetAgreedHashForRoot(gameID, peer.ID, sr.root.Name, local.RootHash(delta.PrimaryRoot))
 		return true, nil
 	}
-	if DetectConflict(judged, remote, e.lastSyncMsOf(gameID, peer.ID, sr.root.Name), base) &&
+	if DetectConflict(judged, remote, lastSyncMs, base) &&
 		!OnlyBehind(judged, remote, lineageFiles) {
 		if e.declineAsBefore(gameID, peer, sr.root.Name, local, remote, remoteData) ||
 			remoteData.askedAlready(sr.root.Name, local.RootHash(delta.PrimaryRoot)) {
@@ -299,29 +313,53 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 		}
 	}
 	handedOverDeletion := e.handOverEmptying(gameID, peer, local.Files, &decision)
+	e.handOver(gameID, sr.root.Name, peer, remote, remoteData, &decision)
 
 	// Held across the whole apply, as for the main folder: from the first
 	// deletion to the last pull this location is a mixture nobody holds
 	// (settle.go).
 	applied := e.Writing(gameID)
-	deleting := time.Now()
-	e.applyLocalDeletions(gameID, sr.root, decision)
-	if n := len(decision.FilesToDeleteLocally); n > 0 {
-		e.DeletionsShared(gameID, sr.root.Name, peer, hashesOf(local, decision.FilesToDeleteLocally))
-		e.RecordActivity(store.ActivityEvent{GameID: gameID, Kind: store.ActivityDeleted, Device: peer.Name,
-			Files: n, Detail: locationDetail(sr.root.Name)})
-		e.noteEmptiedByPeer(gameID, deleting)
-	}
-	remoteLeft, afterDeleting := e.propagateDeletions(ctx, peer, gameID, sr.root, decision, ManifestQuery{
-		Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL,
-	}, remote)
-	e.createPulledDirsIn(gameID, sr.root, decision.DirsToPull)
-
-	if len(decision.FilesToPull) > 0 {
-		if err := e.pullFiles(ctx, peer, gameID, game, sr.root, local, rootResp, decision.FilesToPull); err != nil {
-			applied()
-			return false, err
+	var (
+		remoteLeft    delta.Manifest
+		afterDeleting *delta.Manifest
+	)
+	apply := func() error {
+		if err := e.waitUntilFree(sr.root, decision.FilesToPull, decision.FilesToDeleteLocally); err != nil {
+			return err
 		}
+		if e.movedHere(sr.root, local, decision) {
+			return errSaveMoved
+		}
+		e.noteLeavesPeerAt(gameID, sr.root.Name, decision, local, remote)
+		remoteLeft, afterDeleting = e.propagateDeletions(ctx, peer, gameID, sr.root, decision, ManifestQuery{
+			Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL,
+		}, remote)
+		deleting := time.Now()
+		if err := e.applyLocalDeletions(gameID, sr.root, local, decision); err != nil {
+			return err
+		}
+		if n := len(decision.FilesToDeleteLocally); n > 0 {
+			e.DeletionsShared(gameID, sr.root.Name, peer, hashesOf(local, decision.FilesToDeleteLocally))
+			e.RecordActivity(store.ActivityEvent{GameID: gameID, Kind: store.ActivityDeleted, Device: peer.Name,
+				Files: n, Detail: locationDetail(sr.root.Name)})
+			e.noteEmptiedByPeer(gameID, deleting)
+		}
+		e.createPulledDirsIn(gameID, sr.root, decision.DirsToPull)
+		return nil
+	}
+
+	var pullErr error
+	if len(decision.FilesToPull) > 0 {
+		pullErr = e.pullFiles(ctx, peer, gameID, game, sr.root, local, rootResp, decision.FilesToPull, apply, decision.pullIntent()...)
+	} else {
+		pullErr = apply()
+	}
+	if pullErr != nil {
+		applied()
+		return false, pullErr
+	}
+	if decision.OnlyPulls() {
+		e.noteTaken(gameID, sr.root.Name, base, remote, remoteData) // as for the main folder
 	}
 	applied()
 	if decision.HasPush() {
@@ -331,6 +369,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 
 	fresh, freshErr := e.ReadManifest(ctx, gameID, sr.root.Path)
 	if freshErr == nil {
+		e.noteHeld(gameID, sr.root.Name, filterManifest(fresh, rules))
 		// fresh is unfiltered, and does not need to be: persistRootLineage
 		// intersects the two sides, and the remote side passed here has the
 		// excluded paths removed — so they cannot reach the lineage from

@@ -423,27 +423,31 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 		return err
 	}
 
-	// Local-only files are deleted (remote is the source of truth here).
-	for relPath := range localManifest.Files {
-		if _, onRemote := remoteData.Manifest.Files[relPath]; onRemote {
-			continue
+	// Once the peer's files are here, not before: a fetch that fails leaves the
+	// save as it was, and the question open.
+	var filesToPull, onlyHere []string
+	clear := func() error {
+		if err := e.waitUntilFree(primaryRootOf(game), filesToPull, onlyHere); err != nil {
+			return err
 		}
-		if !delta.IsSafePath(game.SavePath, relPath) {
-			continue
+		// Local-only files are deleted (remote is the source of truth here).
+		if err := e.applyLocalDeletions(gameID, primaryRootOf(game), localManifest, Decision{FilesToDeleteLocally: onlyHere}); err != nil {
+			return err
 		}
-		full := filepath.Join(game.SavePath, filepath.FromSlash(relPath))
-		_ = os.Chmod(full, 0o666)
-		owntouch.MarkRemoved(full)
-		_ = os.Remove(full)
+
+		// What was deleted here and is in the save that was chosen comes back
+		// with it. Still remembered as deleted, it was skipped, and then deleted
+		// by the next sync on the device whose save had just been chosen.
+		e.forgetDeletionsOf(gameID, delta.PrimaryRoot, pathsOf(remoteData.Manifest))
+		return nil
 	}
 
-	// What was deleted here and is in the save that was chosen comes back with
-	// it. Still remembered as deleted, it was skipped below, and then deleted
-	// by the next sync on the device whose save had just been chosen.
-	e.forgetDeletionsOf(gameID, delta.PrimaryRoot, pathsOf(remoteData.Manifest))
-
+	for relPath := range localManifest.Files {
+		if _, onRemote := remoteData.Manifest.Files[relPath]; !onRemote {
+			onlyHere = append(onlyHere, relPath)
+		}
+	}
 	// Pull everything that's new or different.
-	var filesToPull []string
 	for relPath, remoteFile := range remoteData.Manifest.Files {
 		if localFile, ok := localManifest.Files[relPath]; ok && localFile.Hash == remoteFile.Hash {
 			continue
@@ -452,10 +456,12 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 	}
 
 	if len(filesToPull) > 0 {
-		if err := e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, remoteData, filesToPull); err != nil {
-			return err
-		}
-	} else if remoteSnap, ok := mirrorOf(remoteData); ok {
+		return e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, remoteData, filesToPull, clear)
+	}
+	if err := clear(); err != nil {
+		return err
+	}
+	if remoteSnap, ok := mirrorOf(remoteData); ok {
 		// Nothing to transfer but still record the shared history entry.
 		e.recordMirrorSnapshot(gameID, game, peer, remoteSnap,
 			fmt.Sprintf(MirrorCommentPrefix+"%s (%s)", peer.Name, mirrorComment), remoteData)

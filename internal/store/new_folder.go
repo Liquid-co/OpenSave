@@ -69,6 +69,7 @@ func (s *Store) SettleNewFolder(gameID, peerID, root string) {
 func (s *Store) settleAgreed(gameID, peerID, root, agreed string) {
 	if agreed != "" {
 		s.SettleNewFolder(gameID, peerID, root)
+		s.noteAgreed(gameID, peerID, root, agreed)
 	}
 }
 
@@ -241,6 +242,9 @@ func newFolderTx(tx *sqlx.Tx, gameID, root string) error {
 	}
 	if err == nil {
 		_, err = tx.Exec(`DELETE FROM deleted_files WHERE game_id = ? AND root = ?`, gameID, root)
+	}
+	if err == nil {
+		err = forgetHeldTx(tx, gameID, root)
 	}
 	if err == nil {
 		// Noticed again if another location is still empty.

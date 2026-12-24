@@ -86,6 +86,9 @@ func (s *Store) SwitchActiveBranch(gameID, branchName string) error {
 			return fmt.Errorf("forget %s's shared history on switching branch: %w", gameID, err)
 		}
 	}
+	if err := forgetHeldTx(tx, gameID, "*"); err != nil {
+		return err
+	}
 	// Nor is a new folder still to be settled with anyone (new_folder.go): a
 	// peer following to this branch forgets its side of the old one as it does.
 	if _, err := tx.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND (substr(kind, 1, ?) = ? OR kind = ?)`,
