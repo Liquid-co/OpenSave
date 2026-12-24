@@ -147,7 +147,11 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **A restored file stays.** A file deleted on one device and brought back from
   a snapshot was deleted again on all of them with the next sync.
 - **An emptied save comes back as it last was.** Putting it back could bring an
-  older snapshot than the save it had been.
+  older snapshot than the save it had been, and with it a file deleted long
+  before.
+- **After "Put them back", your next changes reach your other devices.** A
+  device could go on waiting for files that none of the others had any more,
+  and give none of them its save until they came.
 - **A restore changes nothing while a save file is open.** With the game
   running, a restore or a switch of branches could write some of the files and
   fail on the rest, and leave a save that was neither. It now says that the
@@ -170,7 +174,8 @@ All notable changes to OpenSave are documented here. This project adheres to
   another already had.
 - **A branch you switch to stays.** With three devices, one that had not
   followed yet could bring the others back, and fill a new empty branch with
-  the old save.
+  the old save. And a branch just started empty is no longer asked about as a
+  save whose files were all deleted.
 - **Devices sync as soon as they are paired or back in reach.** It took up to a
   minute.
 - **A newer save in the cloud is offered until you answer.** The question could
