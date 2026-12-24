@@ -5,7 +5,7 @@
   import { askConfirm, toast } from '../../lib/stores.js';
   import { api } from '../../lib/api.js';
   import { fmtSize } from '../../lib/format.js';
-  import { groupByDay, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
+  import { groupByDay, historyOrder, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
 
   // snapshotKind's fixed titles and tag, said in the reader's language; a
   // daemon comment has no translation and passes through as text.
@@ -64,9 +64,7 @@
   onDestroy(() => clearInterval(tick));
 
   $: branchCount = Object.keys(game.branches ?? {}).length;
-  $: allSnapshots = Object.values(game.branches ?? {})
-    .flatMap((b) => (b.snapshots ?? []).map((s) => ({ ...s, branch: b.name })))
-    .sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
+  $: allSnapshots = historyOrder(Object.values(game.branches ?? {}).flatMap((b) => (b.snapshots ?? []).map((s) => ({ ...s, branch: b.name }))));
   $: groups = groupByDay(allSnapshots, now);
   // The newest snapshot on the branch being played: what a restore of
   // "the last good save" would most often reach for.

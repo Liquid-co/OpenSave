@@ -2296,6 +2296,8 @@
   "emptied.and": " and ",
   "snapshots.title.restoring": "Before restoring {what}",
   "snapshots.title.syncReplaced": "Before a sync replaced it",
+  "snapshots.title.syncReplacedFolder": "Before a sync replaced “{name}”",
+  "snapshots.title.choosingFolder": "Before choosing which “{name}” to keep",
   "snapshots.title.fileBack": "Before putting back {file} from {from}",
   "snapshots.title.switching": "Before switching to {branch}",
   "snapshots.title.keeping": "Before keeping {device}'s version",

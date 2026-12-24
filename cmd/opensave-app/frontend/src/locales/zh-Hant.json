@@ -2019,6 +2019,8 @@
   "emptied.and": "和",
   "snapshots.title.restoring": "還原 {what} 之前",
   "snapshots.title.syncReplaced": "被同步取代之前",
+  "snapshots.title.syncReplacedFolder": "「{name}」被同步取代之前",
+  "snapshots.title.choosingFolder": "選擇保留哪個「{name}」之前",
   "snapshots.title.fileBack": "從 {from} 放回 {file} 之前",
   "snapshots.title.switching": "切換到 {branch} 之前",
   "snapshots.title.keeping": "保留 {device} 的版本之前",

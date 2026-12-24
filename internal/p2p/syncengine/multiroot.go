@@ -309,7 +309,8 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	// delete existing bytes until their previous version is recoverable.
 	// New files with no existing local copy need no safety snapshot.
 	if atRisk := filesAtRisk(local, decision); len(atRisk) > 0 {
-		if err := e.requireRootSafety(gameID, sr.root.Name, "replace local files during sync", local, atRisk); err != nil {
+		comment := fmt.Sprintf("before sync replaced the %q save location", sr.root.Name)
+		if err := e.requireRootSafety(gameID, sr.root.Name, "replace local files during sync", comment, local, atRisk); err != nil {
 			return false, fmt.Errorf("%d local file(s) at risk: %w", len(atRisk), err)
 		}
 	}

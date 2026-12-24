@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayLabel, daysBack, groupByDay, historyFilters, humanizeComment, inHistoryFilter, kindIcon, newestSave, snapIdTime, snapshotKind, titleOf, whenLabel } from './snapshots.js';
+import { dayLabel, daysBack, groupByDay, historyFilters, historyOrder, humanizeComment, inHistoryFilter, kindIcon, newestSave, snapIdTime, snapshotKind, titleOf, whenLabel } from './snapshots.js';
 import { translate } from './i18n.js';
 import zhHans from '../locales/zh-Hans.json';
 
@@ -177,6 +177,36 @@ describe('historyFilters', () => {
     expect(inHistoryFilter('mine', safety)).toBe(false);
     expect(inHistoryFilter('note', { ...auto, note: '' })).toBe(false);
     expect(inHistoryFilter('all', auto)).toBe(true);
+  });
+});
+
+describe('the copies kept of an extra save folder', () => {
+  const title = (comment) => snapshotKind({ comment, isSystemAuto: true }).title;
+  it('are named in plain words, whichever version wrote them', () => {
+    for (const c of ['before sync replaced the "mods" save location', 'Before replace local files during sync for the "mods" save location'])
+      expect(title(c)).toBe('Before a sync replaced “mods”');
+    for (const c of ['before choosing which "mods" save location to keep', 'Before resolve the conflict with Steam Deck for the "mods" save location'])
+      expect(title(c)).toBe('Before choosing which “mods” to keep');
+    expect(snapshotKind({ comment: 'before sync replaced the "mods" save location', isSystemAuto: true }).kind).toBe('safety');
+  });
+});
+
+describe('historyOrder', () => {
+  const s = (id, time, more) => ({ id, branch: 'main', timestamp: `2026-12-24T18:${time}Z`, ...more });
+  const arrived = { comment: 'Synced from peer: Laptop (Auto backup)' };
+  const ids = (list) => historyOrder(list).map((x) => x.id);
+  it('puts what a sync replaced below the save it brought', () => {
+    expect(ids([s('old', '05:00.000'), s('arrived', '20:46.636', arrived), s('kept', '20:46.766', { safety: true }), s('folder', '20:47.027', { safety: true })])).toEqual([
+      'arrived',
+      'folder',
+      'kept',
+      'old'
+    ]);
+  });
+  it('leaves the others in the order they were made', () => {
+    expect(ids([s('arrived', '20:00.000', arrived), s('before a restore', '25:00.000', { safety: true })])).toEqual(['before a restore', 'arrived']);
+    expect(ids([s('own', '20:00.000', { comment: 'Auto backup' }), s('before a restore', '20:01.000', { safety: true })])).toEqual(['before a restore', 'own']);
+    expect(ids([s('arrived', '20:00.000', { ...arrived, branch: 'other' }), s('kept', '20:01.000', { safety: true })])).toEqual(['kept', 'arrived']);
   });
 });
 

@@ -129,8 +129,10 @@ func riskCapturedInSnapshot(captured []store.CapturedFile, root string, before d
 // conflict resolution. A successful ZIP creation alone is insufficient:
 // OpenSave can omit an unrelated locked file and still create a partial ZIP.
 // What must be proved is every local file this operation will replace.
-func (e *Engine) requireRootSafety(gameID, root, action string, before delta.Manifest, atRisk []string) error {
-	comment := fmt.Sprintf("Before %s for the %q save location", action, root)
+//
+// comment is what the history says of the snapshot, where the interfaces put it
+// in the reader's language (lib/snapshots.js).
+func (e *Engine) requireRootSafety(gameID, root, action, comment string, before delta.Manifest, atRisk []string) error {
 	snap, err := e.Snapshots.CreateBeforeReplacing(gameID, comment)
 	if err != nil {
 		return fmt.Errorf("refusing to %s for the %q save location: safety snapshot failed: %w", action, root, err)
@@ -200,7 +202,8 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 	for file := range rootLocal.Files {
 		atRisk = append(atRisk, file)
 	}
-	if err := e.requireRootSafety(gameID, root, "resolve the conflict with "+peer.Name, rootLocal, atRisk); err != nil {
+	comment := fmt.Sprintf("before choosing which %q save location to keep", root)
+	if err := e.requireRootSafety(gameID, root, "resolve the conflict with "+peer.Name, comment, rootLocal, atRisk); err != nil {
 		return err
 	}
 

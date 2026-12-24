@@ -61,6 +61,9 @@ const safetyPattern = /^(before|pre-rollback|safety|auto backup before|this devi
 const plainTitles = [
   [/^pre-rollback safety restore point \(before restoring (.+)\)$/i, (m) => `Before restoring ${m[1]}`],
   [/^before sync replaced local files$/i, () => 'Before a sync replaced it'],
+  // The same for one of a game's other save folders (syncengine, requireRootSafety), and as it was put until 2.5.0.
+  [/^before (?:sync replaced the "(.+)" save location|replace local files during sync for the "(.+)" save location)$/i, (m) => `Before a sync replaced “${m[1] ?? m[2]}”`],
+  [/^before (?:choosing which "(.+)" save location to keep|resolve the conflict with .+ for the "(.+)" save location)$/i, (m) => `Before choosing which “${m[1] ?? m[2]}” to keep`],
   [/^safety snapshot before restoring file "(.+)" from (.+)$/i, (m) => `Before putting back ${m[1]} from ${m[2]}`],
   [/^auto backup before switching to branch "(.+)"$/i, (m) => `Before switching to ${m[1]}`],
   [/^branch "(.+)" created from "(.+)"$/i, (m) => `Start of ${m[1]}, copied from ${m[2]}`]
@@ -121,4 +124,18 @@ export function newestSave(snapshots) {
   const newest = (list) => list.reduce((best, s) => (!best || s.timestamp > best.timestamp ? s : best), null);
   const all = snapshots ?? [];
   return newest(all.filter((s) => !s.safety)) ?? newest(all);
+}
+
+/**
+ * Snapshots, newest first, as a history shows them. A save from another device
+ * keeps the time it was saved there, so the copy kept of the one it replaced
+ * here, made a moment later, came out on top of it. That goes below it.
+ */
+export function historyOrder(snapshots) {
+  const list = [...snapshots].sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
+  const arrivedJustBefore = (safety, s) =>
+    s && !s.safety && s.branch === safety.branch && (s.comment ?? '').startsWith('Synced from peer: ') && new Date(safety.timestamp) - new Date(s.timestamp) < 60_000;
+  for (let i = list.length - 2; i >= 0; i--)
+    for (let j = i; list[j].safety && arrivedJustBefore(list[j], list[j + 1]); j++) [list[j], list[j + 1]] = [list[j + 1], list[j]];
+  return list;
 }

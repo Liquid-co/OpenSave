@@ -18,7 +18,7 @@
   import { api, native } from '../../lib/api.js';
   import { restoreKey } from '../../lib/toasts.js';
   import { fmtSize } from '../../lib/format.js';
-  import { daysBack, groupByDay, historyFilters, inHistoryFilter, kindWords, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
+  import { daysBack, groupByDay, historyFilters, historyOrder, inHistoryFilter, kindWords, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
   import { askRestore } from '../../lib/restore.js';
   import { openMenu } from '../../lib/contextmenu.js';
   import { t, dateLocale } from '../../lib/i18n.js';
@@ -87,9 +87,7 @@
   onDestroy(() => clearInterval(tick));
 
   $: branchCount = Object.keys(game.branches ?? {}).length;
-  $: allSnapshots = Object.values(game.branches ?? {})
-    .flatMap((b) => (b.snapshots ?? []).map((s) => ({ ...s, branch: b.name })))
-    .sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
+  $: allSnapshots = historyOrder(Object.values(game.branches ?? {}).flatMap((b) => (b.snapshots ?? []).map((s) => ({ ...s, branch: b.name }))));
   // ── Showing only some: pinned, noted, safety copies, the ones you took ──
   let filter = 'all';
   $: filters = historyFilters(allSnapshots);
