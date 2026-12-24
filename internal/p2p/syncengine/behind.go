@@ -147,6 +147,28 @@ func (e *Engine) noteHeld(gameID, root string, filtered delta.Manifest) {
 	e.noteHeldHash(gameID, root, now.hash)
 }
 
+// NoteHeldNow records what the save of a game is under a list of files that
+// shouldn't sync that was just changed. A game that saves right after it, before
+// a sync has read the save, left nothing to know that state by. A device that
+// was off, with another version of a file that no longer syncs, is at it when it
+// comes back, and was taken for one that had changed its save as well.
+func (e *Engine) NoteHeldNow(ctx context.Context, gameID string) {
+	game, err := e.Store.GetGame(gameID)
+	if err != nil {
+		return
+	}
+	folders := map[string]string{delta.PrimaryRoot: game.SavePath}
+	if extra, err := e.Store.GameRootPaths(gameID); err == nil {
+		maps.Copy(folders, extra)
+	}
+	rules := e.rulesFor(gameID)
+	for root, path := range folders {
+		if m, err := e.ReadManifest(ctx, gameID, path); err == nil {
+			e.noteHeld(gameID, root, filterManifest(m, rules))
+		}
+	}
+}
+
 func (e *Engine) noteHeldHash(gameID, root, hash string) {
 	if err := e.Store.NoteHeld(gameID, root, hash); err != nil {
 		e.Log("warn", err.Error())

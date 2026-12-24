@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/opensave/opensave/internal/store"
@@ -21,6 +22,7 @@ func (d *Daemon) SetSyncList(gameID, list string) error {
 	d.Log.Log("info", fmt.Sprintf("the files that shouldn't sync of %q were changed, on every device that syncs it", gameID))
 	d.P2P.Sync.RecordActivity(store.ActivityEvent{GameID: gameID, Kind: store.ActivitySyncList})
 	d.P2P.NotifySyncList(gameID)
+	d.P2P.GoSync(func(ctx context.Context) { d.P2P.Sync.NoteHeldNow(ctx, gameID) })
 	// A file that syncs again goes to the others now, and a question about one
 	// that no longer does is over, here and there.
 	d.SyncSoon(gameID)
@@ -55,6 +57,7 @@ func (d *Daemon) takeSyncList(gameID, peerID string, theirs store.SyncList) erro
 	if d.OnGameChanged != nil {
 		d.OnGameChanged(gameID)
 	}
+	d.P2P.GoSync(func(ctx context.Context) { d.P2P.Sync.NoteHeldNow(ctx, gameID) })
 	d.SyncSoon(gameID)
 	return nil
 }

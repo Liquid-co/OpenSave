@@ -96,3 +96,31 @@ func TestTakeSyncList_OnlyFromAPairedDevice(t *testing.T) {
 		t.Errorf("did %q", *did)
 	}
 }
+
+// The list is changed here, the game saves straight away, and the peer comes back
+// with another version of a file that no longer syncs: only this device changed
+// the save, so nobody is asked.
+func TestSyncList_AGameSavingRightAfterAChangeIsNoQuestion(t *testing.T) {
+	env := setupEngine(t)
+	write(t, env.localDir, "slot1.sav", "one")
+	write(t, env.localDir, "mine.opt", "both")
+	write(t, env.remoteDir, "slot1.sav", "one")
+	write(t, env.remoteDir, "mine.opt", "both")
+	if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.store.NoteFormerRules("game1", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.store.SetSyncIgnoreForTest("game1", "*.opt", 100); err != nil {
+		t.Fatal(err)
+	}
+	env.engine.NoteHeldNow(context.Background(), "game1")
+	write(t, env.localDir, "slot1.sav", "two")
+	write(t, env.remoteDir, "mine.opt", "its own")
+
+	res, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer)
+	if err != nil || res.Status == "conflict" {
+		t.Fatalf("%+v, %v, want the save sent", res, err)
+	}
+}
