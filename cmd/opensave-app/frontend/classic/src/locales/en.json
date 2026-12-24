@@ -1537,7 +1537,7 @@
   "activity.event.autoSyncOffHere": "Automatic sync turned off",
   "activity.event.autoSyncOnHere": "Automatic sync turned back on",
   "activity.event.syncList": "{device} changed which files sync",
-  "activity.event.syncListHere": "Changed which files sync",
+  "activity.event.syncListHere": "You changed which files sync",
   "activity.event.onAllDevices": "On all your devices",
   "autoSync.off": "Automatic sync is off for “{name}” — {device} turned it off for all your devices",
   "autoSync.offMany": {

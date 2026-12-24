@@ -1342,7 +1342,7 @@
   "activity.event.autoSyncOffHere": "自動同步已關閉",
   "activity.event.autoSyncOnHere": "自動同步已重新開啟",
   "activity.event.syncList": "{device} 更改了哪些檔案要同步",
-  "activity.event.syncListHere": "已更改哪些檔案要同步",
+  "activity.event.syncListHere": "你更改了哪些檔案要同步",
   "activity.event.onAllDevices": "在你的所有裝置上",
   "autoSync.off": "「{name}」的自動同步已關閉——{device} 為你的所有裝置關閉了它",
   "autoSync.offMany": "{n} 個遊戲的自動同步已關閉——{device} 為你的所有裝置關閉了它們",

@@ -50,7 +50,7 @@ export function describe(item, now = new Date()) {
     case 'auto-sync-on':
       return { icon: 'sync', title: item.device ? `${item.device} turned automatic sync back on` : 'Automatic sync turned back on', detail: 'On all your devices', tone: 'muted' };
     case 'sync-list':
-      return { icon: 'files', title: item.device ? `${item.device} changed which files sync` : 'Changed which files sync', detail: 'On all your devices', tone: 'muted' };
+      return { icon: 'files', title: item.device ? `${item.device} changed which files sync` : 'You changed which files sync', detail: 'On all your devices', tone: 'muted' };
     case 'played':
       return { icon: 'play', title: item.durationMs ? `Played for ${playLength(item.durationMs)}` : 'Played', detail: item.device ? `On ${item.device}` : 'On this device', tone: 'ok' };
     case 'snapshot': {

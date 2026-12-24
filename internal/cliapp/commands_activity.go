@@ -205,7 +205,7 @@ func activityLine(it daemon.ActivityItem) string {
 		return fmt.Sprintf("%s turned automatic sync back on", it.Device)
 	case "sync-list":
 		if it.Device == "" {
-			return "Changed which files sync"
+			return "You changed which files sync"
 		}
 		return fmt.Sprintf("%s changed which files sync", it.Device)
 	case "played":
