@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // CreateBranch adds a new (initially empty) branch to a game.
@@ -76,6 +78,14 @@ func (s *Store) SwitchActiveBranch(gameID, branchName string) error {
 	if _, err := tx.Exec(`UPDATE games SET active_branch = ? WHERE id = ?`, branchName, gameID); err != nil {
 		return fmt.Errorf("switch active branch for %s: %w", gameID, err)
 	}
+	if err := forgetSharedTx(tx, gameID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// forgetSharedTx is the forgetting of SwitchActiveBranch.
+func forgetSharedTx(tx *sqlx.Tx, gameID string) error {
 	for _, q := range []string{
 		`UPDATE game_peer_sync_state SET last_synced_files = '[]', last_synced_dirs = '[]', agreed_hash = '', pushed_hash = '' WHERE game_id = ?`,
 		`UPDATE game_root_sync_state SET last_synced_files = '[]', last_synced_dirs = '[]', agreed_hash = '', pushed_hash = '' WHERE game_id = ?`,
@@ -95,5 +105,5 @@ func (s *Store) SwitchActiveBranch(gameID, branchName string) error {
 		gameID, len(noteNewFolder), noteNewFolder, noteSyncedUntil); err != nil {
 		return fmt.Errorf("forget %s's new folder on switching branch: %w", gameID, err)
 	}
-	return tx.Commit()
+	return nil
 }

@@ -188,6 +188,13 @@ type Engine struct {
 	unwritableMu sync.Mutex
 	unwritable   map[string]time.Time
 
+	// placesMu guards places, one lock per game (Placing).
+	placesMu sync.Mutex
+	places   map[string]*sync.Mutex
+	// switchedInSync is the games switched to another branch while a sync of
+	// them ran (branches.go). Under mu.
+	switchedInSync map[string]bool
+
 	mu           sync.Mutex
 	activeSyncs  map[string]bool
 	pendingSyncs map[string]bool // a sync was requested while one ran
@@ -475,6 +482,7 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 		peerCtx, cancel := context.WithTimeout(ctx, perPeerSyncTimeout)
 		res, err := e.SyncWithPeer(peerCtx, gameID, peer)
 		cancel()
+		e.forgetIfSwitched(gameID)
 		if now := e.takingsOf(gameID); now != taken {
 			// The save here is another one now, and the devices before this one
 			// have compared theirs with the one it was. Nothing else would tell
@@ -675,6 +683,11 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		return Result{}, fmt.Errorf("fetch remote manifest: %w", err)
 	}
 	e.peerNotPlaying(gameID, peer.ID)
+	// The answer can take a while, and somebody can have switched the branch
+	// here meanwhile.
+	if game, err = e.Store.GetGame(gameID); err != nil {
+		return Result{}, err
+	}
 	// Which branch the peer is on, for the game page to say so. Only ever
 	// shown as "at the last sync"; a failure to note it changes nothing.
 	_ = e.Store.NotePeerBranch(gameID, peer.ID, remoteData.ActiveBranch, time.Now().UnixMilli())
@@ -711,17 +724,17 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	releaseAligned := func() {}
 	defer func() { releaseAligned() }()
 	aligned := false
-	// Unless this device was switched away from the peer's branch by hand and
-	// the peer hasn't followed yet: then it is asked to follow (choices.go).
+	// Unless this device's is the later choice: then the peer is asked to
+	// follow (branches.go).
 	if remoteData.ActiveBranch != "" && game.ActiveBranch != remoteData.ActiveBranch &&
-		e.notFollowedYet(gameID, peer, remoteData.ActiveBranch) {
-		e.Log("info", fmt.Sprintf("%s is still on the branch %q was switched away from — asking it to follow %q",
-			peer.Name, game.Name, game.ActiveBranch))
+		e.peerIsToFollow(game, peer, remoteData) {
+		e.Log("info", fmt.Sprintf("%s is still on the branch %q of %q — asking it to follow to %q",
+			peer.Name, remoteData.ActiveBranch, game.Name, game.ActiveBranch))
 		e.Transport.TriggerPeerPull(peer, gameID)
 		return Result{Status: "triggered_peer_pull", Direction: "push", PeerID: peer.ID, PeerName: peer.Name}, nil
 	}
 	if remoteData.ActiveBranch == game.ActiveBranch {
-		e.notFollowedYet(gameID, peer, remoteData.ActiveBranch) // followed: the note goes
+		e.onSameBranch(game, peer, remoteData)
 	}
 	if remoteData.ActiveBranch != "" && game.ActiveBranch != remoteData.ActiveBranch {
 		e.Log("warn", fmt.Sprintf("branch mismatch on %q: local %q vs remote %q — switching local",
@@ -735,8 +748,10 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		}
 		releaseAligned = e.Writing(gameID)
 		aligned = true
-		if err := e.Snapshots.SwitchBranch(gameID, remoteData.ActiveBranch); err != nil {
+		if followed, err := e.followBranch(game, peer, remoteData); err != nil {
 			return Result{}, err
+		} else if !followed {
+			return Result{Status: "peer_busy", PeerID: peer.ID, PeerName: peer.Name}, nil
 		}
 		game, err = e.Store.GetGame(gameID)
 		if err != nil {
@@ -1247,7 +1262,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	if len(decision.FilesToPull) > 0 {
 		err = e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, given, decision.FilesToPull, apply, decision.pullIntent()...)
 	} else {
-		err = apply()
+		err = e.placeNow(game, apply)
 	}
 	if err != nil {
 		applied()
@@ -2366,7 +2381,13 @@ func (e *Engine) pullFiles(ctx context.Context, peer Peer, gameID string, game s
 	}
 
 	var deletedNow map[string]DeletedRecord
+	placed := func() {}
+	defer func() { placed() }()
 	start := func() error {
+		placed = e.Placing(gameID)
+		if e.switchedSince(game) {
+			return errSaveMoved
+		}
 		if before != nil {
 			if err := before(); err != nil {
 				return err
@@ -2462,8 +2483,10 @@ func (e *Engine) pullFiles(ctx context.Context, peer Peer, gameID string, game s
 	defer func() {
 		// Kept for the next attempt, unless the disk is full of them.
 		avail, known := availableDiskBytes(spaceDir)
+		// And not in the folder of another branch.
+		drop := known && avail < diskMargin || e.switchedSince(game)
 		for _, f := range ready {
-			if known && avail < diskMargin {
+			if drop {
 				f.writer.Abort()
 			}
 			e.noteLeft(gameID, root.Name, peer.ID, f.writer.Leave())

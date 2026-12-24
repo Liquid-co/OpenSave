@@ -355,7 +355,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	if len(decision.FilesToPull) > 0 {
 		pullErr = e.pullFiles(ctx, peer, gameID, game, sr.root, local, rootResp, decision.FilesToPull, apply, decision.pullIntent()...)
 	} else {
-		pullErr = apply()
+		pullErr = e.placeNow(game, apply)
 	}
 	if pullErr != nil {
 		applied()

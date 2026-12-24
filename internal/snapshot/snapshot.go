@@ -83,6 +83,11 @@ type Manager struct {
 	// each caller, so a restore added later cannot forget it. Optional; nil
 	// holds nothing.
 	WriteGate func(gameID string) (done func())
+	// PlaceGate is held around every restore as well, and lets one at a time
+	// replace a game's save: a restore must not land in the middle of a sync
+	// putting its files in place. The daemon sets it to the sync engine's
+	// Placing. Optional; nil holds nothing.
+	PlaceGate func(gameID string) (done func())
 	// KeepFor is what a restore or branch switch of a game leaves alone: the
 	// files this device's rules exclude from syncing (see Keep). The daemon
 	// sets it. Required: Restore, SwitchBranch and PreviewRestore refuse,
@@ -834,6 +839,9 @@ func (m *Manager) DeleteBranch(gameID, branch string) (removed int, freed int64)
 // searching all branches.
 func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 	defer m.writing(gameID)()
+	if m.PlaceGate != nil {
+		defer m.PlaceGate(gameID)()
+	}
 	game, err := m.Store.GetGame(gameID)
 	if err != nil {
 		return store.Snapshot{}, err

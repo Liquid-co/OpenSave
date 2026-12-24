@@ -34,9 +34,12 @@ const ProtoMultiRoot = 1
 
 // ManifestResponse is what a peer returns for a manifest request.
 type ManifestResponse struct {
-	Manifest       delta.Manifest `json:"manifest"`
-	ActiveBranch   string         `json:"activeBranch"`
-	LatestSnapshot *SnapshotInfo  `json:"latestSnapshot"`
+	Manifest     delta.Manifest `json:"manifest"`
+	ActiveBranch string         `json:"activeBranch"`
+	// BranchSince is when the game was switched to it (branches.go). Absent
+	// from a peer that predates it.
+	BranchSince    *int64        `json:"branchSince,omitempty"`
+	LatestSnapshot *SnapshotInfo `json:"latestSnapshot"`
 
 	// Proto is the responder's sync protocol revision, absent (zero) on every
 	// build that predates it.

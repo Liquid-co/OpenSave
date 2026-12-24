@@ -414,6 +414,9 @@ func (s *Store) ForgetGameSyncState(gameID string) error {
 	if _, err := tx.Exec(`DELETE FROM peer_notes WHERE game_id = ?`, gameID); err != nil {
 		return fmt.Errorf("forget peer notes for %s: %w", gameID, err)
 	}
+	if _, err := tx.Exec(`DELETE FROM branch_since WHERE game_id = ?`, gameID); err != nil {
+		return fmt.Errorf("forget when %s came to its branch: %w", gameID, err)
+	}
 	if err := forgetHeldTx(tx, gameID, "*"); err != nil {
 		return err
 	}

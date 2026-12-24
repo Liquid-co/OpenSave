@@ -45,6 +45,9 @@ type servedState struct {
 	base string // the agreed base with that peer at the time
 	nth  int64  // and which of the agreements with it that was
 	at   time.Time
+	// branch the game was on: on another there is another save, and nothing
+	// agreed about it.
+	branch string
 }
 
 // servedKeep is how many served states are remembered per game and peer: a
@@ -70,7 +73,7 @@ func (e *Engine) NoteServed(gameID, peerID string, m delta.Manifest) {
 		return
 	}
 	base := e.Store.AgreementWith(gameID, peerID, delta.PrimaryRoot)
-	st := servedState{hash: m.ManifestHash(), base: base.Hash, nth: base.Count, at: time.Now()}
+	st := servedState{hash: m.ManifestHash(), base: base.Hash, nth: base.Count, at: time.Now(), branch: e.branchOf(gameID)}
 	e.servedMu.Lock()
 	defer e.servedMu.Unlock()
 	if e.served == nil {
@@ -112,10 +115,11 @@ func (e *Engine) ForgetServed(gameID string) {
 // base was the agreed state — and so whether a peer holding hash holds a state
 // this device held since that agreement.
 func (e *Engine) servedUnderBase(gameID, peerID, hash string, base store.Agreement) bool {
+	branch := e.branchOf(gameID)
 	e.servedMu.Lock()
 	defer e.servedMu.Unlock()
 	for _, st := range e.served[servedKey(gameID, peerID)] {
-		if st.hash == hash && st.base == base.Hash && st.nth == base.Count && time.Since(st.at) < servedMaxAge {
+		if st.hash == hash && st.branch == branch && st.base == base.Hash && st.nth == base.Count && time.Since(st.at) < servedMaxAge {
 			return true
 		}
 	}

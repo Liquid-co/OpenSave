@@ -1,0 +1,169 @@
+package syncengine
+
+import (
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/opensave/opensave/internal/store"
+)
+
+// Which branch a game is on is one choice for all of its devices, and the
+// latest one counts. Each device says with its save when the branch was
+// switched to (store.BranchSince), a device that follows takes that over, and
+// where two are on different branches the one switched to first follows.
+//
+// It used to be the one that asked, except on the device that was switched by
+// hand, which knew what it had left (choices.go). With three devices that was
+// not enough. The second had just followed, met the third, which had not heard
+// yet, and followed that one back to the old branch. A new branch started empty
+// was then filled with the save of the old one.
+//
+// A device with a version that does not say when is judged as before.
+
+// Placing lets one at a time replace a game's save: a sync with what it has
+// fetched, a restore, a switch of branch. Writing (settle.go) keeps the save
+// from being read meanwhile, but writes nest, and a restore or a switch could
+// land in the middle of a sync putting its files in place. Taken after Writing
+// where both are held, and never while Reading.
+func (e *Engine) Placing(gameID string) (done func()) {
+	e.placesMu.Lock()
+	if e.places == nil {
+		e.places = map[string]*sync.Mutex{}
+	}
+	mu := e.places[gameID]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		e.places[gameID] = mu
+	}
+	e.placesMu.Unlock()
+	mu.Lock()
+	return mu.Unlock
+}
+
+// placeNow does what a sync has to do to the save of a game, unless the game
+// was switched to another branch since the sync read it.
+func (e *Engine) placeNow(game store.Game, do func() error) error {
+	defer e.Placing(game.ID)()
+	if e.switchedSince(game) {
+		return errSaveMoved
+	}
+	return do()
+}
+
+// branchOf is the branch a game is on.
+func (e *Engine) branchOf(gameID string) string {
+	game, err := e.Store.GetGame(gameID)
+	if err != nil {
+		return ""
+	}
+	return game.ActiveBranch
+}
+
+// SwitchBranch switches a game to another branch at somebody's request, and
+// reports whether it was on another one. Every device follows.
+func (e *Engine) SwitchBranch(gameID, name string) (switched bool, err error) {
+	defer e.Placing(gameID)()
+	game, err := e.Store.GetGame(gameID)
+	if err != nil {
+		return false, err
+	}
+	was := e.Store.BranchSince(gameID, game.ActiveBranch)
+	if err := e.Snapshots.SwitchBranch(gameID, name); err != nil || game.ActiveBranch == name {
+		return false, err
+	}
+	if err := e.Store.SetBranchSince(gameID, name, max(time.Now().UnixMilli(), was+1)); err != nil {
+		e.Log("warn", err.Error())
+	}
+	e.NoteBranchSwitch(gameID, game.ActiveBranch)
+
+	// A sync under way read the save of the other branch, and records at its
+	// end what the devices share of it.
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.activeSyncs[gameID] {
+		if e.switchedInSync == nil {
+			e.switchedInSync = map[string]bool{}
+		}
+		e.switchedInSync[gameID] = true
+	}
+	return true, nil
+}
+
+// forgetIfSwitched drops what a sync has recorded about a game that was
+// switched to another branch while it ran.
+func (e *Engine) forgetIfSwitched(gameID string) {
+	e.mu.Lock()
+	switched := e.switchedInSync[gameID]
+	delete(e.switchedInSync, gameID)
+	e.mu.Unlock()
+	if !switched {
+		return
+	}
+	if err := e.Store.ForgetSharedState(gameID); err != nil {
+		e.Log("warn", err.Error())
+	}
+}
+
+// switchedSince reports whether a game is on another branch than it was, for a
+// sync about to replace its save.
+func (e *Engine) switchedSince(game store.Game) bool {
+	now, err := e.Store.GetGame(game.ID)
+	return err == nil && now.ActiveBranch != game.ActiveBranch
+}
+
+// peerIsToFollow reports whether a peer on another branch than this device is
+// the one to follow.
+func (e *Engine) peerIsToFollow(game store.Game, peer Peer, there ManifestResponse) bool {
+	stillThere := e.notFollowedYet(game.ID, peer, there.ActiveBranch)
+	if there.BranchSince == nil {
+		return stillThere
+	}
+	here := e.Store.BranchSince(game.ID, game.ActiveBranch)
+	if here != *there.BranchSince {
+		return here > *there.BranchSince
+	}
+	return game.ActiveBranch > there.ActiveBranch
+}
+
+// followBranch puts a game on the branch a peer is on. The caller holds
+// Writing. It reports false where the game was switched here meanwhile.
+func (e *Engine) followBranch(game store.Game, peer Peer, there ManifestResponse) (bool, error) {
+	defer e.Placing(game.ID)()
+	if e.switchedSince(game) {
+		return false, nil
+	}
+	since := max(time.Now().UnixMilli(), e.Store.BranchSince(game.ID, game.ActiveBranch)+1)
+	if there.BranchSince != nil {
+		since = *there.BranchSince
+	}
+	if err := e.Snapshots.SwitchBranch(game.ID, there.ActiveBranch); err != nil {
+		return false, err
+	}
+	if err := e.Store.SetBranchSince(game.ID, there.ActiveBranch, since); err != nil {
+		e.Log("warn", err.Error())
+	}
+	// Those that do not say when they switched, and have not heard of this one.
+	if peers, err := e.Store.ListPeers(); err == nil {
+		for _, p := range peers {
+			if p.ID == peer.ID {
+				e.Store.ClearPeerNote(game.ID, p.ID, store.NoteLeftBranch)
+				continue
+			}
+			_ = e.Store.SetPeerNote(game.ID, p.ID, store.NoteLeftBranch, game.ActiveBranch)
+		}
+	}
+	return true, nil
+}
+
+// onSameBranch notes what a peer on the same branch knows of when it was
+// switched to, so that a later switch here comes after it.
+func (e *Engine) onSameBranch(game store.Game, peer Peer, there ManifestResponse) {
+	e.notFollowedYet(game.ID, peer, there.ActiveBranch) // followed: the note goes
+	if there.BranchSince == nil || *there.BranchSince <= e.Store.BranchSince(game.ID, game.ActiveBranch) {
+		return
+	}
+	if err := e.Store.SetBranchSince(game.ID, game.ActiveBranch, *there.BranchSince); err != nil {
+		e.Log("warn", fmt.Sprintf("%q: %v", game.Name, err))
+	}
+}

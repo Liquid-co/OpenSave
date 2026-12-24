@@ -20,6 +20,7 @@ type fakeTransport struct {
 	mu           sync.Mutex
 	remoteDir    string
 	remoteBranch string
+	branchSince  *int64 // when the peer was switched to it; nil for an older version
 	latestSnap   *SnapshotInfo
 	manifestErr  error // when set, FetchManifest returns it (peer-missing sim)
 
@@ -97,7 +98,7 @@ func (f *fakeTransport) FetchManifest(ctx context.Context, peer Peer, gameID str
 	if branch == "" {
 		branch = "main"
 	}
-	return ManifestResponse{Manifest: m, ActiveBranch: branch, LatestSnapshot: f.latestSnap, SaveRecord: f.record, Agreed: f.agreed, TakesDeletions: f.takesDeletions, ToDelete: f.toDelete, AutoSync: f.autoSync, Undecided: f.undecided, UndecidedCopies: f.undecidedCopies, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
+	return ManifestResponse{Manifest: m, ActiveBranch: branch, BranchSince: f.branchSince, LatestSnapshot: f.latestSnap, SaveRecord: f.record, Agreed: f.agreed, TakesDeletions: f.takesDeletions, ToDelete: f.toDelete, AutoSync: f.autoSync, Undecided: f.undecided, UndecidedCopies: f.undecidedCopies, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
 }
 
 func (f *fakeTransport) FetchBlocks(ctx context.Context, peer Peer, ref FileRef, blockIndices []int, blockSize int) ([]BlockData, error) {

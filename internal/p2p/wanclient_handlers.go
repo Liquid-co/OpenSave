@@ -715,6 +715,10 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 		return 503, map[string]string{"error": syncengine.SettlingMessage}
 	}
 	defer readDone()
+	// And by the name of the branch it is of, as on the LAN.
+	if now, err := w.engine.Store.GetGame(game.ID); err == nil {
+		game = now
+	}
 
 	manifest, err := delta.BuildManifest(game.SavePath)
 	if err != nil {
@@ -729,6 +733,7 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 	w.engine.Sync.NoteServed(game.ID, peerID, manifest) // syncengine/served.go
 	resp := map[string]any{
 		"gameId": gameID, "activeBranch": game.ActiveBranch, "manifest": manifest,
+		"branchSince":       w.engine.Store.BranchSince(game.ID, game.ActiveBranch),
 		"deletionConfirmed": w.engine.Sync.DeletionConfirmed(game.ID),
 		"autoSync":          w.engine.Sync.AutoSyncOf(game.ID),
 		"undecided":         w.engine.Sync.UndecidedAbout(game.ID, peerID),

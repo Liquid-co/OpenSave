@@ -458,7 +458,7 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 	if len(filesToPull) > 0 {
 		return e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, remoteData, filesToPull, clear)
 	}
-	if err := clear(); err != nil {
+	if err := e.placeNow(game, clear); err != nil {
 		return err
 	}
 	if remoteSnap, ok := mirrorOf(remoteData); ok {

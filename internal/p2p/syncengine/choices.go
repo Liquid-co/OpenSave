@@ -16,7 +16,8 @@ import (
 //     next sync took that version back. "Keep both" goes on with this device's
 //     save too, and the same question is asked of an extra save location.
 //   - A branch switch made by hand left the peer on the old branch, and this
-//     device's next sync followed the peer back to it.
+//     device's next sync followed the peer back to it. A peer that says when it
+//     was switched to its branch is judged by that instead (branches.go).
 //
 // So the choice is noted, per game and peer, kept across restarts
 // (store.PeerNote), and while the peer still holds exactly what the choice

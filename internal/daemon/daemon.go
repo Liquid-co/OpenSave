@@ -208,6 +208,7 @@ func New(opts Options) (*Daemon, error) {
 	// A restore or a branch switch rewrites a save folder; nothing syncing it
 	// may read it half-way (syncengine/settle.go).
 	snaps.WriteGate = d.P2P.Sync.Writing
+	snaps.PlaceGate = d.P2P.Sync.Placing
 	// What every restore and branch switch leaves alone: the files this
 	// device's rules exclude from syncing, as the game's restore list adjusts
 	// them (snapshot.Keep, RestoreIgnoreText).

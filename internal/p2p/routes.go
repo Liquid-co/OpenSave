@@ -823,6 +823,13 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer readDone()
+	// A switch of branch may have been what was waited for: then the save read
+	// from here on is that branch's, and must not go by the name of the one
+	// before.
+	if now, err := e.Store.GetGame(game.ID); err == nil {
+		game = now
+	}
+	branchSince := e.Store.BranchSince(game.ID, game.ActiveBranch)
 
 	// Extra save locations are included when this game has any; a game with
 	// none produces exactly the manifest it always did, down to the absent
@@ -872,6 +879,7 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		NewFolders:        e.Sync.GivenNewFolders(game.ID, askingPeer),
 		Manifest:          manifest,
 		ActiveBranch:      game.ActiveBranch,
+		BranchSince:       &branchSince,
 		Proto:             ServedProto(),
 		DeletionConfirmed: e.Sync.DeletionConfirmed(game.ID),
 		Shape:             syncengine.LocalShape(game.SavePath),
