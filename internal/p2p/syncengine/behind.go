@@ -252,6 +252,11 @@ func (e *Engine) whoIsBehind(ctx context.Context, gameID string, peer Peer, root
 		return thisBehind
 	case later && ours.Hash == remoteHash:
 		return peerBehind
+	case theirs.Hash == remoteHash && len(theyLeft) == 0 && theirs.Count >= ours.Count && e.Store.HasHeld(gameID, root, remoteHash):
+		// Two syncs crossed: each device took the other's save at the same
+		// moment, and each has recorded another one as agreed on. The peer has
+		// not moved from the one it took.
+		return peerBehind
 	}
 	return unknownBehind
 }

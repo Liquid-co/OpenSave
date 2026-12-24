@@ -155,6 +155,41 @@ func TestWhoIsBehind_AnEmptiedSave(t *testing.T) {
 	}
 }
 
+// Two syncs crossed. Each device took what the other had at the same moment,
+// and has that down as agreed on. Then this one was played on.
+func TestWhoIsBehind_AfterTwoSyncsCrossed(t *testing.T) {
+	m := func(hash string, dirs ...string) delta.Manifest {
+		return delta.Manifest{Files: map[string]delta.FileEntry{"a": {Hash: hash}}, Dirs: dirs}
+	}
+	hash := func(m delta.Manifest) string { return m.RootHash(delta.PrimaryRoot) }
+	had, took, playedOn := m("1", "empty"), m("1"), m("2")
+	for _, c := range []struct {
+		name  string
+		since []string
+		held  bool
+		want  sideBehind
+	}{
+		{"the peer is still at it", nil, true, peerBehind},
+		{"the peer has been played on, and gone back", []string{hash(m("3")), hash(had)}, true, unknownBehind},
+		{"this device never held it", nil, false, unknownBehind},
+	} {
+		env := setupEngine(t)
+		if c.held {
+			env.engine.noteHeld("game1", "", had)
+		}
+		env.engine.noteHeld("game1", "", took)
+		if err := env.store.SetAgreedHash("game1", env.peer.ID, hash(took)); err != nil {
+			t.Fatal(err)
+		}
+		env.engine.noteHeld("game1", "", playedOn)
+		got := env.engine.whoIsBehind(t.Context(), "game1", env.peer, "", hash(took), playedOn, had, ManifestResponse{
+			Agreed: map[string]Agreed{"": {Agreement: store.Agreement{Hash: hash(had), Count: 1, Since: c.since}}}})
+		if got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // Every file of a save was deleted on purpose on the peer, where a new one has
 // been started since. This device has deleted its files as well, at a third
 // device's word: it is at a save the peer has gone on from.
