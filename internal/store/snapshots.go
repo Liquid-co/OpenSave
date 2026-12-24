@@ -73,6 +73,19 @@ func (s *Store) ListSnapshots(gameID, branchName string) ([]Snapshot, error) {
 	return snaps, nil
 }
 
+// SnapshotsAsRecorded returns the same, the one recorded here last first: by no
+// device's clock.
+func (s *Store) SnapshotsAsRecorded(gameID, branchName string) ([]Snapshot, error) {
+	var snaps []Snapshot
+	err := s.db.Select(&snaps,
+		`SELECT * FROM snapshots WHERE game_id = ? AND branch_name = ? ORDER BY rowid DESC`,
+		gameID, branchName)
+	if err != nil {
+		return nil, fmt.Errorf("list snapshots for %s/%s: %w", gameID, branchName, err)
+	}
+	return snaps, nil
+}
+
 // DeleteSnapshot removes a snapshot's metadata row. Callers must remove the
 // underlying zip_path file themselves (see the same convention as
 // DeleteGame).

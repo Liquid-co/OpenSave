@@ -158,6 +158,34 @@ func TestEmptiedFolder_PutBackRestoresThem(t *testing.T) {
 	}
 }
 
+// Emptied right after a save arrived from the other device, that save is what
+// is put back. The copy of the one it replaced is the newest snapshot here by
+// date, and putting that back sent the older save to every device.
+func TestEmptiedFolder_PutBackTheSaveThatArrived(t *testing.T) {
+	a, b, gameID := pairAndTrack(t, "Emptied After Arrival Game", emptiedSave)
+	testutil.SettleSync(t, gameID, a, b)
+	b.WriteSave("slot1.sav", "played on, on the other device")
+	if !testutil.WaitFor(30*time.Second, func() bool {
+		return a.ReadSave("slot1.sav") == "played on, on the other device"
+	}) {
+		t.Fatal("waited for the save to arrive")
+	}
+	testutil.SettleSync(t, gameID, a, b)
+	emptyFolder(t, a.SaveDir)
+	if !testutil.WaitFor(30*time.Second, func() bool {
+		return emptiedState(t, a, gameID) != nil
+	}) {
+		t.Fatal("waited for the emptied save to be asked about")
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, nil)
+	syncBothWays(t, gameID, a, b)
+	for name, d := range map[string]*testutil.TestDaemon{"the emptied device": a, "the other device": b} {
+		if got := d.ReadSave("slot1.sav"); got != "played on, on the other device" {
+			t.Errorf("%s has %q", name, got)
+		}
+	}
+}
+
 // With no snapshot to restore from, "put them back" fetches the files from
 // the other device — rather than the sync reading them as deleted here.
 func TestEmptiedFolder_PutBackWithoutASnapshotFetchesThem(t *testing.T) {

@@ -28,9 +28,9 @@ type EmptiedSave struct {
 	Files int `json:"files"`
 	// Locations is the save locations found empty; "" is the main folder.
 	Locations []string `json:"locations"`
-	// PutBackFrom is the snapshot "put them back" restores: the newest with
-	// any files in it. Empty when there is none, and the files come from the
-	// other devices alone.
+	// PutBackFrom is the snapshot "put them back" restores: the save as it
+	// last was. Empty when there is none, and the files come from the other
+	// devices alone.
 	PutBackFrom     string `json:"putBackFrom,omitempty"`
 	PutBackFromTime string `json:"putBackFromTime,omitempty"`
 }
@@ -76,10 +76,14 @@ func (d *Daemon) emptiedSave(h store.DeletionHold) (EmptiedSave, bool) {
 	return e, true
 }
 
-// NewestSnapshotWithFiles is the newest snapshot of a game with any files in
-// it that can be read back, on its current branch if that has one, or else
-// on any: the save as it last was, for a game whose folder is now empty or
-// gone.
+// NewestSnapshotWithFiles is the save of a game as it last was, for one whose
+// folder is now empty or gone: a snapshot with any files in it that can be read
+// back, on the game's current branch if that has one, or else on any.
+//
+// On the current one, the snapshot that this device recorded the save to be
+// (store.CloudHead), which holds after a restore of an old one too. Snapshots
+// of the emptied folder come after it in the record. Otherwise, and on another
+// branch, the one snapshot.SaveOf finds.
 func (d *Daemon) NewestSnapshotWithFiles(gameID string) (store.Snapshot, bool) {
 	return d.newestWithFiles(gameID)
 }
@@ -97,15 +101,24 @@ func (d *Daemon) newestWithFiles(gameID string) (store.Snapshot, bool) {
 		}
 	}
 	var best store.Snapshot
-	for i, b := range order {
-		snaps, _ := d.Store.ListSnapshots(gameID, b) // newest first
-		for _, s := range snaps {
-			if n, err := snapshot.ArchiveFileCount(s.ZipPath); err == nil && n > 0 && s.Problem == "" {
-				if best.ID == "" || s.Timestamp > best.Timestamp {
-					best = s
-				}
-				break
+	hasFiles := func(s store.Snapshot) bool {
+		n, err := snapshot.ArchiveFileCount(s.ZipPath)
+		return err == nil && n > 0 && s.Problem == ""
+	}
+	if rec, ok, err := d.Store.GetCloudHead(gameID); err == nil && ok {
+		for i := len(rec.Chain) - 1; i >= 0; i-- {
+			s, err := d.Store.GetSnapshot(rec.Chain[i])
+			if err != nil || s.GameID != gameID || s.BranchName != game.ActiveBranch {
+				break // the save, and not kept here
 			}
+			if hasFiles(s) {
+				return s, true
+			}
+		}
+	}
+	for i, b := range order {
+		if s, ok, _ := d.Snapshots.SaveOf(gameID, b, hasFiles); ok && (best.ID == "" || s.Timestamp > best.Timestamp) {
+			best = s
 		}
 		if i == 0 && best.ID != "" {
 			return best, true // the current branch's own, before any other's

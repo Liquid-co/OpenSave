@@ -53,6 +53,6 @@ func (d *Daemon) sameSaveAt(game store.Game, folder string) bool {
 	if _, here, ok := read(game.SavePath); ok {
 		return here == hash
 	}
-	snaps, err := d.Store.ListSnapshots(game.ID, game.ActiveBranch)
-	return err == nil && len(snaps) > 0 && hash == game.LastManifestHash && d.P2P.Sync.SaveIs(game.ID, snaps[0].ID, there)
+	last, ok, err := d.Snapshots.SaveOf(game.ID, game.ActiveBranch, nil)
+	return err == nil && ok && hash == game.LastManifestHash && d.P2P.Sync.SaveIs(game.ID, last.ID, there)
 }

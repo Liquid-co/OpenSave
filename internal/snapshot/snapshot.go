@@ -651,7 +651,8 @@ func (m *Manager) PruneOlderThan(days int) (removed int, freed int64, touched []
 }
 
 // olderThan is the age rule's choice, deleting nothing: every automatic,
-// unpinned snapshot past the age that is not the newest on its branch.
+// unpinned snapshot past the age that is not the newest on its branch, nor the
+// one that holds its save (SaveOf).
 func (m *Manager) olderThan(days int) []store.Snapshot {
 	if days <= 0 {
 		return nil
@@ -672,8 +673,12 @@ func (m *Manager) olderThan(days int) []store.Snapshot {
 			if err != nil || len(snaps) < 2 {
 				continue
 			}
+			save, _, err := m.SaveOf(game.ID, branch, nil)
+			if err != nil {
+				continue
+			}
 			for _, snap := range snaps[1:] { // [0] is the newest: always kept
-				if snap.IsSystemAuto && !snap.Pinned && snap.Timestamp < cutoff {
+				if snap.IsSystemAuto && !snap.Pinned && snap.Timestamp < cutoff && snap.ID != save.ID {
 					out = append(out, snap)
 				}
 			}
@@ -1153,13 +1158,12 @@ func (m *Manager) SwitchBranch(gameID, targetBranch string) error {
 	// success over an empty folder (GitHub #59, #60). A branch with no
 	// snapshots is one deliberately started empty (see CreateBranch): there is
 	// nothing to restore, and the cleared folder is the point.
-	targetSnaps, err := m.Store.ListSnapshots(gameID, targetBranch)
+	latest, some, err := m.SaveOf(gameID, targetBranch, nil)
 	if err != nil {
 		return err
 	}
 	incoming := ""
-	if len(targetSnaps) > 0 {
-		latest := targetSnaps[0] // ListSnapshots returns newest first
+	if some {
 		archive, done, openErr := OpenArchive(latest.ZipPath)
 		if openErr == nil {
 			defer done()
@@ -1203,7 +1207,7 @@ func (m *Manager) SwitchBranch(gameID, targetBranch string) error {
 	// a switch worth making automatically.
 	var backup store.Snapshot
 	if m.hasContent(game) {
-		comment := fmt.Sprintf("Auto backup before switching to branch %q", targetBranch)
+		comment := fmt.Sprintf(leavingPrefix+"%q", targetBranch)
 		if backup, err = m.CreateBeforeReplacing(gameID, comment); err != nil {
 			return fmt.Errorf("could not back up the current save before switching, so nothing was changed: %w", err)
 		}

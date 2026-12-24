@@ -297,8 +297,8 @@ func (d *Daemon) publishHead(gameID string) error {
 	return nil
 }
 
-// cloudHeadFor returns the game's record, starting one from its newest
-// snapshot the first time — a device upgraded from a version without records
+// cloudHeadFor returns the game's record, starting one from the snapshot that
+// holds its save (snapshot.SaveOf) the first time — a device upgraded from a version without records
 // has history but no statement of which snapshot is its save.
 func (d *Daemon) cloudHeadFor(game store.Game) (store.CloudHead, error) {
 	d.cloudRd.heads.Lock()
@@ -307,11 +307,10 @@ func (d *Daemon) cloudHeadFor(game store.Game) (store.CloudHead, error) {
 	if err != nil || ok {
 		return rec, err
 	}
-	snaps, err := d.Store.ListSnapshots(game.ID, game.ActiveBranch)
-	if err != nil || len(snaps) == 0 {
+	latest, ok, err := d.Snapshots.SaveOf(game.ID, game.ActiveBranch, nil)
+	if err != nil || !ok {
 		return rec, err
 	}
-	latest := snaps[0]
 	rec.Snapshot = latest.ID
 	rec.Since = latest.Timestamp
 	rec.File = cloudSnapshotName(game.ID, latest.BranchName, latest.ID)
