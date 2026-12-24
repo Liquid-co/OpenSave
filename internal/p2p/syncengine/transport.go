@@ -104,6 +104,10 @@ type ManifestResponse struct {
 	// keeps that switch to itself.
 	AutoSync *store.AutoSync `json:"autoSync,omitempty"`
 
+	// SyncList is the game's list of files that shouldn't sync on the
+	// responder (synclist.go). Absent from a build that keeps that to itself.
+	SyncList *store.SyncList `json:"syncList,omitempty"`
+
 	// Undecided lists the save locations the responder is asking its user
 	// about, between its copy and the asker's (undecided.go), "" being the
 	// main one. Absent, not empty, from a build that predates it.

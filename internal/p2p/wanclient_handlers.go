@@ -460,7 +460,8 @@ func (w *WanClient) routeRequest(ctx context.Context, msg RelayMessage) (int, an
 		route == "/unpair" ||
 		route == "/untrack" ||
 		route == "/retrack" ||
-		route == autoSyncRoute
+		route == autoSyncRoute ||
+		route == syncListRoute
 
 	peer, pairedErr := w.engine.Store.GetPeer(from)
 	isPaired := pairedErr == nil
@@ -638,6 +639,14 @@ func (w *WanClient) routeRequest(ctx context.Context, msg RelayMessage) (int, an
 		w.engine.applyPeerAutoSync(from, body)
 		return 200, map[string]any{"success": true}
 
+	case route == syncListRoute:
+		var body syncListNotice
+		if err := json.Unmarshal(msg.Body, &body); err != nil || body.GameID == "" || body.List == nil {
+			return 400, map[string]string{"error": "gameId and list are required"}
+		}
+		w.engine.applyPeerSyncList(from, body)
+		return 200, map[string]any{"success": true}
+
 	case route == "/games":
 		return 200, w.engine.PeerGameList()
 
@@ -772,6 +781,7 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 		"branchSince":       w.engine.Store.BranchSince(game.ID, game.ActiveBranch),
 		"deletionConfirmed": w.engine.Sync.DeletionConfirmed(game.ID),
 		"autoSync":          w.engine.Sync.AutoSyncOf(game.ID),
+		"syncList":          w.engine.Sync.SyncListOf(game.ID),
 		"undecided":         w.engine.Sync.UndecidedAbout(game.ID, peerID),
 	}
 	if copies := w.engine.Sync.UndecidedCopies(game.ID, peerID); len(copies) > 0 {

@@ -76,7 +76,8 @@ type Game struct {
 	// SyncIgnore is the game's exclusion list, written like a .gitignore: one
 	// pattern per line, "#" for comments. It decides what syncs, and so what a
 	// restore leaves alone (with RestoreIgnore). Snapshots keep capturing
-	// every file, so a rule can never be the thing that loses one.
+	// every file, so a rule can never be the thing that loses one. The same on
+	// every device that syncs the game (sync_list.go).
 	SyncIgnore string `db:"sync_ignore" json:"syncIgnore"`
 	// SyncDeviceSettings syncs the files the game database names as the
 	// game's settings, which are otherwise left out of syncing
@@ -202,8 +203,8 @@ func (s *Store) ListGames() ([]Game, error) {
 
 // UpdateGame overwrites the mutable fields of a game (settings/patch-style
 // update — id, save_path are updatable too since the UI allows relocating
-// a tracked save folder). All but AutoSync, which other devices change too
-// (autosync.go).
+// a tracked save folder). All but AutoSync and SyncIgnore, which other devices
+// change too (autosync.go, sync_list.go).
 func (s *Store) UpdateGame(g Game) error {
 	return s.UpdateGameContext(context.Background(), g)
 }
@@ -280,7 +281,6 @@ func (s *Store) updateGame(ctx context.Context, g Game, moved bool) error {
 			exe_path = :exe_path,
 			cover_url = :cover_url,
 			last_manifest_hash = :last_manifest_hash,
-			sync_ignore = :sync_ignore,
 			sync_device_settings = :sync_device_settings,
 			restore_ignore = :restore_ignore
 		WHERE id = :id`, g)

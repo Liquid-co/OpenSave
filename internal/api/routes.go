@@ -457,6 +457,7 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 	oldSavePath := game.SavePath
 	oldAutoSync := game.AutoSync
 	oldIgnore := s.Daemon.IgnoreText(game)
+	oldList := game.SyncIgnore
 	oldAppID := game.AppID
 	oldName := game.Name
 	if err := readJSON(r, &game); err != nil {
@@ -518,6 +519,16 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 		forgetCoverMiss(game.AppID)
 	}
 
+	// The list itself is one for every device that syncs the game, and is
+	// changed for all of them below (daemon.SetSyncList).
+	list := game.SyncIgnore
+	if len(list) > store.MaxSyncList {
+		writeError(w, http.StatusBadRequest, store.ErrSyncListTooLong.Error())
+		return
+	}
+	game.SyncIgnore = oldList
+	// The settings files the game database names are left out besides, or
+	// synced, on this device alone.
 	rulesChanged := s.Daemon.IgnoreText(game) != oldIgnore
 	if rulesChanged {
 		// What was agreed with the other devices is a hash of the save as the
@@ -564,6 +575,13 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if list != oldList {
+		if err := s.Daemon.SetSyncList(gameID, list); err != nil {
+			writeError(w, notFoundToStatus(err), err.Error())
+			return
+		}
+		game.SyncIgnore = list
+	}
 	if game.Name != oldName {
 		s.Daemon.Log.Log("info", fmt.Sprintf("renamed %q to %q on this device", oldName, game.Name))
 	}
@@ -575,9 +593,7 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 			s.Daemon.RewatchGame(gameID)
 		}
 	}
-	// A file that syncs again goes to the others now, and a question about one
-	// that no longer does is over, here and there.
-	if rulesChanged {
+	if rulesChanged { // as in SetSyncList
 		s.Daemon.SyncSoon(gameID)
 	}
 

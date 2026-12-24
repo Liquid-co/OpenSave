@@ -256,6 +256,7 @@ func TestJourney_OneDeviceStillOnTheOldBuild(t *testing.T) {
 
 	newDev := testutil.NewTestDaemon(t, "Fleet-New")
 	old := testutil.NewTestDaemon(t, "Fleet-Old")
+	old.Daemon.P2P.Sync.ReplaceSyncList = nil // its exclusions are its own (sync_list_shared_test.go)
 	newDev.PairWith(old)
 
 	newDev.WriteSave("save.dat", "v1")

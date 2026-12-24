@@ -72,7 +72,7 @@ func TestRestoreFollowsTheRestoreList(t *testing.T) {
 		t.Fatal(err)
 	}
 	game.SyncIgnore = "local.cfg" // not stored by CreateGame
-	if err := d.Store.UpdateGame(game); err != nil {
+	if err := d.Store.SetSyncIgnoreForTest(game.ID, game.SyncIgnore, 0); err != nil {
 		t.Fatal(err)
 	}
 	snap, err := d.Snapshots.Create(game.ID, "", false)

@@ -88,7 +88,7 @@ func TestSnapshotInUseOfAGameThatIsNotWatched(t *testing.T) {
 	}
 	game, _ := c.d.Store.GetGame(cloudGame)
 	game.SyncIgnore = "*.log"
-	if err := c.d.Store.UpdateGame(game); err != nil {
+	if err := c.d.Store.SetSyncIgnoreForTest(cloudGame, game.SyncIgnore, 0); err != nil {
 		t.Fatal(err)
 	}
 	more := t.TempDir()

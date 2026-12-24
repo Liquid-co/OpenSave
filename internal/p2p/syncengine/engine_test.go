@@ -65,6 +65,9 @@ type fakeTransport struct {
 	// nil as an older version does; asked is every request (autosync.go).
 	autoSync *store.AutoSync
 	asked    []ManifestQuery
+	// syncList is what the peer answers of its list of files that shouldn't
+	// sync, nil as an older version does (synclist.go).
+	syncList *store.SyncList
 	// undecided is which of the peer's questions are about this device, nil as
 	// an older version answers (undecided.go).
 	undecided []string
@@ -98,7 +101,7 @@ func (f *fakeTransport) FetchManifest(ctx context.Context, peer Peer, gameID str
 	if branch == "" {
 		branch = "main"
 	}
-	return ManifestResponse{Manifest: m, ActiveBranch: branch, BranchSince: f.branchSince, LatestSnapshot: f.latestSnap, SaveRecord: f.record, Agreed: f.agreed, TakesDeletions: f.takesDeletions, ToDelete: f.toDelete, AutoSync: f.autoSync, Undecided: f.undecided, UndecidedCopies: f.undecidedCopies, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
+	return ManifestResponse{Manifest: m, ActiveBranch: branch, BranchSince: f.branchSince, LatestSnapshot: f.latestSnap, SaveRecord: f.record, Agreed: f.agreed, TakesDeletions: f.takesDeletions, ToDelete: f.toDelete, AutoSync: f.autoSync, SyncList: f.syncList, Undecided: f.undecided, UndecidedCopies: f.undecidedCopies, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
 }
 
 func (f *fakeTransport) FetchBlocks(ctx context.Context, peer Peer, ref FileRef, blockIndices []int, blockSize int) ([]BlockData, error) {
@@ -393,12 +396,7 @@ func TestSync_ConflictDetectedAndResolvedKeepRemote(t *testing.T) {
 // chosen, and a folder only the save given up had goes with it.
 func TestConflict_KeepRemoteLeavesExcludedFilesAlone(t *testing.T) {
 	env := setupEngine(t)
-	game, err := env.store.GetGame("game1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	game.SyncIgnore = "settings.ini\ncontrols.ini"
-	if err := env.store.UpdateGame(game); err != nil {
+	if err := env.store.SetSyncIgnoreForTest("game1", "settings.ini\ncontrols.ini", 0); err != nil {
 		t.Fatal(err)
 	}
 	write(t, env.localDir, "save.dat", "local version")

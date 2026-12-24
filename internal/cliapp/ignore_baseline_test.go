@@ -16,6 +16,10 @@ import (
 // that record was made under, which never matched once the game's settings
 // file existed, so every edit from the command line cleared it.
 func TestIgnoreAddKeepsTheLastSnapshotHash(t *testing.T) {
+	home := t.TempDir() // no OpenSave runs there, to pass the change to
+	for _, v := range []string{"HOME", "USERPROFILE"} {
+		t.Setenv(v, home)
+	}
 	d, err := daemon.New(daemon.Options{HomeOverride: t.TempDir(), DisableDiscovery: true})
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +57,10 @@ func TestIgnoreAddKeepsTheLastSnapshotHash(t *testing.T) {
 	if want := watcher.ContentHash(m, d.IgnoreText(got)); got.LastManifestHash != want {
 		t.Errorf("last-snapshot hash %q after adding a line, want it restated to %q", got.LastManifestHash, want)
 	}
+	// The others go by it once they sync, as it is the latest.
+	if now, err := d.Store.SyncListOf(game.ID); err != nil || now.List != "*.log" || now.At == 0 {
+		t.Errorf("the list is %+v (%v), want *.log as changed now", now, err)
+	}
 }
 
 // `opensave ignore <game> restore …` edits the restore list and nothing else:
@@ -69,12 +77,7 @@ func TestIgnoreRestoreEditsOnlyTheRestoreList(t *testing.T) {
 	if err := d.Store.CreateGame(game); err != nil {
 		t.Fatal(err)
 	}
-	game, err = d.Store.GetGame(game.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	game.SyncIgnore = "local.cfg" // not stored by CreateGame
-	if err := d.Store.UpdateGame(game); err != nil {
+	if err := d.Store.SetSyncIgnoreForTest(game.ID, "local.cfg", 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Store.SetLastManifestHash(game.ID, "recorded"); err != nil {

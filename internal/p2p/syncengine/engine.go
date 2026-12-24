@@ -137,6 +137,12 @@ type Engine struct {
 	// turned on or off here, as it is on that device (autosync.go). Called
 	// while the device waits for an answer, so not to be held up. Optional.
 	OnAutoSyncTaken func(gameID, peerID string, on bool)
+	// ReplaceSyncList puts another device's list of files that shouldn't sync
+	// in the place of this one's (synclist.go), and GiveSyncList gives a
+	// device this one's, returning once it has it. Without them lists stay as
+	// they are.
+	ReplaceSyncList func(gameID, peerID string, theirs store.SyncList) error
+	GiveSyncList    func(ctx context.Context, peer Peer, gameID string, list store.SyncList) error
 	// OnActivity fires for every event kept in the activity history
 	// (activity.go). Optional.
 	OnActivity func(ev store.ActivityEvent)
@@ -638,6 +644,9 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		AppID: game.AppID, CoverURL: game.CoverURL,
 	}
 	remoteData, err := e.fetchManifest(ctx, peer, gameID, query)
+	if err == nil && e.shareSyncList(ctx, gameID, peer, remoteData.SyncList) {
+		remoteData, err = e.fetchManifest(ctx, peer, gameID, query)
+	}
 	if err != nil {
 		// The peer simply isn't tracking this game (they untracked it, or
 		// never had it). That's a stable state, not a transient network

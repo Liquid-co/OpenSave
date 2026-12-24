@@ -14,6 +14,20 @@ func (s *Store) ForgetPeerKeyForTest(peerID string) error {
 	return err
 }
 
+// SetSyncIgnoreForTest puts a list of files that shouldn't sync in place
+// without the rest of what a change of it comes with (sync_list.go), as if the
+// game had always had it. at is SyncList.At.
+//
+// Test-only. A list that changes with nothing recorded of the one before is
+// what let an older save win.
+func (s *Store) SetSyncIgnoreForTest(gameID, list string, at int64) error {
+	if _, err := s.db.Exec(`UPDATE games SET sync_ignore = ? WHERE id = ?`, list, gameID); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO sync_lists (game_id, changed_at) VALUES (?, ?)`, gameID, at)
+	return err
+}
+
 // PutBackAgreementForTest puts back what this device last agreed on with a
 // peer about a game's save folder, as AgreementWith returned it: the report of
 // what they agreed on since was lost.

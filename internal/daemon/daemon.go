@@ -223,6 +223,8 @@ func New(opts Options) (*Daemon, error) {
 	d.P2P.OnRetrackRequest = d.retrackFromPeer
 	// So does one turning its automatic syncing on or off (autosync.go).
 	d.P2P.Sync.OnAutoSyncTaken = d.autoSyncTaken
+	// And one changing which files don't sync (synclist.go).
+	d.P2P.Sync.ReplaceSyncList = d.takeSyncList
 	// A game tracked because a peer asked for it is set up as TrackGame would.
 	d.P2P.OnAutoTracked = d.adoptAutoTracked
 	// A Switch save a peer syncs goes into this device's own emulator profile.

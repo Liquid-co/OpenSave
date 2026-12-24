@@ -294,9 +294,7 @@ func TestSaveIs(t *testing.T) {
 	if is() {
 		t.Error("a file more, and it is still taken for the snapshot")
 	}
-	game := r.game
-	game.SyncIgnore = "slot2.sav"
-	if err := r.store.UpdateGame(game); err != nil {
+	if err := r.store.SetSyncIgnoreForTest("game1", "slot2.sav", 0); err != nil {
 		t.Fatal(err)
 	}
 	if !is() {

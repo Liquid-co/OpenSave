@@ -2,6 +2,7 @@ package cliapp
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 
@@ -127,23 +128,13 @@ func cmdIgnore(d *daemon.Daemon, args []string) int {
 }
 
 func saveIgnore(d *daemon.Daemon, asJSON bool, gameID, gameName string, lines []string) int {
-	game, err := d.Store.GetGame(gameID)
-	if err != nil {
-		return fail(asJSON, err)
-	}
-	// The rules the last-snapshot hash was recorded under, as the watcher
-	// applies them: with the game database's settings files.
-	oldIgnore := d.IgnoreText(game)
-	game.SyncIgnore = strings.Join(lines, "\n")
-
-	// As the API does: what was agreed with the other devices is read with the
-	// rules it was recorded under, and the last-snapshot hash is restated.
-	if err := d.Store.NoteFormerRules(gameID, oldIgnore); err != nil {
-		d.Log.Log("warn", err.Error())
-	}
-	game.LastManifestHash = d.LastSnapshotHashUnder(game, oldIgnore)
-
-	if err := d.Store.UpdateGame(game); err != nil {
+	list := strings.Join(lines, "\n")
+	if daemonRunning() {
+		// It tells the other devices, and syncs under the new list.
+		if _, err := daemonRequest("PATCH", "/api/games/"+url.PathEscape(gameID), map[string]any{"syncIgnore": list}); err != nil {
+			return fail(asJSON, err)
+		}
+	} else if _, err := d.ChangeSyncList(gameID, list); err != nil {
 		return fail(asJSON, err)
 	}
 	if asJSON {
@@ -153,7 +144,7 @@ func saveIgnore(d *daemon.Daemon, asJSON bool, gameID, gameName string, lines []
 		return emitJSON(lines)
 	}
 	success("exclusions updated for %q (%s)", gameName, plural(len(lines), "pattern", "patterns"))
-	note("Set the same patterns on your other devices too, or they can still take these files from here.")
+	note("The list is the same on all your devices.")
 	return 0
 }
 
@@ -319,9 +310,8 @@ Patterns are written like a .gitignore:
   logs/            a folder and everything in it
   !keep.log        an exception to an earlier pattern
 
-Matching ignores case. A sync leaves these files as they are on this device.
-Set the same patterns on your other devices too, or they can still take the
-files from here.
+Matching ignores case. The list is the same on all your devices, and each
+keeps its own version of the files on it.
 
 Excluded files are still captured in snapshots, and restores leave them as
 they are: a rollback never deletes or overwrites one. Restore one on its own

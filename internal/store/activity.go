@@ -18,6 +18,8 @@ const (
 	// or on this one.
 	ActivityAutoSyncOff = "auto-sync-off"
 	ActivityAutoSyncOn  = "auto-sync-on"
+	// The files that shouldn't sync changed, for every device, as above.
+	ActivitySyncList = "sync-list"
 )
 
 // KeepActivity is how many events are kept; older ones go as new ones come.

@@ -171,12 +171,7 @@ func TestAPulledReportWithoutOrWithAnUnknownLocation(t *testing.T) {
 			f.lineage(t, ""), f.lineage(t, "mods"))
 	}
 
-	game, err := f.s.GetGame(f.gameID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	game.SyncIgnore = "*.ini"
-	if err := f.s.UpdateGame(game); err != nil {
+	if err := f.s.SetSyncIgnoreForTest(f.gameID, "*.ini", 0); err != nil {
 		t.Fatal(err)
 	}
 	generation, err := f.s.GameRootsMappedSince(f.gameID)

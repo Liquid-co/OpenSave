@@ -1,6 +1,10 @@
 package store
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/jmoiron/sqlx"
+)
 
 // formerRulesKept is how many of a game's former lists are remembered. More
 // than one counts: a device that was away for two changes still holds an
@@ -15,6 +19,13 @@ func (s *Store) NoteFormerRules(gameID, rules string) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := noteFormerRulesTx(tx, gameID, rules); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func noteFormerRulesTx(tx *sqlx.Tx, gameID, rules string) error {
 	if _, err := tx.Exec(`DELETE FROM former_rules WHERE game_id = ? AND rules = ?`, gameID, rules); err != nil {
 		return fmt.Errorf("record the former exclusions of %s: %w", gameID, err)
 	}
@@ -25,7 +36,7 @@ func (s *Store) NoteFormerRules(gameID, rules string) error {
 		(SELECT seq FROM former_rules WHERE game_id = ? ORDER BY seq DESC LIMIT ?)`, gameID, gameID, formerRulesKept); err != nil {
 		return fmt.Errorf("record the former exclusions of %s: %w", gameID, err)
 	}
-	return tx.Commit()
+	return nil
 }
 
 // FormerRules returns the lists recorded by NoteFormerRules, the latest first.

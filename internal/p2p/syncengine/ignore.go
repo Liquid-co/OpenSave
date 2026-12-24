@@ -25,13 +25,13 @@ import (
 // far as the decision is concerned: never pulled, never pushed, never deleted,
 // on either side.
 //
-// The rules are not sent to the peer, and the manifest this device serves is
-// NOT filtered. A peer that has no rule of its own must keep seeing the file
-// listed, or it would read the gap as a deletion and remove its own copy —
-// the exact harm, inflicted on the other machine. It may still offer the file;
-// this side simply never accepts it. A device with the rule is protected
-// whatever the other one does, and a device without it is no worse off than
-// before the feature existed.
+// The devices go by one list (synclist.go), but the manifest this device serves
+// is NOT filtered. A peer without the rule — one on a version that keeps its
+// list to itself, or one that has not heard of a change yet — must keep seeing
+// the file listed, or it would read the gap as a deletion and remove its own
+// copy: the exact harm, inflicted on the other machine. It may still offer the
+// file; this side simply never accepts it. A device with the rule is protected
+// whatever the other one does.
 
 // rulesFor returns a game's compiled exclusion rules.
 func (e *Engine) rulesFor(gameID string) ignore.Rules {

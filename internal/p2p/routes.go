@@ -42,6 +42,7 @@ func (e *Engine) RegisterRoutes(r chi.Router) {
 		r.Post("/api/p2p/untrack", e.handlePeerUntrack)
 		r.Post("/api/p2p/retrack", e.handlePeerRetrack)
 		r.Post("/api/p2p"+autoSyncRoute, e.handlePeerAutoSync)
+		r.Post("/api/p2p"+syncListRoute, e.handlePeerSyncList)
 		r.Get("/api/p2p/games", e.handlePeerGameList)
 		r.Post("/api/p2p/play-sessions", e.handlePlaySessions)
 		r.Post("/api/p2p/sync-event/{gameId}", e.handleSyncEvent)
@@ -885,6 +886,7 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		DeletionConfirmed: e.Sync.DeletionConfirmed(game.ID),
 		Shape:             syncengine.LocalShape(game.SavePath),
 		AutoSync:          e.Sync.AutoSyncOf(game.ID),
+		SyncList:          e.Sync.SyncListOf(game.ID),
 		Undecided:         e.Sync.UndecidedAbout(game.ID, askingPeer),
 		UndecidedCopies:   e.Sync.UndecidedCopies(game.ID, askingPeer),
 	}
