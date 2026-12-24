@@ -9,7 +9,7 @@ import { plural } from './format.js';
 import { api, native } from './api.js';
 import { askConfirm, gameList, games, navigate, toast, view } from './stores.js';
 import { hiddenKeys, withUndo } from './undo.js';
-import { whenLabel } from './snapshots.js';
+import { newestSave, whenLabel } from './snapshots.js';
 import { askRestore } from './restore.js';
 import { collections, toggleFavourite } from './collections.js';
 
@@ -20,10 +20,7 @@ export const collectionsDialog = writable(null);
 export const visibleGames = derived([gameList, hiddenKeys], ([$games, $hidden]) => $games.filter((g) => !$hidden.has(g.id)));
 
 /** The newest snapshot on the branch being played, or null. */
-export function latestSnapshot(game) {
-  const snaps = game?.branches?.[game.activeBranch]?.snapshots ?? [];
-  return snaps.reduce((best, s) => (!best || s.timestamp > best.timestamp ? s : best), null);
-}
+export const latestSnapshot = (game) => newestSave(game?.branches?.[game.activeBranch]?.snapshots);
 
 /** Whether a game can be launched from here: it has a program or a Steam App
  *  ID, and is not known to be missing from this device — Steam asked to run a

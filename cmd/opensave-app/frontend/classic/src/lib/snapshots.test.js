@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayLabel, groupByDay, humanizeComment, snapIdTime, snapshotKind, whenLabel } from './snapshots.js';
+import { dayLabel, groupByDay, humanizeComment, newestSave, snapIdTime, snapshotKind, whenLabel } from './snapshots.js';
 
 // Local time throughout: these format for the person looking at them.
 const now = new Date(2026, 8, 24, 16, 0, 0);
@@ -119,5 +119,21 @@ describe('groupByDay', () => {
       ['Yesterday', ['c']],
       ['date', ['d']]
     ]);
+  });
+});
+
+describe('newestSave', () => {
+  const at = (id, hour, extra = {}) => ({ id, timestamp: `2026-12-15T${hour}:00:00.000Z`, ...extra });
+  it('is the newest snapshot', () => {
+    expect(newestSave([at('a', '08'), at('c', '10'), at('b', '09')]).id).toBe('c');
+    expect(newestSave([])).toBe(null);
+    expect(newestSave(undefined)).toBe(null);
+  });
+  it('is not the copy kept of the save a sync has just replaced', () => {
+    // Restoring that one, as "latest", would undo the sync.
+    expect(newestSave([at('synced', '09'), at('replaced', '10', { safety: true })]).id).toBe('synced');
+  });
+  it('is a safety copy only where there is nothing else', () => {
+    expect(newestSave([at('x', '08', { safety: true }), at('y', '09', { safety: true })]).id).toBe('y');
   });
 });

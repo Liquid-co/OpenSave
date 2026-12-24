@@ -110,3 +110,15 @@ export function groupByDay(snaps, now = new Date()) {
   }
   return groups;
 }
+
+/**
+ * The newest of some snapshots, or null: the newest that is a save in its own
+ * right. A safety copy is the save before a sync or a restore replaced it, so
+ * right after one it is the newest by date and the last thing anybody means by
+ * "latest" — restoring it undoes the sync. Only where there is nothing else.
+ */
+export function newestSave(snapshots) {
+  const newest = (list) => list.reduce((best, s) => (!best || s.timestamp > best.timestamp ? s : best), null);
+  const all = snapshots ?? [];
+  return newest(all.filter((s) => !s.safety)) ?? newest(all);
+}

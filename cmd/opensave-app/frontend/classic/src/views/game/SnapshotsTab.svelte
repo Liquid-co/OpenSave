@@ -5,7 +5,7 @@
   import { askConfirm, toast } from '../../lib/stores.js';
   import { api } from '../../lib/api.js';
   import { fmtSize } from '../../lib/format.js';
-  import { groupByDay, snapshotKind, whenLabel } from '../../lib/snapshots.js';
+  import { groupByDay, newestSave, snapshotKind, whenLabel } from '../../lib/snapshots.js';
 
   // snapshotKind's fixed titles and tag, said in the reader's language; a
   // daemon comment has no translation and passes through as text.
@@ -70,7 +70,7 @@
   $: groups = groupByDay(allSnapshots, now);
   // The newest snapshot on the branch being played: what a restore of
   // "the last good save" would most often reach for.
-  $: latestId = allSnapshots.find((s) => s.branch === game.activeBranch)?.id;
+  $: latestId = newestSave(allSnapshots.filter((s) => s.branch === game.activeBranch))?.id;
 
   // How a snapshot is named in a question about it.
   const named = (snap) => $t('game.snapshots.named', { when: whenLabel(snap.timestamp, now) });
