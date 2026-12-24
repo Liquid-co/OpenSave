@@ -65,7 +65,7 @@ func (w *WanClient) handleMessage(ctx context.Context, msg RelayMessage) {
 		settings, err := w.engine.Store.GetSettings()
 		if err == nil {
 			w.send(RelayMessage{
-				Type: "hello-reply", To: msg.From, From: localID,
+				Type: "hello-reply", To: msg.From, From: localID, Run: w.runID,
 				DeviceName: settings.DeviceName, DeviceType: settings.DeviceType, Port: settings.Port,
 				AppVersion: version.Version, BuildTimeMs: version.BuildTimeMs(),
 			})
@@ -222,7 +222,8 @@ func (w *WanClient) trackPresence(msg RelayMessage) {
 	}
 	peer, err := w.engine.Store.GetPeer(msg.From)
 	if err == nil {
-		wasOffline := peer.Status != "online"
+		restarted := w.peerRestarted(msg)
+		wasOffline := peer.Status != "online" || restarted
 		changed := wasOffline || peer.Address != "relay"
 		now := time.Now().UnixMilli()
 		// Written when something changed, and otherwise only every few
@@ -257,6 +258,46 @@ func (w *WanClient) trackPresence(msg RelayMessage) {
 		w.discovered[msg.From] = p
 	}
 	w.mu.Unlock()
+}
+
+// peerRestartsApart is how soon after another a restart of the same peer is
+// believed. The run a message names is, like its sender, only what it says, and
+// each new one costs a sync of every game.
+const peerRestartsApart = 5 * time.Second
+
+// peerRestarted reports whether a message is the first of a peer that has
+// started again since it was last heard from, and gives up on what it was asked
+// before.
+//
+// A device back within seconds never read as gone: a peer counts as offline
+// only after twenty seconds of silence. So nothing told the others to sync with
+// it, though what they sent it meanwhile was lost. And a sync that had asked it
+// for its files waited fifty seconds for an answer nobody was going to give,
+// with the game's syncs with every other device waiting behind it.
+func (w *WanClient) peerRestarted(msg RelayMessage) bool {
+	if msg.Run == "" {
+		return false // an older version
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	was := w.runs[msg.From]
+	if was.id == msg.Run || was.id != "" && time.Since(was.at) < peerRestartsApart {
+		return false
+	}
+	if w.runs == nil {
+		w.runs = map[string]peerRun{}
+	}
+	w.runs[msg.From] = peerRun{msg.Run, time.Now()}
+	if was.id == "" {
+		return false
+	}
+	for id, pr := range w.pending {
+		if pr.peerID == msg.From && pr.gone != nil {
+			close(pr.gone)
+			delete(w.pending, id)
+		}
+	}
+	return true
 }
 
 // warnIfStalePairing explains the one failure this protocol cannot repair on

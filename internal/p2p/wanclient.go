@@ -89,6 +89,8 @@ type RelayMessage struct {
 	AppVersion  string          `json:"appVersion,omitempty"`
 	BuildTimeMs int64           `json:"buildTimeMs,omitempty"`
 	EventData   json.RawMessage `json:"data2,omitempty"` // unused; sync-event reuses Data
+	// Run is another one each time OpenSave starts on the sender (peerRestarted).
+	Run string `json:"run,omitempty"`
 
 	// Request authentication. Proves the sender holds the private half of the
 	// key pinned when pairing completed, because "from" alone is whatever the
@@ -115,6 +117,15 @@ type RelayMessage struct {
 type pendingRequest struct {
 	ch     chan RelayMessage
 	peerID string
+	// gone is closed when the peer turns out to have restarted: it no longer
+	// knows of the request.
+	gone chan struct{}
+}
+
+// peerRun is a peer's RelayMessage.Run, and when it was first seen.
+type peerRun struct {
+	id string
+	at time.Time
 }
 
 // WanPeer is a device seen in the relay room.
@@ -144,7 +155,11 @@ type WanClient struct {
 	// The peer is recorded because the relay broadcasts every message to the
 	// whole room: the id alone identifies which request an answer belongs to,
 	// not who is allowed to give it.
-	pending    map[string]pendingRequest
+	pending map[string]pendingRequest
+
+	runID string             // this device's RelayMessage.Run
+	runs  map[string]peerRun // the peers'
+
 	generation int // bumped on every (re)connect to invalidate stale loops
 	stopped    bool
 	cancelConn context.CancelFunc
@@ -179,6 +194,8 @@ func newWanClient(e *Engine) *WanClient {
 		discovered:  map[string]WanPeer{},
 		pending:     map[string]pendingRequest{},
 		staleWarned: map[string]bool{},
+		runID:       fmt.Sprintf("%016x", rand.Uint64()),
+		runs:        map[string]peerRun{},
 	}
 }
 
@@ -336,8 +353,8 @@ func (w *WanClient) run(ctx context.Context, gen int, settings store.Settings) {
 	w.send(RelayMessage{
 		Type: "hello", From: w.localPeerID(),
 		DeviceName: settings.DeviceName, DeviceType: settings.DeviceType, Port: settings.Port,
-		PairedPeers: pairedIDs,
-		AppVersion:  version.Version, BuildTimeMs: version.BuildTimeMs(),
+		PairedPeers: pairedIDs, Run: w.runID,
+		AppVersion: version.Version, BuildTimeMs: version.BuildTimeMs(),
 	})
 	w.engine.notifyPeerUpdate()
 
@@ -355,7 +372,7 @@ func (w *WanClient) run(ctx context.Context, gen int, settings store.Settings) {
 					continue
 				}
 				w.send(RelayMessage{
-					Type: "ping", From: w.localPeerID(),
+					Type: "ping", From: w.localPeerID(), Run: w.runID,
 					DeviceName: s.DeviceName, DeviceType: s.DeviceType, Port: s.Port,
 					AppVersion: version.Version, BuildTimeMs: version.BuildTimeMs(),
 				})
@@ -667,8 +684,8 @@ func (w *WanClient) exchange(ctx context.Context, peerID, route, method string, 
 		return 0, nil, fmt.Errorf("WAN relay connection is currently offline")
 	}
 	msgID := fmt.Sprintf("msg_%d_%06d", time.Now().UnixMilli(), rand.Intn(1_000_000))
-	respCh := make(chan RelayMessage, 1)
-	w.pending[msgID] = pendingRequest{ch: respCh, peerID: peerID}
+	respCh, gone := make(chan RelayMessage, 1), make(chan struct{})
+	w.pending[msgID] = pendingRequest{ch: respCh, peerID: peerID, gone: gone}
 	w.mu.Unlock()
 
 	defer func() {
@@ -695,6 +712,8 @@ func (w *WanClient) exchange(ctx context.Context, peerID, route, method string, 
 		return 0, nil, ctx.Err()
 	case <-time.After(timeout):
 		return 0, nil, fmt.Errorf("WAN request timeout on route %s", route)
+	case <-gone:
+		return 0, nil, fmt.Errorf("the device restarted before it answered %s", route)
 	case resp := <-respCh:
 		return resp.Status, resp.Data, nil
 	}

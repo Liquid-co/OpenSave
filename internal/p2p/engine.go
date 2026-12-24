@@ -5,6 +5,7 @@ package p2p
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,12 @@ const resyncRetryInterval = 20 * time.Second
 // full reconcile runs — 3 × 20s = every 60s.
 const reconcileEveryNTicks = 3
 
+// firstReconcileAfter is when the first one runs. What was changed while
+// OpenSave was closed, here or on the others, is mostly seen to as it starts
+// (watcher catch-up, a peer coming online). What is not waited for the first
+// routine check, a minute in.
+const firstReconcileAfter = 10 * time.Second
+
 // bgSyncShutdownGrace is how long Stop waits for cancelled background syncs
 // to unwind. Long enough for a transfer to notice cancellation and close its
 // files, short enough that quitting the app still feels immediate.
@@ -49,6 +56,9 @@ type Engine struct {
 	Log       func(level, msg string)
 	// Pause is whether this device has paused syncing (see pause.go).
 	Pause *syncpause.State
+	// FirstCheckAfter overrides firstReconcileAfter where it is set: tests that
+	// count on nothing syncing by itself wait as long as they always could.
+	FirstCheckAfter time.Duration
 
 	// OnPeerUpdate fires whenever peer/pairing state changes (dashboard
 	// broadcast hook). May be nil.
@@ -564,6 +574,8 @@ func (e *Engine) StartResyncLoop() {
 	e.GoSync(func(ctx context.Context) {
 		ticker := time.NewTicker(resyncRetryInterval)
 		defer ticker.Stop()
+		first := time.NewTimer(cmp.Or(e.FirstCheckAfter, firstReconcileAfter))
+		defer first.Stop()
 		ticks := 0
 		for {
 			select {
@@ -571,6 +583,10 @@ func (e *Engine) StartResyncLoop() {
 				return
 			case <-ctx.Done():
 				return
+			case <-first.C:
+				if !e.Pause.Paused() {
+					e.reconcileAllGames(ctx)
+				}
 			case <-ticker.C:
 				ticks++
 				// Paused: nothing to retry or reconcile, and saying so on

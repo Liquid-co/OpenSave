@@ -71,3 +71,40 @@ func TestTrackPresence_WritesOnlyWhenDue(t *testing.T) {
 		t.Errorf("a new port was not written at once: %d, want %d", got.Port, peer.Port+1)
 	}
 }
+
+// A peer that restarts is asked nothing it still knows of, and is synced with
+// at once. A device back within seconds never read as offline, and a sync that
+// had asked it for its files waited out the whole reply wait.
+func TestPeerRestarted(t *testing.T) {
+	f := newRaceFixture(t, false)
+	w := newWanClient(f.e)
+	gone, others := make(chan struct{}), make(chan struct{})
+	w.pending["a"] = pendingRequest{ch: make(chan RelayMessage, 1), peerID: f.peer.ID, gone: gone}
+	w.pending["b"] = pendingRequest{ch: make(chan RelayMessage, 1), peerID: "another", gone: others}
+	isClosed := func(ch chan struct{}) bool {
+		select {
+		case <-ch:
+			return true
+		default:
+			return false
+		}
+	}
+	hear := func(run string) bool { return w.peerRestarted(RelayMessage{Type: "ping", From: f.peer.ID, Run: run}) }
+
+	if hear("") || hear("one") || hear("one") || hear("") {
+		t.Error("a peer not known to have run before read as restarted")
+	}
+	if hear("two") || isClosed(gone) {
+		t.Error("two restarts within moments were both believed")
+	}
+	w.runs[f.peer.ID] = peerRun{"one", time.Now().Add(-time.Minute)}
+	if !hear("two") {
+		t.Error("the restart was not noticed")
+	}
+	if !isClosed(gone) || isClosed(others) || len(w.pending) != 1 {
+		t.Error("want the requests to that peer given up, and no others")
+	}
+	if hear("two") {
+		t.Error("one restart was noticed twice")
+	}
+}
