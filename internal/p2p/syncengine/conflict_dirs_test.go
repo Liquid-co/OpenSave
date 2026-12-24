@@ -1,6 +1,7 @@
 package syncengine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/opensave/opensave/internal/delta"
@@ -85,5 +86,20 @@ func TestDiffManifestsListsDirs(t *testing.T) {
 	// Sizes are meaningless for a folder; the UI renders -1 as "—".
 	if byPath["only-here/"].LocalSize != -1 || byPath["only-here/"].RemoteSize != -1 {
 		t.Error("directory entries should carry no sizes")
+	}
+}
+
+// A folder that is only there for the files in it is not one more thing that
+// differs: "3 files differ" was said of two.
+func TestDiffManifests_AFolderWithFilesIsNotCountedBesideThem(t *testing.T) {
+	local := manifest(1000, map[string]delta.FileEntry{"a.pak": fileEntry("h1", 1000)}, "logs", "logs/old")
+	remote := manifest(1000, map[string]delta.FileEntry{"sub/deep/b.pak": fileEntry("h2", 1000)}, "sub", "sub/deep")
+
+	var paths []string
+	for _, d := range diffManifests(local, remote) {
+		paths = append(paths, d.Path)
+	}
+	if want := []string{"a.pak", "logs/old/", "sub/deep/b.pak"}; !slices.Equal(paths, want) {
+		t.Errorf("listed as differing: %q, want %q", paths, want)
 	}
 }

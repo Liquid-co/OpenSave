@@ -2025,7 +2025,9 @@ func diffManifests(local, remote delta.Manifest) []DiffFile {
 	// Directories count towards the manifest hash, so a conflict can involve
 	// them; listing only files left the modal unable to account for part of
 	// what it was asking about. Sizes stay -1 — a folder has none — which
-	// the UI already renders as "—".
+	// the UI already renders as "—". One with something in it goes unmentioned:
+	// it is only there where its files are, and those are listed, so it would
+	// count as one more file that differs.
 	localDirs := make(map[string]struct{}, len(local.Dirs))
 	for _, d := range local.Dirs {
 		localDirs[d] = struct{}{}
@@ -2034,12 +2036,12 @@ func diffManifests(local, remote delta.Manifest) []DiffFile {
 	for _, d := range remote.Dirs {
 		remoteDirs[d] = struct{}{}
 	}
-	for _, d := range local.Dirs {
+	for _, d := range emptyDirs(local) {
 		if _, ok := remoteDirs[d]; !ok {
 			out = append(out, DiffFile{Path: d + "/", Status: "only-local", LocalSize: -1, RemoteSize: -1})
 		}
 	}
-	for _, d := range remote.Dirs {
+	for _, d := range emptyDirs(remote) {
 		if _, ok := localDirs[d]; !ok {
 			out = append(out, DiffFile{Path: d + "/", Status: "only-remote", LocalSize: -1, RemoteSize: -1})
 		}
@@ -2047,6 +2049,28 @@ func diffManifests(local, remote delta.Manifest) []DiffFile {
 
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
+}
+
+// emptyDirs is the folders of a manifest with nothing in them.
+func emptyDirs(m delta.Manifest) (empty []string) {
+	filled := make(map[string]struct{}, len(m.Dirs))
+	fill := func(p string) {
+		if i := strings.LastIndexByte(p, '/'); i > 0 {
+			filled[p[:i]] = struct{}{}
+		}
+	}
+	for p := range m.Files {
+		fill(p)
+	}
+	for _, d := range m.Dirs {
+		fill(d)
+	}
+	for _, d := range m.Dirs {
+		if _, ok := filled[d]; !ok {
+			empty = append(empty, d)
+		}
+	}
+	return empty
 }
 
 // syncRoot is one save location taking part in a sync: the name both devices
