@@ -169,9 +169,17 @@ func TestSyncedStamp_KeepTheirsIsSynced(t *testing.T) {
 	}
 }
 
-// A deletion the peer did not carry out leaves the file there.
+// keepsFiles is a peer that answers a deletion and keeps the file, as one
+// whose game has it open does.
+type keepsFiles struct{ *fakeTransport }
+
+func (keepsFiles) DeleteRemote(context.Context, Peer, FileRef) error { return nil }
+
+// A deletion the peer did not carry out leaves the file there; one it is seen
+// to have carried out leaves the two the same.
 func TestSyncedStamp_ADeletionSentIsNotSyncedUntilSeen(t *testing.T) {
 	env := setupEngine(t)
+	env.engine.Transport = keepsFiles{env.transport}
 	for _, f := range []string{"a.dat", "b.dat", "c.dat", "d.dat", "e.dat", "f.dat"} {
 		write(t, env.localDir, f, f)
 		write(t, env.remoteDir, f, f)
@@ -187,7 +195,8 @@ func TestSyncedStamp_ADeletionSentIsNotSyncedUntilSeen(t *testing.T) {
 	if game, _ := stamps(t, env); game != "2026-01-01T00:00:00.000Z" {
 		t.Errorf("the peer was only asked to delete a.dat, and the game reads as synced at %s", game)
 	}
-	syncGame(t, env, "in_sync")
+	env.engine.Transport = env.transport
+	syncGame(t, env, "deletions_synced")
 	if game, _ := stamps(t, env); game == "2026-01-01T00:00:00.000Z" {
 		t.Error("the two hold the same files again, and the time did not move")
 	}

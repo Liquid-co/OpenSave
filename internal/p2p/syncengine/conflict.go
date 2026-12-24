@@ -167,13 +167,14 @@ func (e *Engine) markResolvedConverged(gameID string, peer Peer) {
 		e.Log("warn", fmt.Sprintf("record resolution: build manifest failed: %v", err))
 		return
 	}
+	agreed := filterManifest(local, e.rulesFor(gameID)).ManifestHash() // as a sync compares it
 	e.persistLineage(gameID, peer.ID, local, local)
-	_ = e.Store.SetAgreedHash(gameID, peer.ID, local.ManifestHash())
+	_ = e.Store.SetAgreedHash(gameID, peer.ID, agreed)
 	e.recordSynced(gameID, peer.ID)
 	_ = e.Store.SetLastManifestHash(gameID, e.contentHashOf(gameID, local, game.SavePath))
 	e.Transport.ReportSyncEvent(peer, gameID, "in-sync", map[string]any{
 		"peerName":     e.deviceName(),
-		"manifestHash": local.ManifestHash(),
+		"manifestHash": agreed,
 	})
 }
 
@@ -230,7 +231,7 @@ func (e *Engine) markResolvedLocal(ctx context.Context, gameID string, peer Peer
 	if err := e.Store.SetSyncState(gameID, peer.ID, files, dirs); err != nil {
 		e.Log("warn", fmt.Sprintf("persist sync lineage failed: %v", err))
 	}
-	_ = e.Store.SetAgreedHash(gameID, peer.ID, local.ManifestHash())
+	_ = e.Store.SetAgreedHash(gameID, peer.ID, filterManifest(local, rules).ManifestHash())
 	_ = e.Store.SetLastManifestHash(gameID, e.contentHashOf(gameID, local, game.SavePath))
 	// The device, not the game: the peer holds its own version until it takes
 	// this one, which it may ask its user about first. The game is stamped once

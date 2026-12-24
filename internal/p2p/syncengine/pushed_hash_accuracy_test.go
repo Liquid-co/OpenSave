@@ -120,8 +120,19 @@ func TestPushedHashNamesWhatThePeerReceived(t *testing.T) {
 // has moved on — so an edit only this device made still reads as a two-way
 // divergence.
 func TestStrandedBaseIsNotRepairedAfterTheSaveMovesOn(t *testing.T) {
+	strandedBase(t, false)
+}
+
+// Nor with a file in the save that never syncs, which the comparison with the
+// peer leaves out: Steam's own record beside a save kept in Steam Cloud.
+func TestStrandedBase_WithAFileThatNeverSyncs(t *testing.T) { strandedBase(t, true) }
+
+func strandedBase(t *testing.T, steamsFile bool) {
 	env := setupEngine(t)
 
+	if steamsFile {
+		write(t, env.localDir, "remotecache.vdf", "written by Steam")
+	}
 	write(t, env.localDir, "slot1.sav", "shared")
 	copyTree(t, env.localDir, env.remoteDir)
 	if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {

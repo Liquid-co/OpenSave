@@ -1135,7 +1135,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		e.DeletionsShared(gameID, delta.PrimaryRoot, peer, hashesOf(localManifest, decision.FilesToDeleteLocally))
 		e.noteEmptiedByPeer(gameID, deleting)
 	}
-	remoteLeft := e.propagateDeletions(ctx, peer, gameID, primaryRootOf(game), decision, query, remoteData.Manifest)
+	remoteLeft, afterDeleting := e.propagateDeletions(ctx, peer, gameID, primaryRootOf(game), decision, query, remoteData.Manifest)
 
 	// 7. Create pulled directories (parents first).
 	e.createPulledDirs(gameID, game, decision.DirsToPull)
@@ -1181,8 +1181,10 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// ever acts on an exact match with what the peer reports holding.
 	var handedOver string
 	if decision.HasPush() {
+		// Less what is excluded here: that is how the peer's save is read when
+		// it is looked for.
 		if m, err := e.ReadManifest(ctx, gameID, game.SavePath); err == nil {
-			handedOver = m.ManifestHash()
+			handedOver = filterManifest(m, ignoreRules).ManifestHash()
 		}
 		e.Log("info", fmt.Sprintf("local has newer content; triggering %q to pull", peer.Name))
 		// Everything the peer has is here by now, or its files would have been
@@ -1232,11 +1234,19 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	case handedOver != "":
 		// What the peer was actually offered, from step 9.
 		_ = e.Store.SetPushedHash(gameID, peer.ID, handedOver)
+	case freshErr == nil && afterDeleting != nil && afterDeleting.ManifestHash() == filterManifest(freshManifest, ignoreRules).ManifestHash():
+		// The peer has been seen to hold the same as this device, now that it
+		// deleted what it was asked to. Left to the push record below, that was
+		// only found out if the next sync came before the peer's next change:
+		// a save played on there, or restored, within a minute or so read as
+		// changed on both, this device's own deletion being the second change.
+		_ = e.Store.SetAgreedHash(gameID, peer.ID, afterDeleting.ManifestHash())
+		same = true
 	case freshErr == nil:
 		// Peer-side deletions with no push: nothing was handed over, so the
 		// state after this sync is the best description of where the peer is
 		// being asked to end up.
-		_ = e.Store.SetPushedHash(gameID, peer.ID, freshManifest.ManifestHash())
+		_ = e.Store.SetPushedHash(gameID, peer.ID, filterManifest(freshManifest, ignoreRules).ManifestHash())
 	}
 
 	// Extra locations sync last and on their own terms, so the primary save —
@@ -1352,9 +1362,9 @@ func (e *Engine) persistLineage(gameID, peerID string, local, remote delta.Manif
 		dirs = keepPendingDirDeletions(dirs, oldDirs, local.Dirs, remote.Dirs)
 	}
 	// Excluded paths must never re-enter the record of what both sides hold.
-	// RefreshLineage rebuilds this from unfiltered manifests, so without a
-	// filter here an excluded file would be written back in — and the next
-	// sync would read it as shared, then as deleted, and propagate that.
+	// Without a filter here a caller that forgot its own would write an
+	// excluded file back in — and the next sync would read it as shared, then
+	// as deleted, and propagate that.
 	rules := e.rulesFor(gameID)
 	files = filterPathList(files, rules)
 	dirs = filterPathList(dirs, rules)
@@ -1619,6 +1629,11 @@ func (e *Engine) ConfirmInSync(ctx context.Context, gameID string, peer Peer, cl
 	// compares the other locations. A game that has others takes the long way,
 	// which looks at them too, rather than being stamped as synced on the
 	// strength of one folder (see RefreshLineage).
+	//
+	// Less what never syncs, here and below: a file of Steam's own beside the
+	// save, or one excluded, is another on each device, and the two never read
+	// as agreed.
+	local = filterManifest(local, e.rulesFor(gameID))
 	paths, _ := e.Store.GameRootPaths(gameID)
 	if claimedHash != "" && local.ManifestHash() == claimedHash && len(paths) == 0 {
 		if e.inFolder(ctx, gameID, folder, func() {
@@ -1672,6 +1687,8 @@ func (e *Engine) RefreshLineage(ctx context.Context, gameID string, peer Peer) {
 	if err != nil {
 		return
 	}
+	rules := e.rulesFor(gameID) // as in ConfirmInSync
+	local, remoteData.Manifest = filterManifest(local, rules), filterManifest(remoteData.Manifest, rules)
 	same := local.ManifestHash() == remoteData.Manifest.ManifestHash()
 	if !e.inFolder(ctx, gameID, folder, func() {
 		// Two saves never synced share no file by having one of the same
@@ -1741,6 +1758,8 @@ func (e *Engine) refreshRootLineage(ctx context.Context, gameID string, remoteDa
 		// without a timestamp. The conditional Store write distinguishes these
 		// atomically using the current root row and generation (zero for legacy).
 		version := expected[sr.root.Name]
+		rules := e.rulesFor(gameID) // as in ConfirmInSync
+		local, sr.remote = filterManifest(local, rules), filterManifest(sr.remote, rules)
 		files, dirs := e.rootLineagePaths(gameID, peer.ID, sr.root.Name, local, sr.remote)
 		hash := ""
 		if local.RootHash(delta.PrimaryRoot) == sr.remote.RootHash(delta.PrimaryRoot) {
@@ -1959,7 +1978,10 @@ func (e *Engine) applyLocalDeletions(gameID string, root syncRoot, d Decision) {
 // has been seen to have deleted. That it answered is not enough — a file open
 // in a game stays, and it says nothing of it. Until it is seen, the deletion
 // stays owed, and the next sync asks again.
-func (e *Engine) propagateDeletions(ctx context.Context, peer Peer, gameID string, root syncRoot, d Decision, q ManifestQuery, remote delta.Manifest) delta.Manifest {
+//
+// after is the location as the peer held it once it had been asked, less what
+// is excluded here; nil when it was asked for nothing or did not answer.
+func (e *Engine) propagateDeletions(ctx context.Context, peer Peer, gameID string, root syncRoot, d Decision, q ManifestQuery, remote delta.Manifest) (left delta.Manifest, after *delta.Manifest) {
 	var asked []string
 	for _, relPath := range d.FilesToDeleteOnPeer {
 		if !delta.IsSafePath(root.Path, relPath) {
@@ -1983,23 +2005,25 @@ func (e *Engine) propagateDeletions(ctx context.Context, peer Peer, gameID strin
 			e.Log("warn", fmt.Sprintf("could not propagate dir deletion of %s: %v", relDir, err))
 		}
 	}
-	if len(asked) == 0 {
-		return remote
+	if len(asked) == 0 && len(dirs) == 0 {
+		return remote, nil
 	}
 	now, err := e.fetchManifest(ctx, peer, gameID, q)
 	if err != nil {
-		return remote
+		return remote, nil
 	}
-	held := now.Manifest.Files
+	there := now.Manifest
 	if root.Name != delta.PrimaryRoot {
 		r, still := now.Manifest.Extra[root.Name]
 		if !still {
-			return remote
+			return remote, nil
 		}
-		held = r.Files
+		there = delta.Manifest{Files: r.Files, Dirs: r.Dirs, LatestMtime: now.Manifest.LatestMtime}
 	}
+	held := there.Files
+	there = filterManifest(there, e.rulesFor(gameID))
 	gone := map[string]string{}
-	left := remote
+	left = remote
 	left.Files = maps.Clone(remote.Files)
 	for _, p := range asked {
 		if _, still := held[p]; !still {
@@ -2008,7 +2032,7 @@ func (e *Engine) propagateDeletions(ctx context.Context, peer Peer, gameID strin
 		}
 	}
 	e.DeletionsShared(gameID, root.Name, peer, gone)
-	return left
+	return left, &there
 }
 
 func (e *Engine) createPulledDirs(gameID string, game store.Game, dirsToPull []string) {

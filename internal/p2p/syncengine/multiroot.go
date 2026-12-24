@@ -312,7 +312,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 			Files: n, Detail: locationDetail(sr.root.Name)})
 		e.noteEmptiedByPeer(gameID, deleting)
 	}
-	remoteLeft := e.propagateDeletions(ctx, peer, gameID, sr.root, decision, ManifestQuery{
+	remoteLeft, afterDeleting := e.propagateDeletions(ctx, peer, gameID, sr.root, decision, ManifestQuery{
 		Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL,
 	}, remote)
 	e.createPulledDirsIn(gameID, sr.root, decision.DirsToPull)
@@ -353,6 +353,13 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 		return !handedOverDeletion, nil
 	}
 	if freshErr == nil {
+		// Seen to hold the same as this device after deleting what it was
+		// asked to: agreed, as for the main folder.
+		if hash := filterManifest(fresh, rules).RootHash(delta.PrimaryRoot); !decision.HasPush() &&
+			afterDeleting != nil && afterDeleting.RootHash(delta.PrimaryRoot) == hash {
+			_ = e.Store.SetAgreedHashForRoot(gameID, peer.ID, sr.root.Name, hash)
+			return !handedOverDeletion, nil
+		}
 		// Recorded in the filtered view too, since that is what the next pass
 		// compares it against.
 		_ = e.Store.SetPushedHashForRoot(gameID, peer.ID, sr.root.Name,
