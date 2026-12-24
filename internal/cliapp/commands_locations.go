@@ -2,6 +2,7 @@ package cliapp
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 
 	"github.com/opensave/opensave/internal/daemon"
@@ -29,11 +30,19 @@ func cmdLocations(d *daemon.Daemon, args []string) int {
 		if err != nil {
 			return fail(asJSON, err)
 		}
-		oldRoots, _ := d.Store.GameRootPaths(gameID)
-		if err := d.Store.AddGameRoot(gameID, name, abs); err != nil {
-			return fail(asJSON, err)
+		if daemonRunning() {
+			// It waits for a sync that is using the old folder, and syncs the
+			// new one.
+			if _, err := daemonRequestSlow("POST", "/api/games/"+url.PathEscape(gameID)+"/roots", map[string]string{"name": name, "path": abs}); err != nil {
+				return fail(asJSON, err)
+			}
+		} else {
+			oldRoots, _ := d.Store.GameRootPaths(gameID)
+			if err := d.Store.AddGameRoot(gameID, name, abs); err != nil {
+				return fail(asJSON, err)
+			}
+			d.LocationsChanged(gameID, oldRoots)
 		}
-		d.LocationsChanged(gameID, oldRoots)
 		if asJSON {
 			return emitJSON(map[string]any{"game": gameID, "location": name, "path": abs})
 		}
@@ -46,11 +55,17 @@ func cmdLocations(d *daemon.Daemon, args []string) int {
 			fmt.Fprintln(os.Stderr, locationsUsage)
 			return 1
 		}
-		oldRoots, _ := d.Store.GameRootPaths(args[1])
-		if err := d.Store.RemoveGameRoot(args[1], args[2]); err != nil {
-			return fail(asJSON, err)
+		if daemonRunning() {
+			if _, err := daemonRequestSlow("DELETE", "/api/games/"+url.PathEscape(args[1])+"/roots/"+url.PathEscape(args[2]), nil); err != nil {
+				return fail(asJSON, err)
+			}
+		} else {
+			oldRoots, _ := d.Store.GameRootPaths(args[1])
+			if err := d.Store.RemoveGameRoot(args[1], args[2]); err != nil {
+				return fail(asJSON, err)
+			}
+			d.LocationsChanged(args[1], oldRoots)
 		}
-		d.LocationsChanged(args[1], oldRoots)
 		if asJSON {
 			return emitJSON(map[string]any{"removed": args[2]})
 		}
