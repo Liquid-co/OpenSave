@@ -155,14 +155,20 @@ func (e *Engine) saveIs(gameID, snapID string, m delta.Manifest) bool {
 // So the peer's files are held against what was kept here under the id: one
 // that is not among them, or not in that version, this device never held. One
 // kept here that the peer does not send says nothing, as its rules can leave
-// it out. Nor does an id nothing is kept under any more, or only the copy a
-// sync made (recordMirrorSnapshot): that can be of what the sync left here.
+// it out. Nor does an id nothing is kept under any more.
+//
+// The copy a sync kept here (recordMirrorSnapshot) counts as well. It can be
+// of what the sync made of two saves, and then differ without there being
+// another one; but it is all a third device has to go by. Left out, one that
+// had taken the first save took the second for what its own carried on from,
+// and put it back over it, on the very device where somebody had just answered
+// that the second one stays. Not known is asked.
 func (e *Engine) anotherSave(gameID, snapID string, theirs delta.Manifest) bool {
 	if e.saveIs(gameID, snapID, theirs) {
 		return false
 	}
 	snap, err := e.Store.GetSnapshot(snapID)
-	if err != nil || strings.HasPrefix(snap.Comment, MirrorCommentPrefix) {
+	if err != nil {
 		return false
 	}
 	recorded, err := e.Store.SnapshotFiles(snapID)

@@ -212,9 +212,9 @@ func TestCarriedOn(t *testing.T) {
 			func(r *recordEnv) *SaveRecord {
 				return &SaveRecord{Snapshot: r.snap.ID, Chain: []string{r.snap.ID}, Exact: true}
 			}, "theirs"},
-		// The copy a sync keeps here of a peer's save goes by its snapshot's id,
-		// and can be of what the sync made of the two.
-		{"ours carries on from theirs, of which a sync kept a copy that differs",
+		// The copy a sync keeps here of a peer's save goes by its snapshot's id.
+		// All a third device has to tell two saves of one id apart.
+		{"ours carries on from the one of two saves of that id that a sync kept",
 			func(r *recordEnv) {
 				if err := r.store.CreateSnapshot(store.Snapshot{ID: older, GameID: "game1", BranchName: "main",
 					Comment: MirrorCommentPrefix + "Deck", IsSystemAuto: true}); err != nil {
@@ -228,7 +228,7 @@ func TestCarriedOn(t *testing.T) {
 			},
 			func(*recordEnv) *SaveRecord {
 				return &SaveRecord{Snapshot: older, Chain: []string{older}, Exact: true}
-			}, "theirs"},
+			}, ""},
 		{"the two parted", nil,
 			func(*recordEnv) *SaveRecord {
 				return &SaveRecord{Snapshot: newer, Chain: []string{older, newer}, Exact: true}
@@ -359,5 +359,25 @@ func TestKeepRemote_TheRecordGoesBeforeTheFiles(t *testing.T) {
 	want := "forget " + r.snap.ID + ", files, take snap_9000000000000 from "
 	if got := strings.Join(order, ", "); got != want {
 		t.Errorf("in order: %q, want %q", got, want)
+	}
+}
+
+// Two devices save at the same moment, and their snapshots get the same id.
+// A third has taken one of the two saves, and meets the device with the other.
+func TestSaveRecord_ACopyOfOneOfTwoSavesOfTheSameID(t *testing.T) {
+	r := setupRecord(t)
+	const id = "snap_1700000000000"
+	taken := []store.CapturedFile{{Path: "slot1.sav", Hash: manifestIn(t, r.localDir).Files["slot1.sav"].Hash}}
+	if err := r.store.CreateSnapshot(store.Snapshot{ID: id, GameID: "game1", BranchName: "main",
+		Comment: MirrorCommentPrefix + "Deck", IsSystemAuto: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.store.RecordSnapshotFiles(id, taken); err != nil {
+		t.Fatal(err)
+	}
+	r.record(store.CloudHead{Snapshot: id, Chain: []string{id}})
+	write(t, r.remoteDir, "slot1.sav", "theirs")
+	if whose, ok := r.carriedOn(&SaveRecord{Snapshot: id, Chain: []string{id}, Exact: true}); ok {
+		t.Errorf("found %q behind, and there are two saves nobody chose between", whose)
 	}
 }
