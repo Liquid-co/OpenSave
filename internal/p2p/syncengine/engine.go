@@ -1765,7 +1765,7 @@ func (e *Engine) ConfirmInSync(ctx context.Context, gameID string, peer Peer, cl
 			e.persistLineage(gameID, peer.ID, local, local) // identical sides: lineage = our own paths
 			_ = e.Store.SetAgreedHash(gameID, peer.ID, claimedHash)
 			e.recordSynced(gameID, peer.ID)
-			e.stillDeclined(gameID, peer, delta.PrimaryRoot, claimedHash, claimedHash) // taken: the note goes
+			e.foundSame(gameID, peer, delta.PrimaryRoot, claimedHash)
 		}) {
 			e.notifySyncConfirmed(gameID)
 		}
@@ -1843,7 +1843,7 @@ func (e *Engine) RefreshLineage(ctx context.Context, gameID string, peer Peer) {
 	// report arriving late — after both edits — which under load it does.
 	if same && e.inFolder(ctx, gameID, folder, func() {
 		_ = e.Store.SetAgreedHash(gameID, peer.ID, local.ManifestHash())
-		e.stillDeclined(gameID, peer, delta.PrimaryRoot, local.ManifestHash(), local.ManifestHash()) // as in ConfirmInSync
+		e.foundSame(gameID, peer, delta.PrimaryRoot, local.ManifestHash())
 		if rootsAgree {
 			e.recordSyncedAt(gameID, peer.ID, checkedAt)
 		}
@@ -1891,7 +1891,7 @@ func (e *Engine) refreshRootLineage(ctx context.Context, gameID string, remoteDa
 		hash := ""
 		if local.RootHash(delta.PrimaryRoot) == sr.remote.RootHash(delta.PrimaryRoot) {
 			hash = local.RootHash(delta.PrimaryRoot)
-			e.stillDeclined(gameID, peer, sr.root.Name, hash, hash) // as in ConfirmInSync
+			e.foundSame(gameID, peer, sr.root.Name, hash)
 		} else {
 			agree = false
 			if !e.Store.HasSynced(gameID, peer.ID, sr.root.Name) {

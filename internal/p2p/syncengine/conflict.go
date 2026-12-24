@@ -286,6 +286,27 @@ func (e *Engine) clearConflict(gameID string) {
 	}
 }
 
+// foundSame ends what was open between this device and a peer about a save
+// location that both hold the same of: the note of a save that was declined,
+// which the peer has replaced, and the question which of the two to keep. That
+// one had been answered on the other device, and stood here until the next
+// sync, up to a minute, for somebody to answer again.
+func (e *Engine) foundSame(gameID string, peer Peer, root, hash string) {
+	e.stillDeclined(gameID, peer, root, hash, hash)
+	if root != delta.PrimaryRoot {
+		if c := e.rootConflict(gameID, root); c != nil && c.Peer.ID == peer.ID {
+			e.clearRootConflict(gameID, root)
+		}
+		return
+	}
+	e.mu.Lock()
+	c := e.activeConflicts[gameID]
+	e.mu.Unlock()
+	if c != nil && c.Peer.ID == peer.ID {
+		e.clearConflict(gameID)
+	}
+}
+
 // forgetDeletionsOf forgets what was deleted here of the paths of a save
 // location that are back in it, or about to be.
 func (e *Engine) forgetDeletionsOf(gameID, root string, paths []string) {

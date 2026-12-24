@@ -446,3 +446,31 @@ func TestUndecided_TheirSaveBringsBackWhatWasDeletedHere(t *testing.T) {
 		})
 	}
 }
+
+// Answered on the other device, a question goes from here when that device
+// says that the two hold the same, not at the next sync.
+func TestUndecided_AnsweredThere(t *testing.T) {
+	env := setupEngine(t)
+	write(t, env.localDir, "save.dat", "one")
+	write(t, env.remoteDir, "save.dat", "one")
+	syncOnce(t, env, "in_sync")
+	write(t, env.localDir, "save.dat", "mine")
+	write(t, env.remoteDir, "save.dat", "theirs")
+	syncOnce(t, env, "conflict")
+
+	told := 0
+	env.engine.Progress.OnConflict = func(string) { told++ }
+	write(t, env.remoteDir, "save.dat", "mine") // "Keep the other one's", there
+	m, err := delta.BuildManifest(env.localDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.engine.ConfirmInSync(context.Background(), "game1", Peer{ID: "another"}, m.ManifestHash())
+	if len(env.engine.ActiveConflicts()) != 1 {
+		t.Error("the question went although it is about another device")
+	}
+	env.engine.ConfirmInSync(context.Background(), "game1", env.peer, m.ManifestHash())
+	if len(env.engine.ActiveConflicts()) != 0 || told != 1 {
+		t.Errorf("still asked after it was answered there (%d changes told, want 1)", told)
+	}
+}
