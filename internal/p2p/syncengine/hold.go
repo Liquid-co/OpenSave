@@ -356,7 +356,11 @@ func (e *Engine) checkHold(gameID string, serving, settled bool) (held bool, err
 		for _, f := range x.held {
 			files += len(f)
 		}
-		e.RecordActivity(store.ActivityEvent{GameID: gameID, Kind: store.ActivityEmptied, Files: files})
+		event := store.ActivityEvent{GameID: gameID, Kind: store.ActivityEmptied, Files: files}
+		if len(names) == 1 {
+			event.Detail = locationDetail(names[0])
+		}
+		e.RecordActivity(event)
 		e.holdChanged(gameID)
 		return true, nil
 	}

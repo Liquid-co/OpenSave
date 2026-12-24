@@ -1004,7 +1004,7 @@
   "activity.event.restoredWhen": "恢復了 {when} 的快照",
   "activity.event.restored": "恢復了一個快照",
   "activity.event.cloudPulled": "從雲端取回了 {device} 較新的存檔",
-  "activity.event.emptied": "這裡的所有存檔檔案都被刪除了",
+  "activity.event.emptied": "這裡的所有存檔檔案都被刪除了{where}",
   "activity.event.keptElsewhere": "{n} 個檔案已保留在你的其他裝置上，等你決定",
   "activity.event.conflict": "這裡和 {device} 上的存檔不一樣{where}",
   "activity.event.neededDecision": "需要做出決定",

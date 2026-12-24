@@ -1139,7 +1139,7 @@
   "activity.event.restoredWhen": "Put back the snapshot of {when}",
   "activity.event.restored": "Put back a snapshot",
   "activity.event.cloudPulled": "Brought {device}'s newer save from the cloud",
-  "activity.event.emptied": "Every save file was deleted here",
+  "activity.event.emptied": "Every save file was deleted here{where}",
   "activity.event.keptElsewhere": {
     "one": "1 file kept on your other devices until you chose",
     "other": "{n} files kept on your other devices until you chose"

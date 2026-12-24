@@ -89,7 +89,7 @@
         return { title: { key: 'activity.event.cloudPulled', params: { device } }, detail: null };
       case 'emptied':
         return {
-          title: { key: 'activity.event.emptied', params: {} },
+          title: { key: 'activity.event.emptied', params: { where } },
           detail: item.files ? { key: 'activity.event.keptElsewhere', params: { n: item.files } } : null
         };
       case 'conflict':

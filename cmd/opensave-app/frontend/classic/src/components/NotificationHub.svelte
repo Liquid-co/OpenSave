@@ -70,7 +70,7 @@
       case 'cloud-pulled':
         return { title: { key: 'activity.event.cloudPulled', params: { device } }, detail: null };
       case 'emptied':
-        return { title: { key: 'activity.event.emptied', params: {} }, detail: it.files ? { key: 'activity.event.keptElsewhere', params: { n: it.files } } : null };
+        return { title: { key: 'activity.event.emptied', params: { where } }, detail: it.files ? { key: 'activity.event.keptElsewhere', params: { n: it.files } } : null };
       case 'conflict':
         return { title: { key: 'activity.event.conflict', params: { device, where } }, detail: { key: 'activity.event.neededDecision', params: {} } };
       case 'auto-sync-off':

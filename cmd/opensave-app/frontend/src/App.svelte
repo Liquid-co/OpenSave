@@ -19,7 +19,7 @@
   import { appearance } from './lib/appearance.js';
   import { locale, resolveLocale, t } from './lib/i18n.js';
   import { paletteOpen } from './lib/shortcuts.js';
-  import { newlyEmptied } from './lib/emptied.js';
+  import { emptiedName, newlyEmptied } from './lib/emptied.js';
   import { demandAttention } from './lib/notify.js';
 
   import logoUrl from './assets/logo.png';
@@ -181,14 +181,14 @@
     emptiedBefore = now;
     for (const g of fresh) {
       toast('', 'warning', {
-        title: g.name,
+        title: emptiedName(g),
         detail: $t('app.emptiedToast'),
         game: g.id,
         ttl: 15000,
         action: { label: $t('app.choose'), run: () => navigate('game', { gameId: g.id }) }
       });
       demandAttention('emptied', {
-        title: g.name,
+        title: emptiedName(g),
         body: $t('app.emptiedBody'),
         game: g
       });

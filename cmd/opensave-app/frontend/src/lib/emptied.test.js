@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptiedWhere, newlyEmptied, waitsOnAnswer } from './emptied.js';
+import { emptiedName, emptiedWhere, newlyEmptied, waitsOnAnswer } from './emptied.js';
 import { gameStatus, librarySummary } from './gamestatus.js';
 import { translate } from './i18n.js';
 import en from '../locales/en.json';
@@ -22,6 +22,14 @@ describe('emptied saves', () => {
     expect(second.fresh.map((g) => g.id)).toEqual(['b']);
     const third = newlyEmptied(second.now, { a: game('a', { state: 'held' }), b: game('b', { state: 'held' }) });
     expect(third.fresh).toEqual([]);
+  });
+
+  it('names the folder with the game when the save itself is still there', () => {
+    const held = (locations) => emptiedName({ name: 'Hades', emptied: { state: 'held', locations } });
+    expect(held([''])).toBe('Hades');
+    expect(held(['', 'mods'])).toBe('Hades');
+    expect(held(['mods'])).toBe('Hades (mods)');
+    expect(held(undefined)).toBe('Hades');
   });
 
   it('names where the files went from', () => {

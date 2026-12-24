@@ -786,7 +786,7 @@ func cmdStatus(d *daemon.Daemon, args []string) int {
 			}
 		}
 		if e, held := d.EmptiedSaveOf(g.ID); held && e.State == "held" {
-			fmt.Printf("      %s\n", warnText(fmt.Sprintf("every save file was deleted here — not synced until you answer (opensave emptied %s delete|restore)", g.ID)))
+			fmt.Printf("      %s\n", warnText(fmt.Sprintf("every save file in %s was deleted here — not synced until you answer (opensave emptied %s delete|restore)", describeEmptied(e.Locations), g.ID)))
 		}
 		if d.InstallState(g) == daemon.InstallNotFound {
 			fmt.Printf("      %s\n", faint("not found on this device — Steam does not have it, and it is in no folder games are kept in"))

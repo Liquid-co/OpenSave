@@ -19,6 +19,14 @@ export function newlyEmptied(before, games) {
   return { now, fresh };
 }
 
+/** The game's name for a notice about it: with the folder in brackets, as the
+ *  notifications name one, when it is one of its other save folders that was
+ *  emptied and the save itself is still there. */
+export function emptiedName(game) {
+  const names = game.emptied?.locations ?? [];
+  return names.length === 0 || names.includes('') ? game.name : `${game.name} (${names.join(', ')})`;
+}
+
 /** Where the files went from, in words: "its save folder", or a location.
  *  `t` is the translate function. */
 export function emptiedWhere(locations, t) {

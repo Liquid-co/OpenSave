@@ -42,7 +42,7 @@ export function describe(item, now = new Date()) {
     case 'cloud-pulled':
       return { icon: 'cloud', title: `Brought ${item.device}'s newer save from the cloud`, detail: '', tone: 'ok' };
     case 'emptied':
-      return { icon: 'alert', title: 'Every save file was deleted here', detail: item.files ? `${files} kept on your other devices until you chose` : '', tone: 'warn' };
+      return { icon: 'alert', title: `Every save file was deleted here${where}`, detail: item.files ? `${files} kept on your other devices until you chose` : '', tone: 'warn' };
     case 'conflict':
       return { icon: 'alert', title: `Different here and on ${item.device}`, detail: 'Needed a decision', tone: 'warn' };
     case 'auto-sync-off':

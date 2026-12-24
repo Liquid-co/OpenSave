@@ -1333,7 +1333,7 @@
   "activity.event.restoredWhen": "恢复了 {when} 的快照",
   "activity.event.restored": "恢复了一个快照",
   "activity.event.cloudPulled": "从云端取回了 {device} 较新的存档",
-  "activity.event.emptied": "这里的所有存档文件都被删除了",
+  "activity.event.emptied": "这里的所有存档文件都被删除了{where}",
   "activity.event.keptElsewhere": "{n} 个文件已保留在你的其他设备上，等你决定",
   "activity.event.conflict": "这里和 {device} 上的存档不一样{where}",
   "activity.event.neededDecision": "需要做出决定",

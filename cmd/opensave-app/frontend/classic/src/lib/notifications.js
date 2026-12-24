@@ -10,6 +10,7 @@
 // elsewhere, a restore — come from the activity history (lib/timeline.js)
 // and are unread until the bell has been opened since.
 import { writable } from 'svelte/store';
+import { emptiedName } from './emptied.js';
 import { describe } from './timeline.js';
 import { plural } from './format.js';
 
@@ -304,7 +305,7 @@ export function waitingText({ games = {}, conflicts = {}, locationConflicts = []
   }
   for (const g of Object.values(games)) {
     if (g.emptied?.state === 'held') {
-      out.push({ title: { key: 'notifications.waiting.emptied', params: { game: g.name } }, detail: { key: 'notifications.waiting.emptiedDetail', params: {} } });
+      out.push({ title: { key: 'notifications.waiting.emptied', params: { game: emptiedName(g) } }, detail: { key: 'notifications.waiting.emptiedDetail', params: {} } });
     }
   }
   for (const r of pairingRequests) {

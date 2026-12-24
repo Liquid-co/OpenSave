@@ -11,6 +11,7 @@
 // elsewhere, a restore — come from the activity history (lib/timeline.js)
 // and are unread until the bell has been opened since.
 import { writable } from 'svelte/store';
+import { emptiedName } from './emptied.js';
 import { whenLabel } from './snapshots.js';
 import { fmtSize } from './format.js';
 
@@ -116,7 +117,7 @@ export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [
     if (g.emptied?.state !== 'held') continue;
     add('emptied', g.id, {
       gameId: g.id,
-      title: t('notifications.waiting.emptied', { game: g.name }),
+      title: t('notifications.waiting.emptied', { game: emptiedName(g) }),
       detail: t('notifications.waiting.emptiedDetail'),
       line: t('game.header.emptiedBody'),
       go: page(g.id)

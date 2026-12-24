@@ -190,7 +190,7 @@ func activityLine(it daemon.ActivityItem) string {
 	case "cloud-pulled":
 		return fmt.Sprintf("Brought %s's newer save from the cloud", it.Device)
 	case "emptied":
-		return warnText("Every save file was deleted here")
+		return warnText("Every save file was deleted here" + where)
 	case "conflict":
 		return warnText(fmt.Sprintf("Changed here and on %s at once", it.Device))
 	case "auto-sync-off":
