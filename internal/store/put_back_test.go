@@ -1,6 +1,9 @@
 package store
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 // Which of the saves held is a later one than the one put back.
 func TestPutBackAt(t *testing.T) {
@@ -93,5 +96,58 @@ func TestAwaitPutBack(t *testing.T) {
 	f.s.SettleNewFolder("g", "q", "")
 	if f.s.WithheldPutBack("g", "q") || !f.s.PutBackGiven("g") {
 		t.Error("withheld over a location that device does not sync")
+	}
+}
+
+// A save being put back as OpenSave is updated to a version that notes for each
+// device whether it was synced with since.
+func TestAwaitPutBack_FromBeforeThereWereNotes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "opensave.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range []string{"fetching", "asked"} {
+		if err := s.CreateGame(Game{ID: g, Name: g, SavePath: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"p", "q"} {
+		if err := s.UpsertPeer(Peer{ID: id, Name: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetSyncStateForRoot("fetching", "q", "config", []string{"c"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDeletionHold("fetching", HoldFetching, 1, map[string][]string{"": {"a"}, "config": {"c"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDeletionHold("asked", HoldAsking, 1, map[string][]string{"": {"a"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`DELETE FROM schema_migrations WHERE name = '0060_put_back_awaited.sql'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.SettleNewFolder("fetching", "p", "")
+	s.SettleNewFolder("fetching", "q", "")
+	for _, tc := range []struct {
+		game, peer string
+		want       bool
+	}{{"fetching", "p", false}, {"fetching", "q", true}, {"asked", "p", false}} {
+		if got := s.WithheldPutBack(tc.game, tc.peer); got != tc.want {
+			t.Errorf("%s withheld from %s: %v", tc.game, tc.peer, got)
+		}
+	}
+	s.SettleNewFolder("fetching", "q", "config")
+	if s.WithheldPutBack("fetching", "q") {
+		t.Error("withheld after everything was synced")
 	}
 }
