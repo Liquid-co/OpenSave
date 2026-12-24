@@ -109,6 +109,29 @@ func TestEmptiedFolder_IsHeldBackFromTheOtherDevice(t *testing.T) {
 	}
 }
 
+// Just after a switch to a fresh branch, with the new save under the old names:
+// OpenSave had removed files of those names itself a moment before.
+func TestEmptiedFolder_RightAfterAFreshStart(t *testing.T) {
+	a, b, gameID := pairAndTrack(t, "Emptied Fresh Game", map[string]string{"slot1.sav": "the first"})
+	testutil.SettleSync(t, gameID, a, b)
+	var made struct{ Name string }
+	a.API(http.MethodPost, "/api/games/"+gameID+"/branch", map[string]any{"name": "fresh", "copyCurrentSave": false}, &made)
+	a.API(http.MethodPost, "/api/games/"+gameID+"/branch/switch", map[string]string{"name": made.Name}, nil)
+	a.WriteSave("slot1.sav", "a new run")
+	if !testutil.WaitFor(30*time.Second, func() bool { return b.ReadSave("slot1.sav") == "a new run" }) {
+		t.Fatalf("setup: the other device has %q", b.ReadSave("slot1.sav"))
+	}
+	testutil.SettleSync(t, gameID, a, b)
+	time.Sleep(4 * time.Second) // so that the new save has been snapshotted, and its changes looked at
+	emptyFolder(t, a.SaveDir)
+	if !testutil.WaitFor(15*time.Second, func() bool { return emptiedState(t, a, gameID) != nil }) {
+		t.Error("not asked whether the files were meant to go")
+	}
+	if got := b.ReadSave("slot1.sav"); got != "a new run" {
+		t.Errorf("the other device has %q", got)
+	}
+}
+
 // "Delete them there too": the deletion goes on, and the device that
 // received it does not ask its own user again.
 func TestEmptiedFolder_ConfirmedDeletionGoesOn(t *testing.T) {

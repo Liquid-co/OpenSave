@@ -158,5 +158,12 @@ func TestRecent_AFileMadeAnewAfterOurRemovalIsNotOurs(t *testing.T) {
 		if Recent(file) {
 			t.Errorf("%s: a file made anew right after is taken for ours", was)
 		}
+		// And deleted again by whoever made it.
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+		if Recent(file) {
+			t.Errorf("%s: deleting the file made anew is taken for our removal", was)
+		}
 	}
 }

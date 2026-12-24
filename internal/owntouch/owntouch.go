@@ -133,9 +133,14 @@ const slack = 2 * time.Second
 // only if OpenSave removed it (MarkRemoved): one it wrote and someone then
 // deleted is theirs. A folder carries no save of its own, so its mark is
 // enough.
+//
+// A file somebody else has written there since ends the mark: what becomes of
+// it is theirs too. A save made anew after OpenSave had removed the one before,
+// and then deleted, was taken for the one OpenSave removed.
 func Recent(path string) bool {
+	k := key(path)
 	mu.Lock()
-	m, ok := marked[key(path)]
+	m, ok := marked[k]
 	mu.Unlock()
 	if !ok || time.Since(m.at) > window {
 		return false
@@ -147,8 +152,16 @@ func Recent(path string) bool {
 	if fi.IsDir() {
 		return true
 	}
-	if m.settled {
-		return fi.ModTime().Equal(m.mod) && fi.Size() == m.size
+	if !m.settled {
+		return !fi.ModTime().After(m.at.Add(slack))
 	}
-	return !fi.ModTime().After(m.at.Add(slack))
+	if fi.ModTime().Equal(m.mod) && fi.Size() == m.size {
+		return true
+	}
+	mu.Lock()
+	if marked[k] == m { // OpenSave has not touched it again
+		delete(marked, k)
+	}
+	mu.Unlock()
+	return false
 }
