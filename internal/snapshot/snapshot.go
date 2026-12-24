@@ -933,6 +933,12 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 		}
 	}
 
+	// Undone at the next start if it is cut short (unfinished.go). Not where
+	// there is a save that could not be kept: nothing to put back.
+	if incoming, err := IncomingOf(restoreZip); err == nil && (safety.ID != "" || !m.hasContent(game)) {
+		_, over := m.Changing(gameID, safety.ID, snapshotID, incoming)
+		defer over()
+	}
 	unplaced, err := UnzipRootsProgress(restoreZip, game.SavePath, restoreRoots, keep, progress)
 	for _, name := range unplaced {
 		// Named but not placed: the snapshot holds files for a location this
@@ -1225,6 +1231,14 @@ func (m *Manager) SwitchBranch(gameID, targetBranch string) error {
 	// to a branch that HAS a snapshot re-clears each location on the way in
 	// anyway, so this only ever adds correctness. The files this device's
 	// rules exclude from syncing stay, as in every restore (Keep).
+	bringing := Incoming{}
+	if incoming != "" {
+		if bringing, err = IncomingOf(incoming); err != nil {
+			return fmt.Errorf("cannot switch to branch %q: %w — nothing was changed", targetBranch, err)
+		}
+	}
+	_, over := m.Changing(gameID, backup.ID, latest.ID, bringing) // unfinished.go
+	defer over()
 	if err := clearSavePathGuarded(game.SavePath, keepIn(keep, "")); err != nil {
 		return fmt.Errorf("clear save path: %w%s", err, m.putBack(backup, game.SavePath, switchPaths, keep))
 	}

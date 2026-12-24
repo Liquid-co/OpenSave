@@ -1004,6 +1004,8 @@
   "activity.event.deletedAny": "隨 {device} 刪除了檔案{where}",
   "activity.event.restoredWhen": "恢復了 {when} 的快照",
   "activity.event.restored": "恢復了一個快照",
+  "activity.event.undone": "已將存檔恢復到之前的狀態",
+  "activity.event.undoneWhy": "OpenSave 在替換存檔時被關閉",
   "activity.event.cloudPulled": "從雲端取回了 {device} 較新的存檔",
   "activity.event.emptied": "這裡的所有存檔檔案都被刪除了{where}",
   "activity.event.keptElsewhere": "{n} 個檔案已保留在你的其他裝置上，等你決定",

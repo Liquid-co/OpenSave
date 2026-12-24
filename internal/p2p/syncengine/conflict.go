@@ -82,7 +82,8 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		// Non-destructive: snapshot the local version first so "keep theirs"
 		// can always be undone from the Snapshots tab. (merge-branch never
 		// replaces this device's save, so needs no such copy.)
-		if _, err := e.Snapshots.CreateBeforeReplacing(gameID, fmt.Sprintf("This device's version (before keeping %s's)", peer.Name)); err != nil {
+		kept, err := e.Snapshots.CreateBeforeReplacing(gameID, fmt.Sprintf("This device's version (before keeping %s's)", peer.Name))
+		if err != nil {
 			return "", fmt.Errorf("this device's version could not be kept first, so nothing was changed: %w", err)
 		}
 		// The record of the version given up goes before it does: closed
@@ -92,7 +93,7 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 			e.ForgetSaveRecord(gameID, was.Snapshot)
 		}
 		replacing := time.Now()
-		if err := e.overwriteLocalWithRemote(ctx, gameID, peer, remoteData, "Resolved conflict: Overwrite with remote"); err != nil {
+		if err := e.overwriteLocalWithRemote(ctx, gameID, peer, remoteData, kept.ID, "Resolved conflict: Overwrite with remote"); err != nil {
 			return "", err
 		}
 		e.markResolvedConverged(gameID, peer)
@@ -437,8 +438,9 @@ func (e *Engine) keepPeersVersion(ctx context.Context, gameID string, peer Peer,
 // overwriteLocalWithRemote makes the local save byte-identical to the
 // peer's state as remoteData describes it: delete local-only files, pull
 // every added/changed file, then mirror the peer's latest snapshot. The
-// caller holds the write gate.
-func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, peer Peer, remoteData ManifestResponse, mirrorComment string) error {
+// caller holds the write gate. kept is the ID of the snapshot it took of the
+// save here.
+func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, peer Peer, remoteData ManifestResponse, kept, mirrorComment string) error {
 	game, err := e.Store.GetGame(gameID)
 	if err != nil {
 		return err
@@ -461,10 +463,12 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 	// Once the peer's files are here, not before: a fetch that fails leaves the
 	// save as it was, and the question open.
 	var filesToPull, onlyHere, dirsOnlyHere []string
+	var change replacing
 	clear := func() error {
 		if err := e.waitUntilFree(primaryRootOf(game), filesToPull, onlyHere); err != nil {
 			return err
 		}
+		change = e.replacing(gameID, delta.PrimaryRoot, kept, remoteData.Manifest, filesToPull, remoteData.Manifest.Dirs)
 		// Local-only files are deleted (remote is the source of truth here),
 		// and the folders that leaves empty.
 		if err := e.applyLocalDeletions(gameID, primaryRootOf(game), localManifest,
@@ -498,9 +502,13 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 	}
 
 	if len(filesToPull) > 0 {
-		return e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, remoteData, filesToPull, clear)
+		err := e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, remoteData, filesToPull, clear)
+		change.over(err)
+		return err
 	}
-	if err := e.placeNow(game, clear); err != nil {
+	err = e.placeNow(game, clear)
+	change.over(err)
+	if err != nil {
 		return err
 	}
 	if remoteSnap, ok := mirrorOf(remoteData); ok {

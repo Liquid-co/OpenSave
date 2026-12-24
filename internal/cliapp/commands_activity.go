@@ -187,6 +187,8 @@ func activityLine(it daemon.ActivityItem) string {
 			}
 		}
 		return "Put back a snapshot"
+	case "undone":
+		return "Put the save back as it was: OpenSave was closed while it was replacing it"
 	case "cloud-pulled":
 		return fmt.Sprintf("Brought %s's newer save from the cloud", it.Device)
 	case "emptied":

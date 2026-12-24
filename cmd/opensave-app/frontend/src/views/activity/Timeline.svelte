@@ -85,6 +85,8 @@
         const at = (item.detail ?? '').split('|')[1];
         return { title: at ? { key: 'activity.event.restoredWhen', params: { when: whenLabel(at, now) } } : { key: 'activity.event.restored', params: {} }, detail: null };
       }
+      case 'undone':
+        return { title: { key: 'activity.event.undone', params: {} }, detail: { key: 'activity.event.undoneWhy', params: {} } };
       case 'cloud-pulled':
         return { title: { key: 'activity.event.cloudPulled', params: { device } }, detail: null };
       case 'emptied':

@@ -1209,8 +1209,10 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// statement is "your save could not be backed up". Refusing is visible and
 	// fixable — a full disk, a missing backups folder — where overwriting a
 	// save with no copy behind it is neither.
+	var kept store.Snapshot
 	if len(atRisk) > 0 {
-		if _, err := e.Snapshots.CreateBeforeReplacing(gameID, "before sync replaced local files"); err != nil {
+		var err error
+		if kept, err = e.Snapshots.CreateBeforeReplacing(gameID, "before sync replaced local files"); err != nil {
 			e.Log("error", fmt.Sprintf(
 				"not syncing %q with %q: %d local file(s) would be replaced and they could not be snapshotted first: %v",
 				game.Name, peer.Name, len(atRisk), err))
@@ -1230,6 +1232,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	var (
 		remoteLeft    delta.Manifest
 		afterDeleting *delta.Manifest
+		change        replacing
 	)
 	apply := func() error {
 		if err := e.waitUntilFree(primaryRootOf(game), decision.FilesToPull, decision.FilesToDeleteLocally); err != nil {
@@ -1240,6 +1243,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		if e.movedHere(primaryRootOf(game), localManifest, decision) {
 			return errSaveMoved
 		}
+		change = e.replacing(gameID, delta.PrimaryRoot, kept.ID, remoteData.Manifest, decision.FilesToPull, decision.DirsToPull)
 		// 6. Apply deletions (propagate to peer + locally).
 		e.noteLeavesPeerAt(gameID, delta.PrimaryRoot, decision, localManifest, remoteData.Manifest)
 		remoteLeft, afterDeleting = e.propagateDeletions(ctx, peer, gameID, primaryRootOf(game), decision, query, remoteData.Manifest)
@@ -1272,6 +1276,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	} else {
 		err = e.placeNow(game, apply)
 	}
+	change.over(err)
 	if err != nil {
 		applied()
 		if errors.Is(err, errSaveMoved) {

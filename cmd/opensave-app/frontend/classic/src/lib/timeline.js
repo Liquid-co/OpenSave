@@ -12,7 +12,7 @@ import { dateLocale } from './i18n.js';
 export const TIMELINE_FILTERS = {
   all: { label: 'Everything', kinds: null },
   syncs: { label: 'Syncs', kinds: ['received', 'sent', 'deleted', 'cloud-pulled', 'conflict', 'emptied', 'auto-sync-off', 'auto-sync-on', 'sync-list'] },
-  snapshots: { label: 'Snapshots', kinds: ['snapshot', 'restored'] },
+  snapshots: { label: 'Snapshots', kinds: ['snapshot', 'restored', 'undone'] },
   play: { label: 'Play', kinds: ['played'] }
 };
 
@@ -39,6 +39,8 @@ export function describe(item, now = new Date()) {
       const [, at] = (item.detail ?? '').split('|');
       return { icon: 'restore', title: at ? `Put back the snapshot of ${whenLabel(at, now)}` : 'Put back a snapshot', detail: '', tone: 'ok' };
     }
+    case 'undone':
+      return { icon: 'restore', title: 'Put the save back as it was', detail: 'OpenSave was closed while it was replacing it', tone: 'muted' };
     case 'cloud-pulled':
       return { icon: 'cloud', title: `Brought ${item.device}'s newer save from the cloud`, detail: '', tone: 'ok' };
     case 'emptied':

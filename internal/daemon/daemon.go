@@ -328,6 +328,12 @@ func (d *Daemon) Start() error {
 		d.Log.Log("info", fmt.Sprintf("removed %d unfinished snapshot archive(s) left by an earlier run", n))
 	}
 
+	// Saves it was replacing when it ended, before anything reads them.
+	for _, undone := range d.Snapshots.UndoUnfinished() {
+		d.Log.Log("warn", fmt.Sprintf("OpenSave was closed while it was replacing the save of %q — put back as it was before (%d files)", undone.Game.Name, undone.Files))
+		d.P2P.Sync.RecordActivity(store.ActivityEvent{GameID: undone.Game.ID, Kind: store.ActivityUndone, Files: undone.Files})
+	}
+
 	games, err := d.Store.ListGames()
 	if err != nil {
 		return err

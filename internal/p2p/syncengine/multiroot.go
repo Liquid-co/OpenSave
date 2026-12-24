@@ -315,9 +315,11 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	// Like the primary save, an additional location must never overwrite or
 	// delete existing bytes until their previous version is recoverable.
 	// New files with no existing local copy need no safety snapshot.
+	kept := ""
 	if atRisk := filesAtRisk(local, decision); len(atRisk) > 0 {
 		comment := fmt.Sprintf("before sync replaced the %q save location", sr.root.Name)
-		if err := e.requireRootSafety(gameID, sr.root.Name, "replace local files during sync", comment, local, atRisk); err != nil {
+		var err error
+		if kept, err = e.requireRootSafety(gameID, sr.root.Name, "replace local files during sync", comment, local, atRisk); err != nil {
 			return false, fmt.Errorf("%d local file(s) at risk: %w", len(atRisk), err)
 		}
 	}
@@ -331,6 +333,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	var (
 		remoteLeft    delta.Manifest
 		afterDeleting *delta.Manifest
+		change        replacing
 	)
 	apply := func() error {
 		if err := e.waitUntilFree(sr.root, decision.FilesToPull, decision.FilesToDeleteLocally); err != nil {
@@ -339,6 +342,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 		if e.movedHere(sr.root, local, decision) {
 			return errSaveMoved
 		}
+		change = e.replacing(gameID, sr.root.Name, kept, remote, decision.FilesToPull, decision.DirsToPull)
 		e.noteLeavesPeerAt(gameID, sr.root.Name, decision, local, remote)
 		remoteLeft, afterDeleting = e.propagateDeletions(ctx, peer, gameID, sr.root, decision, ManifestQuery{
 			Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL,
@@ -363,6 +367,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	} else {
 		pullErr = e.placeNow(game, apply)
 	}
+	change.over(pullErr)
 	if pullErr != nil {
 		applied()
 		return false, pullErr

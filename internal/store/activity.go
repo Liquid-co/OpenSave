@@ -20,6 +20,9 @@ const (
 	ActivityAutoSyncOn  = "auto-sync-on"
 	// The files that shouldn't sync changed, for every device, as above.
 	ActivitySyncList = "sync-list"
+	// OpenSave was closed while it was replacing the save, and put it back as it
+	// was when it started again (snapshot/unfinished.go).
+	ActivityUndone = "undone"
 )
 
 // KeepActivity is how many events are kept; older ones go as new ones come.

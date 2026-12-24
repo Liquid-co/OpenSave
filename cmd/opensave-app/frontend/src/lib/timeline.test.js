@@ -31,6 +31,7 @@ suite('timeline', () => {
     });
     expect(describe({ kind: 'auto-sync-on' }, now).title).toBe('Automatic sync turned back on');
     expect(describe({ kind: 'sync-list', device: 'Steam Deck' }, now).title).toBe('Steam Deck changed which files sync');
+    expect(describe({ kind: 'undone', files: 3 }, now).title).toBe('Put the save back as it was');
     expect(describe({ kind: 'sync-list' }, now).title).toBe('You changed which files sync');
   });
 

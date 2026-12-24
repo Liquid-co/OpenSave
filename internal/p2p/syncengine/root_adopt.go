@@ -17,10 +17,10 @@ import (
 // adoptPeerRoot applies an explicit keep-remote choice to one named save
 // location. Ordinary sync is still governed by ComputeWithDeletions.
 //
-// This is not a filesystem transaction: if an I/O operation fails after a
-// partial apply, the protective snapshot is the undo and conflict stays open.
+// kept is the ID of the protective snapshot. If an I/O operation fails after a
+// partial apply, it is put back, and the conflict stays open.
 func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Game, peer Peer,
-	root syncRoot, before delta.Manifest, remoteData ManifestResponse) error {
+	root syncRoot, before delta.Manifest, kept string, remoteData ManifestResponse) error {
 	remoteRoot, ok := remoteData.Manifest.Extra[root.Name]
 	if !ok || remoteData.Proto < ProtoMultiRoot {
 		return fmt.Errorf("peer no longer exposes the %q save location", root.Name)
@@ -88,7 +88,7 @@ func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Ga
 	// purpose (settle.go). Same-root sync does not apply this location while
 	// its conflict is still registered. The checks below are what reject a
 	// location that changed anyway; they are not a writer mutex.
-	apply := func() error {
+	apply := func() (failed error) {
 		done := e.Writing(gameID)
 		defer done()
 		delta.InvalidateRoot(root.Path)
@@ -102,6 +102,8 @@ func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Ga
 		if err := e.waitUntilFree(root, decision.FilesToPull, decision.FilesToDeleteLocally); err != nil {
 			return err
 		}
+		change := e.replacing(gameID, root.Name, kept, remote, decision.FilesToPull, decision.DirsToPull)
+		defer func() { change.over(failed) }()
 		// No deletion or update ever reaches the chosen peer or primary root.
 		e.createPulledDirsIn(gameID, root, decision.DirsToPull, pullAdoptRemote)
 		if len(decision.FilesToPull) > 0 {

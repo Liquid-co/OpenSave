@@ -132,22 +132,22 @@ func riskCapturedInSnapshot(captured []store.CapturedFile, root string, before d
 //
 // comment is what the history says of the snapshot, where the interfaces put it
 // in the reader's language (lib/snapshots.js).
-func (e *Engine) requireRootSafety(gameID, root, action, comment string, before delta.Manifest, atRisk []string) error {
+func (e *Engine) requireRootSafety(gameID, root, action, comment string, before delta.Manifest, atRisk []string) (snapshotID string, err error) {
 	snap, err := e.Snapshots.CreateBeforeReplacing(gameID, comment)
 	if err != nil {
-		return fmt.Errorf("refusing to %s for the %q save location: safety snapshot failed: %w", action, root, err)
+		return "", fmt.Errorf("refusing to %s for the %q save location: safety snapshot failed: %w", action, root, err)
 	}
 	if len(atRisk) == 0 {
-		return nil
+		return snap.ID, nil
 	}
 	captured, err := e.Store.SnapshotFiles(snap.ID)
 	if err != nil {
-		return fmt.Errorf("refusing to %s for the %q save location: cannot verify safety snapshot files: %w", action, root, err)
+		return "", fmt.Errorf("refusing to %s for the %q save location: cannot verify safety snapshot files: %w", action, root, err)
 	}
 	if err := riskCapturedInSnapshot(captured, root, before, atRisk); err != nil {
-		return fmt.Errorf("refusing to %s: incomplete safety snapshot: %w", action, err)
+		return "", fmt.Errorf("refusing to %s: incomplete safety snapshot: %w", action, err)
 	}
-	return nil
+	return snap.ID, nil
 }
 
 // ResolveRootConflict applies the user's choice to one save location.
@@ -208,7 +208,8 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 		atRisk = append(atRisk, file)
 	}
 	comment := fmt.Sprintf("before choosing which %q save location to keep", root)
-	if err := e.requireRootSafety(gameID, root, "resolve the conflict with "+peer.Name, comment, rootLocal, atRisk); err != nil {
+	kept, err := e.requireRootSafety(gameID, root, "resolve the conflict with "+peer.Name, comment, rootLocal, atRisk)
+	if err != nil {
 		return err
 	}
 
@@ -286,7 +287,7 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 		// Explicit keep-remote must instead apply and verify the peer's copy.
 		replacing := time.Now()
 		if err := e.adoptPeerRoot(ctx, gameID, game, peer,
-			syncRoot{Name: root, Path: path}, rootLocal, remoteData); err != nil {
+			syncRoot{Name: root, Path: path}, rootLocal, kept, remoteData); err != nil {
 			return err
 		}
 		e.noteEmptiedByPeer(gameID, replacing) // taken on purpose, if it is an emptied one

@@ -1525,6 +1525,8 @@
   "activity.event.deletedAny": "Deleted files as {device} did{where}",
   "activity.event.restoredWhen": "Put back the snapshot of {when}",
   "activity.event.restored": "Put back a snapshot",
+  "activity.event.undone": "Put the save back as it was",
+  "activity.event.undoneWhy": "OpenSave was closed while it was replacing it",
   "activity.event.cloudPulled": "Brought {device}'s newer save from the cloud",
   "activity.event.emptied": "Every save file was deleted here{where}",
   "activity.event.keptElsewhere": {
