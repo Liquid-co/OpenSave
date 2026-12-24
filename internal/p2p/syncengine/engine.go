@@ -579,7 +579,8 @@ func (e *Engine) SyncGame(ctx context.Context, gameID string, onlinePeers []Peer
 	return results, nil
 }
 
-// takingsOf is how often a sync has changed the save of a game here.
+// takingsOf is how often a sync has changed the save of a game here, or the
+// branch it is on.
 func (e *Engine) takingsOf(gameID string) int {
 	e.mu.Lock()
 	defer e.mu.Unlock()

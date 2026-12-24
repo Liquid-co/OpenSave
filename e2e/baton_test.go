@@ -121,6 +121,43 @@ func TestHub_PassesOnWhatItTakes(t *testing.T) {
 	}
 }
 
+// The same for a switch of branch, to and fro between two that hold the very
+// same save, so that nothing is fetched.
+func TestHub_PassesOnABranch(t *testing.T) {
+	hub := testutil.NewTestDaemon(t, "BranchHub")
+	others := []*testutil.TestDaemon{testutil.NewTestDaemon(t, "BranchLeft"), testutil.NewTestDaemon(t, "BranchRight")}
+	all := append([]*testutil.TestDaemon{hub}, others...)
+	for _, d := range others {
+		hub.PairWith(d)
+	}
+	hub.WriteSave("slot1.sav", "shared")
+	gameID := hub.TrackGame("BranchHub")
+	for _, d := range others {
+		d.API(http.MethodPost, "/api/games", map[string]string{"name": "BranchHub", "savePath": d.SaveDir}, nil)
+	}
+	if !testutil.WaitFor(60*time.Second, func() bool {
+		return others[0].ReadSave("slot1.sav") == "shared" && others[1].ReadSave("slot1.sav") == "shared"
+	}) {
+		t.Fatal("setup: the devices never came to hold one save")
+	}
+	var made struct{ Name string }
+	others[0].API(http.MethodPost, "/api/games/"+gameID+"/branch", map[string]any{"name": "copy"}, &made)
+	for i, name := range []string{made.Name, "main", made.Name, "main"} {
+		testutil.SettleSync(t, gameID, all...)
+		others[i%2].API(http.MethodPost, "/api/games/"+gameID+"/branch/switch", map[string]string{"name": name}, nil)
+		start := time.Now()
+		// The routine check comes once a minute.
+		for _, other := range all {
+			if !testutil.WaitFor(20*time.Second, func() bool {
+				game, err := other.Daemon.Store.GetGame(gameID)
+				return err == nil && game.ActiveBranch == name
+			}) {
+				t.Fatalf("%s has not followed to %q after %v", other.Name(), name, time.Since(start).Round(time.Second))
+			}
+		}
+	}
+}
+
 // One device's record of what the two last agreed on is behind: the report
 // was lost. The other then goes back to the save from before, which is the
 // very one in that record. It read as a device that had not moved, each asked

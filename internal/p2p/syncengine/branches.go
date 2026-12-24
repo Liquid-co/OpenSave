@@ -167,6 +167,9 @@ func (e *Engine) followBranch(game store.Game, peer Peer, there ManifestResponse
 		e.Log("warn", err.Error())
 	}
 	e.leftBranch(game.ID)
+	// Passed on to the devices synced with before this one, also where the two
+	// branches hold the same files and there is nothing to fetch.
+	e.noteTaking(game.ID)
 	// Those that do not say when they switched, and have not heard of this one.
 	if peers, err := e.Store.ListPeers(); err == nil {
 		for _, p := range peers {
