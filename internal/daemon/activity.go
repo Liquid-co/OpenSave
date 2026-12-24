@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -222,6 +223,12 @@ func (d *Daemon) Activity(beforeMs int64, gameID string, limit int) (ActivityRep
 	return report, nil
 }
 
+// passedOnWithin is how long before a save arrived it can have been made for
+// the copy kept of it to be taken for that save's. With three devices one often
+// passes on what it has just received, and was named as where the game was
+// played.
+const passedOnWithin = 5 * time.Minute
+
 // peerNames is each paired device's name, by id.
 func (d *Daemon) peerNames() map[string]string {
 	peers, _ := d.Store.ListPeers()
@@ -279,8 +286,12 @@ func (d *Daemon) gameActivity(only, here string) ([]GameActivity, error) {
 		ga.Devices = append(ga.Devices, others...)
 		// A save that came from another device later than the last session
 		// here was made there.
+		passedOnSince := int64(math.MaxInt64)
 		if ev, ok := arrived[g.ID]; ok && ev.AtMs > ga.LastPlayedAt {
 			ga.LastPlayedAt, ga.LastPlayedOn = ev.AtMs, ev.Device
+			if ev.Kind == store.ActivityReceived {
+				passedOnSince = ev.AtMs - passedOnWithin.Milliseconds()
+			}
 		}
 
 		branches, _ := d.Store.ListBranches(g.ID)
@@ -299,6 +310,8 @@ func (d *Daemon) gameActivity(only, here string) ([]GameActivity, error) {
 				if dev, ok := mirrorDevice(m.Comment); ok {
 					if at := isoMs(m.Timestamp); at > ga.LastPlayedAt {
 						ga.LastPlayedAt, ga.LastPlayedOn = at, dev
+					} else if at > passedOnSince {
+						ga.LastPlayedOn = dev // and passed on by the one it came from
 					}
 					break
 				}

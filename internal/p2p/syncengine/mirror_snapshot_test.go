@@ -2,6 +2,8 @@ package syncengine
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -147,5 +149,138 @@ func TestIsMirror_AMissingFileIsNotTheSnapshot(t *testing.T) {
 	}
 	if env.engine.isMirror("game1", "snap_1", all[:1], served) {
 		t.Error("a file short, and still taken for the peer's snapshot")
+	}
+}
+
+// takesRecords lets the peer's record be taken over, as the daemon does.
+func takesRecords(env *engineEnv) {
+	env.engine.TakeSaveRecord = func(gameID, _ string, theirs SaveRecord, both bool) {
+		if !both {
+			_ = env.store.SetCloudHead(store.CloudHead{GameID: gameID, Snapshot: theirs.Snapshot, Chain: theirs.Chain})
+		}
+	}
+}
+
+func copies(t *testing.T, env *engineEnv) map[string]string {
+	t.Helper()
+	snaps, err := env.store.ListSnapshots("game1", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, s := range snaps {
+		if !s.Safety {
+			out[s.ID] = s.Comment
+		}
+	}
+	return out
+}
+
+// A save fetched before the peer had a snapshot of it was kept under the name
+// of its newest, which is of another save: two devices' histories said
+// different things of one entry, and the snapshot the peer took a moment later
+// was never kept here. It is kept once there is one.
+func TestSync_ASaveFetchedBeforeItsSnapshotIsKeptUnderItsOwnName(t *testing.T) {
+	env := setupEngine(t)
+	takesRecords(env)
+	write(t, env.remoteDir, "save.dat", "just played")
+	env.transport.latestSnap = &SnapshotInfo{ID: "snap_700", Timestamp: "2026-06-01T00:00:00.000Z", Comment: "before sync replaced local files"}
+	env.transport.record = &SaveRecord{Snapshot: "snap_700", Chain: []string{"snap_700"}}
+	if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
+		t.Fatal(err)
+	}
+	if got := copies(t, env); len(got) != 0 {
+		t.Fatalf("kept %v, want nothing yet", got)
+	}
+
+	env.transport.latestSnap = &SnapshotInfo{ID: "snap_710", Timestamp: "2026-06-01T00:00:02.000Z", Comment: "Auto backup"}
+	env.transport.record = &SaveRecord{Snapshot: "snap_710", Chain: []string{"snap_700", "snap_710"}, Exact: true}
+	for range 2 {
+		if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := copies(t, env)
+	if len(got) != 1 || got["snap_710"] != MirrorCommentPrefix+env.peer.Name+" (Auto backup)" {
+		t.Errorf("kept %v, want the save under snap_710 alone", got)
+	}
+	if files, err := env.store.SnapshotFiles("snap_710"); err != nil || len(files) != 1 {
+		t.Errorf("snap_710 holds %v (%v), want the one file", files, err)
+	}
+}
+
+// A sync that only deletes files here changes the save as much as one that
+// fetches some, and left nothing in the history.
+func TestSync_ASaveThatCameByDeletingIsKeptToo(t *testing.T) {
+	env := setupEngine(t)
+	takesRecords(env)
+	for _, dir := range []string{env.localDir, env.remoteDir} {
+		write(t, dir, "slot1.sav", "one")
+		write(t, dir, "slot2.sav", "two")
+	}
+	if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(env.remoteDir, "slot2.sav")); err != nil {
+		t.Fatal(err)
+	}
+	env.transport.latestSnap = &SnapshotInfo{ID: "snap_720", Timestamp: "2026-06-01T00:00:00.000Z", Comment: "Auto backup"}
+	env.transport.record = &SaveRecord{Snapshot: "snap_720", Chain: []string{"snap_720"}, Exact: true}
+	if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(env.localDir, "slot2.sav")); err == nil {
+		t.Fatal("setup: the file is still here")
+	}
+	if got := copies(t, env); len(got) != 1 || got["snap_720"] == "" {
+		t.Errorf("kept %v, want the save under snap_720", got)
+	}
+}
+
+// What a sync made of two saves is neither, and goes by a name of its own, so
+// that the peer's can still be kept under its.
+func TestSync_WhatASyncMadeOfTwoSavesHasANameOfItsOwn(t *testing.T) {
+	env := setupEngine(t)
+	write(t, env.remoteDir, "save.dat", "remote progress")
+	write(t, env.localDir, "mine.dat", "only here")
+	time.Sleep(5 * time.Millisecond)
+	env.engine.recordSynced("game1", env.peer.ID)
+	env.transport.latestSnap = &SnapshotInfo{ID: "snap_700", Timestamp: "2026-06-01T00:00:00.000Z"}
+	env.transport.record = &SaveRecord{Snapshot: "snap_700", Chain: []string{"snap_700"}, Exact: true}
+	if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
+		t.Fatal(err)
+	}
+	got := copies(t, env)
+	if _, taken := got["snap_700"]; taken || len(got) != 1 {
+		t.Fatalf("kept %v, want one copy, and not under snap_700", got)
+	}
+	for id := range got {
+		if files, err := env.store.SnapshotFiles(id); err != nil || len(files) != 2 {
+			t.Errorf("the copy holds %v (%v), want both files", files, err)
+		}
+	}
+}
+
+// Passed on by a third device, a save still says where it was made.
+func TestMirrorComment_NamesTheDeviceTheSaveWasMadeOn(t *testing.T) {
+	env := setupEngine(t)
+	settings, err := env.store.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.DeviceName = "Desk PC"
+	if err := env.store.UpdateSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	hub := Peer{ID: "hub", Name: "Home Server"}
+	for comment, want := range map[string]string{
+		"Auto backup": "Synced from peer: Home Server (Auto backup)",
+		"":            "Synced from peer: Home Server",
+		"Synced from peer: Steam Deck (Auto backup)": "Synced from peer: Steam Deck (Auto backup)",
+		"Synced from peer: Desk PC (Auto backup)":    "Synced from peer: Home Server (Synced from peer: Desk PC (Auto backup))",
+	} {
+		if got := env.engine.mirrorComment(hub, SnapshotInfo{Comment: comment}); got != want {
+			t.Errorf("%q is kept as %q, want %q", comment, got, want)
+		}
 	}
 }

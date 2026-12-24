@@ -2756,21 +2756,37 @@ func (e *Engine) mirrorSnapshot(gameID string, game store.Game, peer Peer, remot
 	if !ok {
 		return
 	}
+	e.recordMirrorSnapshot(gameID, game, peer, remoteSnap, e.mirrorComment(peer, remoteSnap), remoteData, true)
+}
+
+// mirrorComment says where the save a copy is kept of came from. A copy the
+// peer kept itself names the device the save was made on, and that stays, not
+// the device that happened to pass it on; unless it was made here.
+func (e *Engine) mirrorComment(peer Peer, remoteSnap SnapshotInfo) string {
+	if strings.HasPrefix(remoteSnap.Comment, MirrorCommentPrefix) &&
+		!strings.HasPrefix(remoteSnap.Comment, MirrorCommentPrefix+e.deviceName()) {
+		return remoteSnap.Comment
+	}
 	comment := MirrorCommentPrefix + peer.Name
 	if remoteSnap.Comment != "" {
 		comment += " (" + remoteSnap.Comment + ")"
 	}
-	e.recordMirrorSnapshot(gameID, game, peer, remoteSnap, comment, remoteData)
+	return comment
 }
 
-// recordMirrorSnapshot zips the (just-updated) local save under the peer's
-// snapshot id so both devices show the same history entry.
 // MirrorCommentPrefix starts the comment of the snapshot a sync keeps of the
 // other device's (recordMirrorSnapshot): the save as it stands after the
 // sync. Read elsewhere to tell that snapshot from the rest.
 const MirrorCommentPrefix = "Synced from peer: "
 
-func (e *Engine) recordMirrorSnapshot(gameID string, game store.Game, peer Peer, remoteSnap SnapshotInfo, comment string, remoteData ManifestResponse) {
+// recordMirrorSnapshot zips the (just-updated) local save under the peer's
+// snapshot id so both devices show the same history entry.
+//
+// What a sync made of two saves, or could not write whole, is not that
+// snapshot, and is kept under an id of its own: kept under the peer's, one
+// entry stood for two saves, and the real one could not be kept here any more.
+// Without orOwn it is not kept at all.
+func (e *Engine) recordMirrorSnapshot(gameID string, game store.Game, peer Peer, remoteSnap SnapshotInfo, comment string, remoteData ManifestResponse, orOwn bool) {
 	if _, err := e.Store.GetSnapshot(remoteSnap.ID); err == nil {
 		return // already mirrored
 	}
@@ -2809,6 +2825,21 @@ func (e *Engine) recordMirrorSnapshot(gameID string, game store.Game, peer Peer,
 		e.Log("warn", fmt.Sprintf("mirror snapshot zip failed: %v", err))
 		return
 	}
+	exact := e.isMirror(gameID, remoteSnap.ID, captured, remoteData)
+	if !exact && !orOwn {
+		os.Remove(zipPath)
+		return
+	}
+	if !exact && e.Snapshots != nil {
+		snap, err := e.Snapshots.AdoptArchive(gameID, game.ActiveBranch, destDir, zipPath, comment)
+		if err != nil {
+			os.Remove(zipPath)
+			e.Log("warn", fmt.Sprintf("could not keep a copy of the save from %s: %v", peer.Name, err))
+			return
+		}
+		_ = e.Store.RecordSnapshotFiles(snap.ID, captured)
+		return
+	}
 	info, err := os.Stat(zipPath)
 	if err != nil {
 		return
@@ -2831,7 +2862,7 @@ func (e *Engine) recordMirrorSnapshot(gameID string, game store.Game, peer Peer,
 		// And up to the cloud, as any new snapshot here goes — if it is that
 		// snapshot. Both devices can keep their backups in the same place, and
 		// what goes up under a name replaces what is there under it.
-		if e.Snapshots != nil && e.isMirror(gameID, remoteSnap.ID, captured, remoteData) {
+		if e.Snapshots != nil && exact {
 			e.Snapshots.Mirrored(gameID, game.ActiveBranch, remoteSnap.ID, zipPath)
 		}
 	}

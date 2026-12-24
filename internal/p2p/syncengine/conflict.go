@@ -464,7 +464,7 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 	if remoteSnap, ok := mirrorOf(remoteData); ok {
 		// Nothing to transfer but still record the shared history entry.
 		e.recordMirrorSnapshot(gameID, game, peer, remoteSnap,
-			fmt.Sprintf(MirrorCommentPrefix+"%s (%s)", peer.Name, mirrorComment), remoteData)
+			fmt.Sprintf(MirrorCommentPrefix+"%s (%s)", peer.Name, mirrorComment), remoteData, true)
 	}
 	return nil
 }

@@ -8,6 +8,40 @@ import (
 	"github.com/opensave/opensave/internal/store"
 )
 
+// A save made on the Steam Deck and passed on by the laptop a moment later was
+// not played on the laptop.
+func TestActivity_LastPlayedWhereTheSaveWasMade(t *testing.T) {
+	made := time.Now().Add(-time.Hour)
+	for name, c := range map[string]struct {
+		arrived time.Duration
+		want    string
+	}{
+		"passed on at once":        {3 * time.Second, "Steam Deck"},
+		"another save, much later": {30 * time.Minute, "Laptop"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newTestDaemon(t)
+			if err := d.Store.CreateGame(store.Game{ID: "elden", Name: "Elden Ring", SavePath: filepath.Join(t.TempDir(), "elden"), ActiveBranch: "main"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.Store.CreateSnapshot(store.Snapshot{ID: "snap_1", GameID: "elden", BranchName: "main", IsSystemAuto: true,
+				Timestamp: made.UTC().Format("2006-01-02T15:04:05.000Z"), Comment: mirrorPrefix + "Steam Deck (Auto backup)"}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Store.RecordActivity(store.ActivityEvent{AtMs: made.Add(c.arrived).UnixMilli(), GameID: "elden", Kind: store.ActivityReceived, Device: "Laptop"}); err != nil {
+				t.Fatal(err)
+			}
+			report, err := d.Activity(0, "elden", 50)
+			if err != nil || len(report.Games) != 1 {
+				t.Fatalf("report %+v, %v", report, err)
+			}
+			if got := report.Games[0].LastPlayedOn; got != c.want {
+				t.Errorf("last played on %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // What a paired device told this one of its play sessions shows on the
 // Activity page as time played there, and, when it ended later than anything
 // here, as where the game was last played.

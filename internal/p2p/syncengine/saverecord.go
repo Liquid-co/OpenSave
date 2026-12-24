@@ -417,6 +417,9 @@ func (e *Engine) noteSameSave(ctx context.Context, gameID string, peer Peer, rem
 	// snapshot as well: then both are what it carries on from.
 	both := ours.Snapshot != "" && e.saveIs(gameID, ours.Snapshot, here)
 	e.TakeSaveRecord(gameID, ours.Snapshot, *theirs, both)
+	if !both {
+		e.keepCopyLater(ctx, gameID, game, peer, remoteData, writing)
+	}
 	if both {
 		e.saveIsMu.Lock()
 		if e.samePairs == nil {
@@ -427,8 +430,32 @@ func (e *Engine) noteSameSave(ctx context.Context, gameID string, peer Peer, rem
 	}
 }
 
+// keepCopyLater keeps the copy of the peer's snapshot that taking its save did
+// not: the save came before the peer had one of it, or by deleting files here
+// and fetching none.
+func (e *Engine) keepCopyLater(ctx context.Context, gameID string, game store.Game, peer Peer, remoteData ManifestResponse, writing bool) {
+	snap, ok := mirrorOf(remoteData)
+	if !ok {
+		return
+	}
+	if _, err := e.Store.GetSnapshot(snap.ID); err == nil {
+		return
+	}
+	if !writing {
+		done, err := e.Reading(ctx, gameID)
+		if err != nil {
+			return
+		}
+		defer done()
+	}
+	e.recordMirrorSnapshot(gameID, game, peer, snap, e.mirrorComment(peer, snap), remoteData, false)
+	e.notifySyncConfirmed(gameID) // the history has changed
+}
+
 // mirrorOf is the peer's snapshot its save is, for the copy kept here to go by
-// the same name.
+// the same name. ok is false when its save is none of them: it has changed
+// since the newest, and the copy is kept once there is one of it
+// (keepCopyLater).
 //
 // Its newest used to be taken for it. Straight after somebody there went back
 // to an older save, the newest is the copy kept of the one they left — and the
@@ -439,6 +466,9 @@ func (e *Engine) noteSameSave(ctx context.Context, gameID string, peer Peer, rem
 func mirrorOf(remoteData ManifestResponse) (SnapshotInfo, bool) {
 	latest := remoteData.LatestSnapshot
 	r := remoteData.SaveRecord
+	if r.usable() && !r.Exact {
+		return SnapshotInfo{}, false
+	}
 	if r.usable() && r.Exact && (latest == nil || latest.ID != r.Snapshot) {
 		ms, _ := snapshotMillis(r.Snapshot)
 		return SnapshotInfo{ID: r.Snapshot, Timestamp: time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z")}, true
