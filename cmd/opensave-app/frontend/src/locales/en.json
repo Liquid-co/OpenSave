@@ -665,7 +665,7 @@
   "game.branches.createdFromCurrent": "Branch created from your current save",
   "game.branches.createdEmpty": "Empty branch created",
   "game.branches.switchedTo": "Switched to \"{name}\"",
-  "game.branches.deleteConfirm": "“{name}” and all its snapshots are deleted. Your other branches stay.",
+  "game.branches.deleteConfirm": "“{name}” and all its snapshots are deleted on this device. Your other branches stay.",
   "game.branches.deleteTitle": "Delete branch?",
   "game.branches.deleted": "Deleted branch \"{name}\"",
   "game.branches.footnote": "Switching keeps your current save as a snapshot first, so nothing is lost.",

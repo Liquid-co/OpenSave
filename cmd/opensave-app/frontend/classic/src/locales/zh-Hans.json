@@ -732,7 +732,7 @@
   "game.branches.createdFromCurrent": "已从你当前的存档创建分支",
   "game.branches.createdEmpty": "已创建空分支",
   "game.branches.switchedTo": "已切换到“{name}”",
-  "game.branches.deleteConfirm": "删除分支“{name}”及其所有快照？你当前的存档和其他分支不受影响。",
+  "game.branches.deleteConfirm": "删除这台设备上的分支“{name}”及其所有快照？你当前的存档和其他分支不受影响。",
   "game.branches.deleteTitle": "删除分支？",
   "game.branches.deleted": "已删除分支“{name}”",
   "game.branches.footnote": "切换分支时会先对你当前的存档做快照，再恢复另一个分支的最新状态。以全新开始创建的分支还没有存档，因此切换到它会清空存档文件夹。",

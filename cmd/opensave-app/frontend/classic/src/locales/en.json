@@ -828,7 +828,7 @@
   "game.branches.createdFromCurrent": "Branch created from your current save",
   "game.branches.createdEmpty": "Empty branch created",
   "game.branches.switchedTo": "Switched to \"{name}\"",
-  "game.branches.deleteConfirm": "Delete branch \"{name}\" and all its snapshots? Your current save and other branches aren't affected.",
+  "game.branches.deleteConfirm": "Delete branch \"{name}\" and all its snapshots on this device? Your current save and other branches aren't affected.",
   "game.branches.deleteTitle": "Delete branch?",
   "game.branches.deleted": "Deleted branch \"{name}\"",
   "game.branches.footnote": "Switching branches snapshots your current save first, then restores the other branch's latest state. A branch made as a fresh start has no save yet, so switching to it empties the save folder.",
