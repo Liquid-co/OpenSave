@@ -642,7 +642,7 @@
   "game.config.saveFolderDialog": "「{name}」的存檔資料夾",
   "game.config.selectExe": "選擇遊戲的可執行檔案",
   "game.ignore.title": "不應同步的檔案",
-  "game.ignore.hint": "留在這台裝置上的檔案，例如記錄檔。它們不會被傳送，也不會被取代。",
+  "game.ignore.hint": "在這台裝置上保持原樣的檔案，例如記錄檔。請在你的其他裝置上設定相同的清單，否則它們仍可能從這裡取得這些檔案。",
   "game.ignore.none": "無",
   "game.ignore.rules": "{n} 條規則",
   "game.ignore.chosen": "僅選擇的檔案",

@@ -338,7 +338,8 @@ Patterns work like a `.gitignore`: a bare name matches at any depth, a leading
 `/` anchors to the top, a trailing `/` means a folder, `!` re-includes. Case is
 ignored, so a rule written on a PC works on a Deck.
 
-Set the same list on every device — each applies its own. **Snapshots still
+Set the same list on every device: it keeps the files as they are on the device
+it is on, and one without it can still take them from there. **Snapshots still
 capture excluded files**, so an exclusion can never be what loses one, and
 restoring a snapshot leaves them as they are. Bring one back on its own with
 `opensave files <gameId> <snapId> <path>`.

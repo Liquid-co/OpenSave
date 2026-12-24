@@ -723,7 +723,7 @@
   "game.config.saveFolderDialog": "Save folder for “{name}”",
   "game.config.selectExe": "Select the game executable",
   "game.ignore.title": "Files that shouldn't sync",
-  "game.ignore.hint": "Files that stay on this device, such as logs. They are never sent, and never replaced.",
+  "game.ignore.hint": "Files that stay as they are on this device, such as logs. Make the same list on your other devices, or they can still take these files from here.",
   "game.ignore.none": "None",
   "game.ignore.rules": {
     "one": "{n} rule",

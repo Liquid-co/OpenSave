@@ -642,7 +642,7 @@
   "game.config.saveFolderDialog": "“{name}”的存档文件夹",
   "game.config.selectExe": "选择游戏的可执行文件",
   "game.ignore.title": "不应同步的文件",
-  "game.ignore.hint": "留在这台设备上的文件，例如日志。它们不会被发送，也不会被替换。",
+  "game.ignore.hint": "在这台设备上保持原样的文件，例如日志。请在你的其他设备上设置相同的列表，否则它们仍可能从这里取得这些文件。",
   "game.ignore.none": "无",
   "game.ignore.rules": "{n} 条规则",
   "game.ignore.chosen": "仅选择的文件",
