@@ -301,14 +301,7 @@ func New(opts Options) (*Daemon, error) {
 				}
 				return
 			}
-			d.P2P.GoSync(func(ctx context.Context) {
-				ctx, cancel := context.WithTimeout(syncengine.Automatic(ctx), 10*time.Minute)
-				defer cancel()
-				if _, err := d.P2P.SyncGame(ctx, gameID); err != nil && !errors.Is(err, syncengine.ErrPaused) &&
-					!errors.Is(err, syncengine.ErrHeld) && !errors.Is(err, syncengine.ErrAutoSyncOff) {
-					d.Log.Log("info", fmt.Sprintf("post-snapshot sync for %s: %v", gameID, err))
-				}
-			})
+			d.SyncSoon(gameID)
 			if d.OnGameChanged != nil {
 				d.OnGameChanged(gameID)
 			}

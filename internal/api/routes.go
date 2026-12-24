@@ -759,6 +759,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 	s.BroadcastGamesUpdate()
 	s.Daemon.P2P.Sync.RecordActivity(store.ActivityEvent{GameID: gameID, Kind: store.ActivityRestored,
 		Detail: fmt.Sprintf("%s|%s", snap.ID, snap.Timestamp)})
+	s.Daemon.SyncSoon(gameID)
 	writeJSON(w, http.StatusOK, snap)
 }
 

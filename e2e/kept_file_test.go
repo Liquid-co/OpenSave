@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -158,4 +159,72 @@ func TestDeletedFile_TheDeviceThatWasAwayIsTold(t *testing.T) {
 			t.Errorf("%s has the deleted file again", d.Name())
 		}
 	}
+}
+
+// A save put back on one device is the one to go on with, whichever way it was
+// put back, and reaches the others right away: not at the next check, up to a
+// minute later, by when someone can have picked up the other device and played
+// the old one.
+func TestPutBack_ReachesTheOtherDeviceAtOnce(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		putBack func(t *testing.T, a *testutil.TestDaemon, gameID, old, file string)
+	}{
+		{"snapshot", func(t *testing.T, a *testutil.TestDaemon, gameID, old, _ string) {
+			a.API(http.MethodPost, "/api/games/"+gameID+"/rollback", map[string]string{"snapshotId": old}, nil)
+		}},
+		{"one file", func(t *testing.T, a *testutil.TestDaemon, gameID, old, _ string) {
+			a.API(http.MethodPost, "/api/games/"+gameID+"/snapshot/"+old+"/restore-file", map[string]string{"relPath": "slot1.sav"}, nil)
+		}},
+		{"branch", func(t *testing.T, a *testutil.TestDaemon, gameID, _, _ string) {
+			a.API(http.MethodPost, "/api/games/"+gameID+"/branch/switch", map[string]string{"name": "older"}, nil)
+		}},
+		{"backup file", func(t *testing.T, a *testutil.TestDaemon, _, _, file string) {
+			a.API(http.MethodPost, "/api/backup/restore", map[string]string{"sourcePath": file, "mode": "overwrite"}, nil)
+		}},
+		{"cloud", func(t *testing.T, a *testutil.TestDaemon, gameID, old, _ string) {
+			a.API(http.MethodPost, "/api/cloud/restore/"+gameID, map[string]string{"fileName": inCloud(a, gameID, old)}, nil)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			a, b, gameID := pairAndTrack(t, "PutBack", map[string]string{"slot1.sav": "old"})
+			if c.name == "cloud" {
+				useLocalCloud(t, a)
+			}
+			old := snapshotOf(a, gameID, "old")
+			if c.name == "cloud" && !testutil.WaitFor(45*time.Second, func() bool { return inCloud(a, gameID, old) != "" }) {
+				t.Fatal("setup: the snapshot never reached the cloud")
+			}
+			file := filepath.Join(testutil.TempDir(t), "old.sscb")
+			a.API(http.MethodPost, "/api/games/"+gameID+"/branch", map[string]any{"name": "older"}, nil)
+			a.API(http.MethodPost, "/api/backup/export", map[string]any{"targetPath": file, "games": []map[string]string{{"id": gameID}}}, nil)
+			a.WriteSave("slot1.sav", "newer")
+			if !testutil.WaitFor(60*time.Second, func() bool { return b.ReadSave("slot1.sav") == "newer" }) {
+				t.Fatal("setup: the change never reached B")
+			}
+			time.Sleep(syncSettleWindow)
+			start := time.Now()
+			c.putBack(t, a, gameID, old, file)
+			if got := a.ReadSave("slot1.sav"); got != "old" {
+				t.Fatalf("setup: not put back here: %q (%s)", got, a.LastError())
+			}
+			if !testutil.WaitFor(10*time.Second, func() bool { return b.ReadSave("slot1.sav") == "old" }) {
+				t.Fatalf("not on the other device after %s: %q", time.Since(start).Round(time.Second), b.ReadSave("slot1.sav"))
+			}
+			t.Logf("there after %s", time.Since(start).Round(100*time.Millisecond))
+		})
+	}
+}
+
+// inCloud is the name a snapshot's copy has in the cloud, "" without one.
+func inCloud(td *testutil.TestDaemon, gameID, snapshotID string) string {
+	var listed []struct{ Name, SnapshotID string }
+	td.API(http.MethodGet, "/api/cloud/snapshots/"+gameID, nil, &listed)
+	for _, l := range listed {
+		if l.SnapshotID == snapshotID {
+			return l.Name
+		}
+	}
+	return ""
 }

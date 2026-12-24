@@ -360,6 +360,7 @@ func (s *Server) handleCloudRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Daemon.ForgetCloudOffers(gameID)
+	s.Daemon.SyncSoon(gameID)
 	s.BroadcastGamesUpdate()
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "snapshotId": snapID})
 }

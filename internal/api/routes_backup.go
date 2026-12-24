@@ -765,7 +765,9 @@ func (s *Server) importBackupV2(zr *zip.Reader, manifest *backupManifest, mode s
 				// A backup file may come from another device: this one's
 				// excluded files stay its own, as in every restore
 				// (snapshot.Keep).
-				_, err = s.Daemon.Snapshots.Restore(gameID, snap.ID)
+				if _, err = s.Daemon.Snapshots.Restore(gameID, snap.ID); err == nil {
+					s.Daemon.SyncSoon(gameID)
+				}
 				res.Path = local.SavePath
 				res.Action = "restored"
 			} else if err == nil {
