@@ -786,6 +786,17 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 					gw.queueCheck(event.Name)
 				}
 			}
+			// Windows does not always report that Write: now and then an entry is
+			// created and only its own Create arrives. So the Create asks for the
+			// same check of the folder it is in; with both, it is still one check
+			// (queueCheck).
+			if runtime.GOOS == "windows" && !gw.isFile && event.Has(fsnotify.Create) {
+				parent := filepath.Dir(event.Name)
+				if !owntouch.Recent(gw.asWritten(parent)) {
+					gw.foreignFolders = true
+				}
+				gw.queueCheck(parent)
+			}
 			resetDebounce()
 
 		case <-gw.rescan:
@@ -1131,7 +1142,8 @@ func (e *Engine) registerFolders(ctx context.Context, gw *gameWatch) {
 // unseen until the fifteen-minute reconcile. What did arrive was a Write on
 // the parent: that is how Windows reports, from the grandparent's watch, an
 // entry added inside it. So on a Write to a folder its immediate subfolders
-// are checked.
+// are checked, and on a Create those of the folder it is in: that Write is
+// not always reported.
 //
 // Cheap for folders with many entries: the listing comes without a stat per
 // entry, a folder holding only files stops there, and what is watched is

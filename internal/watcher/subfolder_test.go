@@ -94,6 +94,41 @@ func TestSubfolder_AMissedOneIsWatchedOnTheNextChangeInItsParent(t *testing.T) {
 	}
 }
 
+// Windows does not always report the Write on the parent: now and then an
+// entry is created in a folder and only that entry's own Create arrives. The
+// missed subfolder is found all the same. Here the Write cannot arrive, since
+// the folder above, whose watch reports it, is not watched.
+func TestSubfolder_AMissedOneIsFoundWithoutTheParentsWrite(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("the missed Create this makes up for is seen on Windows, where #91 was")
+	}
+	saveDir := t.TempDir()
+	slot1 := filepath.Join(saveDir, "profiles", "slot1")
+	if err := os.MkdirAll(slot1, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	eng := New(newCollector().callbacks())
+	defer eng.Stop()
+	if err := eng.Watch("game1", saveDir); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2*debounceDelay + time.Second) // past the first pass, as above
+	eng.mu.Lock()
+	gw := eng.games["game1"]
+	eng.mu.Unlock()
+	for _, dir := range []string{saveDir, slot1} {
+		if err := gw.fsw.Remove(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(saveDir, "profiles", "index.dat"), []byte("x"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if !waitFor(t, 10*time.Second, func() bool { return watching(eng, "game1", slot1) }) {
+		t.Fatal("slot1 was not put under watch again after a file was created beside it")
+	}
+}
+
 // A folder holding only files is listed and nothing more; a burst of Writes
 // to one folder is one check.
 func TestSubfolder_ChecksStayCheap(t *testing.T) {
