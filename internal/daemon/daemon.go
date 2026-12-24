@@ -106,6 +106,9 @@ type Daemon struct {
 	offerScanMu      sync.Mutex
 	offerScanRunning bool
 	lastOfferScan    time.Time
+	// offerScanLater is the scan put off by that; offerScansOver is set by Stop.
+	offerScanLater *time.Timer
+	offerScansOver bool
 
 	// uploads counts cloud mirrors still running, so Stop can wait for them
 	// rather than letting process exit truncate one.
@@ -569,6 +572,7 @@ func (d *Daemon) PruneOldSnapshots() {
 const uploadDrainTimeout = 30 * time.Second
 
 func (d *Daemon) Stop() {
+	d.stopOfferScans()
 	// A game still running keeps what it was played for so far.
 	d.endOpenSessions()
 
