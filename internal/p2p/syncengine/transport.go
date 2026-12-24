@@ -108,7 +108,8 @@ type ManifestResponse struct {
 
 	// UndecidedCopies is the other device's copy each open question on the
 	// responder is about, whichever device that is: save location ("" being
-	// the main one) to the hash of its files.
+	// the main one) to the hash of its files. Without those asked only because
+	// the asker asks them.
 	UndecidedCopies map[string]string `json:"undecidedCopies,omitempty"`
 
 	// asked is when this device asked for it, in Unix milliseconds.

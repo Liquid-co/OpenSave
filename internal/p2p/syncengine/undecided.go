@@ -64,21 +64,25 @@ func (e *Engine) UndecidedAbout(gameID, peerID string) []string {
 //   - answered with "Keep mine" about one device's copy, it is answered for
 //     every device with that same copy (declineAsBefore);
 //   - while a device is asking about a copy, others holding that copy do not
-//     ask as well (askedAlready);
+//     ask as well, nor go on asking (askedAlready, askThereOnly);
 //   - once a device that held this one's save has gone on with the other, so
 //     does this one (answeredElsewhere).
 
 // UndecidedCopies is the copy each open question here is about, by save
 // location: what other devices holding that copy need not ask as well.
-func (e *Engine) UndecidedCopies(gameID string) map[string]string {
+//
+// A question asked here only because peerID, who wants to know, asks it is
+// left out, as in UndecidedAbout: it would take that for its own question being
+// asked here already, drop it, and nobody would be asked.
+func (e *Engine) UndecidedCopies(gameID, peerID string) map[string]string {
 	out := map[string]string{}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if c := e.activeConflicts[gameID]; c != nil {
+	if c := e.activeConflicts[gameID]; c != nil && (!c.fromPeer || c.Peer.ID != peerID) {
 		out[delta.PrimaryRoot] = c.remoteHash
 	}
 	for _, c := range e.rootConflicts {
-		if c.GameID == gameID {
+		if c.GameID == gameID && (!c.fromPeer || c.Peer.ID != peerID) {
 			out[c.Root] = c.remoteHash
 		}
 	}
@@ -90,6 +94,15 @@ func (e *Engine) UndecidedCopies(gameID string) map[string]string {
 // answered there is about this copy too.
 func (r ManifestResponse) askedAlready(root, localHash string) bool {
 	return !r.asks(root) && localHash != "" && r.UndecidedCopies[root] == localHash
+}
+
+// askThereOnly has a peer look again if it asks its user about the save here,
+// while the question here is about the very copy it holds, seen on another
+// device (askedAbout). It was the first to ask, and finds this one asking now.
+func (e *Engine) askThereOnly(gameID string, peer Peer, root, askedAbout, asked, remoteHash string, remote ManifestResponse) {
+	if askedAbout != peer.ID && asked != "" && remoteHash == asked && remote.asks(root) {
+		e.Transport.TriggerPeerPull(peer, gameID)
+	}
 }
 
 // answeredElsewhere reports whether peer has gone on with the save a question

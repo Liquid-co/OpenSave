@@ -144,7 +144,10 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 			local.RootHash(delta.PrimaryRoot), remote.RootHash(delta.PrimaryRoot)):
 			// And that choice, made on another device.
 			e.forgetDeletionsOf(gameID, sr.root.Name, pathsOf(remote))
+		case waiting.Peer.ID == peer.ID && remoteData.askedAlready(sr.root.Name, local.RootHash(delta.PrimaryRoot)):
+			// Asked there about this copy, seen on another device.
 		default:
+			e.askThereOnly(gameID, peer, sr.root.Name, waiting.Peer.ID, waiting.remoteHash, remote.RootHash(delta.PrimaryRoot), remoteData)
 			return false, nil
 		}
 		e.clearRootConflict(gameID, sr.root.Name)

@@ -791,7 +791,10 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		case answeredElsewhere(existing.Peer.ID, existing.remoteHash, peer, e.Store.GetAgreedHash(gameID, peer.ID), localManifest.ManifestHash(), remoteData.Manifest.ManifestHash()):
 			e.Log("info", fmt.Sprintf("%s has gone on with %s's save of %q — so does this device", peer.Name, existing.Peer.Name, game.Name))
 			e.forgetDeletionsOf(gameID, delta.PrimaryRoot, pathsOf(remoteData.Manifest))
+		case existing.Peer.ID == peer.ID && remoteData.askedAlready(delta.PrimaryRoot, localManifest.ManifestHash()):
+			e.Log("info", fmt.Sprintf("%s is asking about this save of %q on another device — not here as well", peer.Name, game.Name))
 		default:
+			e.askThereOnly(gameID, peer, delta.PrimaryRoot, existing.Peer.ID, existing.remoteHash, remoteData.Manifest.ManifestHash(), remoteData)
 			e.refreshConflict(gameID, existing, peer, localManifest, remoteData)
 			return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
 		}

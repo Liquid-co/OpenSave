@@ -56,6 +56,14 @@ func TestUndecided_AskedHereTooWhileThePeerAsks(t *testing.T) {
 	if u := env.engine.UndecidedAbout("game1", env.peer.ID); u == nil || len(u) != 0 {
 		t.Errorf("told the peer that this device is asking too: %#v", u)
 	}
+	// Nor as one being asked here already, for which the peer would drop its
+	// own. Any other device that holds the peer's save need not ask, though.
+	if c := env.engine.UndecidedCopies("game1", env.peer.ID); len(c) != 0 {
+		t.Errorf("told the peer its save is being asked about here: %v", c)
+	}
+	if c := env.engine.UndecidedCopies("game1", "node_third"); c[delta.PrimaryRoot] == "" {
+		t.Errorf("told a third device %v, want the save the peer asks about", c)
+	}
 	// Answered there: it goes here as well, and the two sync as before.
 	env.transport.undecided = []string{}
 	syncOnce(t, env, "triggered_peer_pull")
@@ -285,8 +293,46 @@ func TestUndecided_NotAskedTwiceAboutOneSave(t *testing.T) {
 	if !asksHere(env) {
 		t.Error("the other device asks about another save, and nobody about these two")
 	}
-	if got := env.engine.UndecidedCopies("game1"); len(got) != 1 || got[delta.PrimaryRoot] == "" || got[delta.PrimaryRoot] == m.ManifestHash() {
+	if got := env.engine.UndecidedCopies("game1", env.peer.ID); len(got) != 1 || got[delta.PrimaryRoot] == "" || got[delta.PrimaryRoot] == m.ManifestHash() {
 		t.Errorf("told the others it is asking about %q, want the peer's copy", got)
+	}
+}
+
+// Asked here first, and then on the other device about the same save, held by
+// a third one as well: the question here goes, unless it is about this device.
+func TestUndecided_NoLongerAskedHereOnceItIsThere(t *testing.T) {
+	env, third := twoPeers(t)
+	write(t, env.localDir, "save.dat", "mine")
+	write(t, env.remoteDir, "save.dat", "theirs")
+	syncOnce(t, env, "conflict")
+	mine, theirs := manifestIn(t, env.localDir).ManifestHash(), manifestIn(t, env.remoteDir).ManifestHash()
+
+	// The other side of it: a device asking about the save here, when the
+	// question here is about that same save on another one, looks again. One
+	// that is not asking has no reason to.
+	nudges := env.transport.pullTriggers
+	syncWith(t, env, third, "conflict")
+	if env.transport.pullTriggers != nudges {
+		t.Error("a device that is not asking was told to look again")
+	}
+	env.transport.undecided = []string{delta.PrimaryRoot}
+	env.transport.undecidedCopies = map[string]string{delta.PrimaryRoot: mine}
+	syncWith(t, env, third, "conflict")
+	if env.transport.pullTriggers != nudges+1 {
+		t.Error("the third device was not told to look again")
+	}
+
+	syncOnce(t, env, "conflict")
+	env.transport.undecided = []string{}
+	env.transport.undecidedCopies = map[string]string{delta.PrimaryRoot: theirs}
+	syncOnce(t, env, "conflict")
+	if !asksHere(env) {
+		t.Fatal("no longer asked, while the other device asks this one, or about another save")
+	}
+	env.transport.undecidedCopies = map[string]string{delta.PrimaryRoot: mine}
+	syncOnce(t, env, "peer_asking")
+	if asksHere(env) {
+		t.Error("still asked here about the save the other device is asking about")
 	}
 }
 
