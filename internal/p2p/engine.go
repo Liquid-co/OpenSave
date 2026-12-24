@@ -123,6 +123,12 @@ type Engine struct {
 	// that a device has gone away — see offlineStrikes.
 	pingMu     sync.Mutex
 	pingMisses map[string]int
+	// probeMu serializes PingPairedPeers rounds.
+	probeMu sync.Mutex
+	// answered holds the peers that answered a probe during this run, and
+	// startedMs is when the run began (heardThisRun).
+	answered  map[string]bool
+	startedMs int64
 
 	// Lineage refreshes already running after a peer-applied deletion, keyed
 	// by game+peer. Deletions arrive one file at a time, and each one leaves
@@ -291,6 +297,7 @@ func New(s *store.Store, snaps *snapshot.Manager, logf func(level, msg string)) 
 		Log:       logf,
 		ctx:       ctx,
 		cancel:    cancel,
+		startedMs: time.Now().UnixMilli(),
 	}
 	e.Wan = newWanClient(e)
 	e.RelayHost = NewRelayHost(logf)
@@ -387,9 +394,34 @@ func (e *Engine) clearPingMisses(peerID string) {
 	delete(e.pingMisses, peerID)
 }
 
+// noteAnswered records that a peer answered a probe during this run.
+func (e *Engine) noteAnswered(peerID string) {
+	e.pingMu.Lock()
+	defer e.pingMu.Unlock()
+	if e.answered == nil {
+		e.answered = map[string]bool{}
+	}
+	e.answered[peerID] = true
+}
+
+// heardThisRun reports whether there is any sign of a peer since this engine
+// started: a probe it answered, or a sighting (discovery, a request from it,
+// the relay) recent enough to postdate the start.
+func (e *Engine) heardThisRun(p store.Peer) bool {
+	e.pingMu.Lock()
+	answered := e.answered[p.ID]
+	e.pingMu.Unlock()
+	return answered || p.LastSeenMs >= e.startedMs
+}
+
 // PingPairedPeers probes every paired LAN peer and updates their
 // online/offline status.
 func (e *Engine) PingPairedPeers(ctx context.Context) {
+	// One probe round at a time: the presence loop and a sync starting can
+	// both ask, and two overlapping rounds would count one outage as two
+	// misses toward offlineStrikes.
+	e.probeMu.Lock()
+	defer e.probeMu.Unlock()
 	peers, err := e.Store.ListPeers()
 	if err != nil {
 		return
@@ -422,11 +454,18 @@ func (e *Engine) PingPairedPeers(ctx context.Context) {
 		// failed cannot lose anything: a device that really has gone is
 		// declared offline a few probes later, and the only cost is a sync
 		// attempt that fails the way it would have anyway.
+		//
+		// That patience is for a device seen during this run. A status
+		// carried over from the previous run is not evidence of anything: a
+		// PC switched off overnight came back "online" from the database on
+		// every start, and stayed so until three probes had failed. A device
+		// not heard from since this start goes offline on its first miss.
 		newStatus := p.Status
 		if ok {
 			e.clearPingMisses(p.ID)
+			e.noteAnswered(p.ID)
 			newStatus = "online"
-		} else if e.notePingMiss(p.ID) >= offlineStrikes {
+		} else if misses := e.notePingMiss(p.ID); misses >= offlineStrikes || !e.heardThisRun(p) {
 			newStatus = "offline"
 		}
 
@@ -550,6 +589,8 @@ func (e *Engine) StartResyncLoop() {
 	stop := e.stopRetry
 	e.pendingMu.Unlock()
 
+	e.startPresenceLoop(stop)
+
 	// Tracked on the engine's lifecycle so a shutdown lands between ticks
 	// rather than half-way through a transfer.
 	e.GoSync(func(ctx context.Context) {
@@ -574,6 +615,43 @@ func (e *Engine) StartResyncLoop() {
 				if ticks%reconcileEveryNTicks == 0 {
 					e.reconcileAllGames(ctx)
 				}
+			}
+		}
+	})
+}
+
+// presenceInterval is how often paired LAN peers are probed just to know
+// whether they are there.
+//
+// Probing used to happen only as a side effect: before the 60-second
+// reconcile, before a retry, before a manual sync. The reconcile runs on the
+// same goroutine as the sync-everything pass it starts, so while a big
+// library synced the next probe waited minutes, and with offlineStrikes
+// that was minutes more before a device that had gone showed as gone. Peers
+// seen by UDP broadcast hid this; one reached over a VPN such as Tailscale,
+// which does not carry broadcasts, depends on probes alone.
+//
+// 10s makes "back" show within ~10s and "gone" within ~30s. A probe is one
+// small GET per peer. A var only so a test can shorten it.
+var presenceInterval = 10 * time.Second
+
+// startPresenceLoop probes paired peers on its own ticker, independent of
+// whatever sync work is running. It stops with the resync loop.
+func (e *Engine) startPresenceLoop(stop chan struct{}) {
+	e.GoSync(func(ctx context.Context) {
+		// At once, then on the ticker: until the first round, every peer
+		// shows whatever the previous run left in the database.
+		e.PingPairedPeers(ctx)
+		ticker := time.NewTicker(presenceInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				e.PingPairedPeers(ctx)
 			}
 		}
 	})
