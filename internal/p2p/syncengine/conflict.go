@@ -85,10 +85,13 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		if was, _, err := e.Store.GetCloudHead(gameID); err == nil && was.Snapshot != "" && e.ForgetSaveRecord != nil {
 			e.ForgetSaveRecord(gameID, was.Snapshot)
 		}
+		replacing := time.Now()
 		if err := e.overwriteLocalWithRemote(ctx, gameID, peer, remoteData, "Resolved conflict: Overwrite with remote"); err != nil {
 			return "", err
 		}
 		e.markResolvedConverged(gameID, peer)
+		// An emptied one was taken on purpose, and is not asked about again.
+		e.noteEmptiedByPeer(gameID, replacing)
 		// The save here is the peer's from now on, and so is its record, if the
 		// peer sent one that fits.
 		e.noteSameSave(ctx, gameID, peer, remoteData, true)

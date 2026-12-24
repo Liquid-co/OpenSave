@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/store"
@@ -275,8 +276,13 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 		// Re-entering the ordinary sync planner after clearing the agreed
 		// base uses local mtimes and can push local data to the chosen peer.
 		// Explicit keep-remote must instead apply and verify the peer's copy.
-		return e.adoptPeerRoot(ctx, gameID, game, peer,
-			syncRoot{Name: root, Path: path}, rootLocal, remoteData)
+		replacing := time.Now()
+		if err := e.adoptPeerRoot(ctx, gameID, game, peer,
+			syncRoot{Name: root, Path: path}, rootLocal, remoteData); err != nil {
+			return err
+		}
+		e.noteEmptiedByPeer(gameID, replacing) // taken on purpose, if it is an emptied one
+		return nil
 	}
 	return fmt.Errorf("unknown resolution %q", resolution)
 }
