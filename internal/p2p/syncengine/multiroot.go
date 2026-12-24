@@ -62,15 +62,22 @@ func (e *Engine) sharedRoots(gameID string, remoteData ManifestResponse) []share
 		whole := remoteData.unfiltered.Root(name)
 		out = append(out, sharedRoot{
 			root: syncRoot{Name: name, Path: path},
-			remote: delta.Manifest{
-				Files:       remoteRoot.Files,
-				Dirs:        remoteRoot.Dirs,
-				LatestMtime: remoteData.Manifest.LatestMtime,
-			},
+			remote:     manifestOfRoot(remoteRoot),
 			unfiltered: delta.Manifest{Files: whole.Files, Dirs: whole.Dirs},
 		})
 	}
 	return out
+}
+
+// manifestOfRoot is one save location's part of a manifest as a manifest of its
+// own. Its time is that of its own files: the whole game's was used, so a save
+// written in the main folder said that this one had been changed as well.
+func manifestOfRoot(r delta.RootManifest) delta.Manifest {
+	m := delta.Manifest{Files: r.Files, Dirs: r.Dirs}
+	for _, f := range r.Files {
+		m.LatestMtime = max(m.LatestMtime, f.MtimeMs)
+	}
+	return m
 }
 
 // syncExtraRoots syncs each shared extra location independently.

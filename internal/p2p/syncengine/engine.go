@@ -2195,7 +2195,7 @@ func (e *Engine) propagateDeletions(ctx context.Context, peer Peer, gameID strin
 		if !still {
 			return remote, nil
 		}
-		there = delta.Manifest{Files: r.Files, Dirs: r.Dirs, LatestMtime: now.Manifest.LatestMtime}
+		there = manifestOfRoot(r)
 	}
 	held := there.Files
 	there = filterManifest(there, e.rulesFor(gameID))
