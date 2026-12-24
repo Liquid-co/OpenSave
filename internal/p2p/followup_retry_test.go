@@ -3,6 +3,9 @@ package p2p
 import (
 	"context"
 	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -56,7 +59,11 @@ func newFailsFirst(t *testing.T) (*Engine, *failsFirst) {
 	if err := st.CreateGame(store.Game{ID: "g", Name: "G", SavePath: dir, AutoSync: true, ActiveBranch: "main"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.UpsertPeer(store.Peer{ID: "p", Name: "P", Address: "127.0.0.1", Port: 1, Status: "online"}); err != nil {
+	// A device that answers pings: the retry round asks first who is there.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("{}")) }))
+	t.Cleanup(srv.Close)
+	port := srv.Listener.Addr().(*net.TCPAddr).Port
+	if err := st.UpsertPeer(store.Peer{ID: "p", Name: "P", Address: "127.0.0.1", Port: port, Status: "online"}); err != nil {
 		t.Fatal(err)
 	}
 	e := New(st, snapshot.New(st), func(string, string) {})
