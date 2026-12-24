@@ -55,7 +55,7 @@ func (c *cloudDevice) syncedFrom(from *cloudDevice) {
 	}
 	h := from.head()
 	c.d.takeSaveRecord(cloudGame, was, syncengine.SaveRecord{
-		Snapshot: h.Snapshot, Since: h.Since, Chain: h.Chain, Exact: true, PutBack: h.PutBack}, false)
+		Snapshot: h.Snapshot, Since: h.Since, Chain: h.Chain, Exact: true, PutBack: h.PutBack, Makers: h.Makers}, false)
 	c.d.uploads.Wait(0)
 }
 
@@ -137,6 +137,35 @@ func TestTakeSaveRecord_ASnapshotTakenMeanwhileStands(t *testing.T) {
 	c.d.forgetSaveRecord(cloudGame, was)
 	if got := c.head().Snapshot; got != now {
 		t.Errorf("the record of %q was forgotten for a save already replaced", now)
+	}
+}
+
+// Which device made each snapshot is known on every device the save went to.
+func TestSaveRecord_SaysWhoMadeEachSnapshot(t *testing.T) {
+	desktop, deck, laptop := newCloudDevice(t, "Desktop", t.TempDir()), newCloudDevice(t, "Steam Deck", t.TempDir()), newCloudDevice(t, "Laptop", t.TempDir())
+	tag := func(c *cloudDevice) string {
+		settings, err := c.d.Store.GetSettings()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store.MakerTag(settings.NodeID)
+	}
+	first := desktop.play("act 1").ID
+	deck.syncedFrom(desktop)
+	time.Sleep(2 * time.Millisecond) // an id of its own
+	second := deck.play("act 2").ID
+	laptop.syncedFrom(deck)
+	want := map[string]string{first: tag(desktop), second: tag(deck)}
+	if got := laptop.head().Makers; !reflect.DeepEqual(got, want) || tag(desktop) == tag(deck) {
+		t.Errorf("made by %v, want %v", got, want)
+	}
+	// The same files under a name of its own too.
+	third := desktop.play("act 2").ID
+	was := laptop.head()
+	desktop.d.takeSaveRecord(cloudGame, third, syncengine.SaveRecord{Snapshot: was.Snapshot, Chain: was.Chain, Makers: was.Makers}, true)
+	want[third] = tag(desktop)
+	if got := desktop.head().Makers; !reflect.DeepEqual(got, want) {
+		t.Errorf("made by %v, want %v", got, want)
 	}
 }
 

@@ -25,6 +25,9 @@ type CloudHead struct {
 	// history, rather than one played to or taken from another device. See
 	// migrations/0050_cloud_head_put_back.sql.
 	PutBack bool `db:"put_back"`
+	// Makers is which device made the snapshots in Chain (MakerTag), of those
+	// it is known for.
+	Makers map[string]string `db:"-"`
 
 	found *cloudHeadFound
 }
@@ -62,6 +65,9 @@ func (s *Store) GetCloudHead(gameID string) (CloudHead, bool, error) {
 			return CloudHead{}, false, fmt.Errorf("cloud head %s: chain: %w", gameID, err)
 		}
 	}
+	if err := s.readMakers(&h); err != nil {
+		return CloudHead{}, false, err
+	}
 	h.found = &cloudHeadFound{h.Snapshot, h.Since}
 	return h, true, nil
 }
@@ -95,7 +101,7 @@ func (s *Store) SetCloudHead(h CloudHead) error {
 	if h.found != nil {
 		row.Read, row.ReadSnapshot, row.ReadSince = true, h.found.snapshot, h.found.since
 	}
-	_, err = s.db.NamedExec(`
+	res, err := s.db.NamedExec(`
 		INSERT INTO cloud_heads (game_id, snapshot, since, file, chain, published, dismissed, put_back)
 		SELECT :game_id, :snapshot, :since, :file, :chain, :published, :dismissed, :put_back
 		WHERE EXISTS (SELECT 1 FROM games WHERE id = :game_id)
@@ -112,7 +118,10 @@ func (s *Store) SetCloudHead(h CloudHead) error {
 	if err != nil {
 		return fmt.Errorf("set cloud head %s: %w", h.GameID, err)
 	}
-	return nil
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	return s.writeMakers(h)
 }
 
 // restartCloudHeadTx forgets which save a game is at, because one of the

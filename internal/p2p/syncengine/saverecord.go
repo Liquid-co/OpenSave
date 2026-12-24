@@ -52,6 +52,9 @@ type SaveRecord struct {
 	// newest snapshot there is often another, the copy kept of the save it
 	// replaced.
 	Comment string `json:"comment,omitempty"`
+	// Makers is which device made the snapshots in Chain
+	// (store.CloudHead.Makers). Absent from a peer that predates it.
+	Makers map[string]string `json:"makers,omitempty"`
 }
 
 // snapshotID is what a snapshot id looks like. A peer's record is written to
@@ -65,8 +68,13 @@ const maxPeerChain = 256
 
 // usable reports whether a peer's record can be taken at its word.
 func (r *SaveRecord) usable() bool {
-	if r == nil || len(r.Chain) > maxPeerChain || !snapshotID.MatchString(r.Snapshot) {
+	if r == nil || len(r.Chain) > maxPeerChain || len(r.Makers) > maxPeerChain+1 || !snapshotID.MatchString(r.Snapshot) {
 		return false
+	}
+	for _, maker := range r.Makers {
+		if len(maker) > 64 {
+			return false
+		}
 	}
 	for _, id := range r.Chain {
 		if !snapshotID.MatchString(id) {
@@ -94,7 +102,7 @@ func (e *Engine) SaveRecordFor(gameID string, served delta.Manifest, whole bool)
 	}
 	return &SaveRecord{
 		Snapshot: rec.Snapshot, Since: rec.Since, Chain: rec.Chain, PutBack: rec.PutBack, Comment: comment,
-		Exact: whole && e.saveIs(gameID, rec.Snapshot, served),
+		Exact: whole && e.saveIs(gameID, rec.Snapshot, served), Makers: rec.Makers,
 	}
 }
 
@@ -151,7 +159,8 @@ func (e *Engine) saveIs(gameID, snapID string, m delta.Manifest) bool {
 }
 
 // anotherSave reports whether the save a peer says is snapshot snapID is not
-// the one this device knows by that id.
+// the one this device knows by that id, where the records do not say who made
+// it (store.OthersSnapshot).
 //
 // An id is the millisecond a snapshot was taken in, and two devices can each
 // take one in the same: they do it a moment after a change, and the same save
@@ -268,7 +277,7 @@ func sameSave(a, b delta.Manifest) bool {
 // read as merely behind, it would be undone without a word. Nor is the peer
 // behind at a save from before the two last synced: it had what came after,
 // and is back at this one some other way than by never having moved. And
-// nothing is said by an id two saves go by (anotherSave).
+// nothing is said by an id two saves go by (store.OthersSnapshot, anotherSave).
 //
 // local and remote are filtered by this device's rules, as the rest of the
 // sync compares them.
@@ -281,14 +290,14 @@ func (e *Engine) carriedOn(ctx context.Context, game store.Game, local delta.Man
 		return base, "", false
 	}
 	if theirs.Exact && ours.CarriesOnFrom(theirs.Snapshot) {
-		if e.anotherSave(game.ID, theirs.Snapshot, remote) {
+		if store.OthersSnapshot(theirs.Snapshot, ours.Makers, theirs.Makers) || e.anotherSave(game.ID, theirs.Snapshot, remote) {
 			return base, "", false
 		}
 		if !theirs.PutBack && e.sinceTracked(game.ID, theirs.Snapshot) && e.sinceSynced(game.ID, peer.ID, theirs.Snapshot) {
 			return remote, "theirs", true
 		}
 	}
-	if !ours.PutBack && theirs.carriesOnFrom(ours.Snapshot) {
+	if !ours.PutBack && theirs.carriesOnFrom(ours.Snapshot) && !store.OthersSnapshot(ours.Snapshot, ours.Makers, theirs.Makers) {
 		whole, read := e.wholeSave(ctx, game, false)
 		// Read again, so it must still be what this sync is comparing.
 		if read && sameFiles(whole, local) && e.saveIs(game.ID, ours.Snapshot, whole) {

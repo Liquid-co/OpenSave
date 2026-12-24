@@ -363,6 +363,33 @@ func TestKeepRemote_TheRecordGoesBeforeTheFiles(t *testing.T) {
 }
 
 // Two devices save at the same moment, and their snapshots get the same id.
+// The one meets a device that carries on from the save of the other: at it,
+// but without a copy that proves it, or already further.
+func TestSaveRecord_CarriedOnFromTheOtherSaveOfTheSameID(t *testing.T) {
+	const newer = "snap_9000000000000"
+	for name, theirs := range map[string]func(id string) *SaveRecord{
+		"at it": func(id string) *SaveRecord { return &SaveRecord{Snapshot: id, Chain: []string{id}} },
+		"further": func(id string) *SaveRecord {
+			return &SaveRecord{Snapshot: newer, Chain: []string{id, newer}, Exact: true}
+		},
+	} {
+		for maker, want := range map[string]string{"laptop": "", "here": "ours", "": "ours"} {
+			t.Run(name+", made by "+maker, func(t *testing.T) {
+				r := setupRecord(t)
+				id := r.snap.ID
+				r.record(store.CloudHead{Snapshot: id, Chain: []string{id}, Makers: map[string]string{id: "here"}})
+				write(t, r.remoteDir, "slot1.sav", "theirs")
+				rec := theirs(id)
+				rec.Makers = map[string]string{id: maker}
+				if whose, _ := r.carriedOn(rec); whose != want {
+					t.Errorf("found %q behind, want %q", whose, want)
+				}
+			})
+		}
+	}
+}
+
+// Two devices save at the same moment, and their snapshots get the same id.
 // A third has taken one of the two saves, and meets the device with the other.
 func TestSaveRecord_ACopyOfOneOfTwoSavesOfTheSameID(t *testing.T) {
 	r := setupRecord(t)

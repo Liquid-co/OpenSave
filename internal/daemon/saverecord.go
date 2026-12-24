@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -42,6 +43,12 @@ func (d *Daemon) takeSaveRecord(gameID, was string, theirs syncengine.SaveRecord
 		}
 		rec.Chain = joinChains(rec.Snapshot, theirs.Chain, own, []string{theirs.Snapshot})
 		rec.PutBack = rec.PutBack || theirs.PutBack
+		makers := maps.Clone(theirs.Makers)
+		if makers == nil {
+			makers = map[string]string{}
+		}
+		maps.Copy(makers, rec.Makers)
+		rec.Makers = makers
 	} else {
 		rec.Snapshot = theirs.Snapshot
 		rec.Since = theirs.Since
@@ -51,6 +58,7 @@ func (d *Daemon) takeSaveRecord(gameID, was string, theirs syncengine.SaveRecord
 		rec.File = cloudSnapshotName(gameID, game.ActiveBranch, theirs.Snapshot)
 		rec.Chain = joinChains(theirs.Snapshot, theirs.Chain)
 		rec.PutBack = theirs.PutBack
+		rec.Makers = theirs.Makers
 	}
 	err = d.Store.SetCloudHead(rec)
 	d.cloudRd.heads.Unlock()
@@ -119,14 +127,15 @@ func (d *Daemon) forgetSaveRecord(gameID, was string) {
 
 // noteTakenFromCloud records that the save here is the one another device
 // announced in the cloud, just restored: its save, carrying on from what it
-// said it does.
+// said it does. makers is as in store.CloudHead; what the cloud holds does not
+// say.
 //
 // The restore recorded it as any restore is (noteRestoreForCloud): put back
 // from the history, as of now, carrying on from nothing. That is right for a
 // person going back to an old save. Said of a save that only travelled, it hid
 // the next one its device made if that was snapshotted before this one had
 // arrived, and asked about a save that carries on from it.
-func (d *Daemon) noteTakenFromCloud(gameID, snapID string, chain []string) {
+func (d *Daemon) noteTakenFromCloud(gameID, snapID string, chain []string, makers map[string]string) {
 	d.cloudRd.heads.Lock()
 	defer d.cloudRd.heads.Unlock()
 	rec, _, err := d.Store.GetCloudHead(gameID)
@@ -134,6 +143,7 @@ func (d *Daemon) noteTakenFromCloud(gameID, snapID string, chain []string) {
 		return
 	}
 	rec.Chain = joinChains(snapID, chain)
+	rec.Makers = makers
 	rec.PutBack = false
 	if ms := snapMillis(snapID); ms > 0 {
 		rec.Since = time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z")
@@ -150,7 +160,7 @@ func (d *Daemon) noteTakenFromCloud(gameID, snapID string, chain []string) {
 func (d *Daemon) noteAsItWas(gameID, snapID string, was store.CloudHead) {
 	if was.Snapshot != snapID {
 		at := slices.Index(was.Chain, snapID)
-		d.noteTakenFromCloud(gameID, snapID, was.Chain[:at+1])
+		d.noteTakenFromCloud(gameID, snapID, was.Chain[:at+1], was.Makers)
 		return
 	}
 	d.cloudRd.heads.Lock()
@@ -159,7 +169,7 @@ func (d *Daemon) noteAsItWas(gameID, snapID string, was store.CloudHead) {
 	if err != nil || rec.Snapshot != snapID {
 		return
 	}
-	rec.Since, rec.Chain, rec.PutBack = was.Since, was.Chain, was.PutBack
+	rec.Since, rec.Chain, rec.PutBack, rec.Makers = was.Since, was.Chain, was.PutBack, was.Makers
 	if err := d.Store.SetCloudHead(rec); err != nil {
 		d.Log.Log("warn", fmt.Sprintf("could not record that %s is the save of %s as it was: %v", snapID, gameID, err))
 	}

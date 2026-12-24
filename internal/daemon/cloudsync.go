@@ -185,6 +185,12 @@ func (d *Daemon) noteSnapshotForCloud(snap store.Snapshot, current bool) {
 	rec.File = cloudSnapshotName(game.ID, snap.BranchName, snap.ID)
 	rec.Chain = appendChain(rec.Chain, snap.ID)
 	rec.PutBack = false
+	if settings, err := d.Store.GetSettings(); err == nil {
+		if rec.Makers == nil {
+			rec.Makers = map[string]string{}
+		}
+		rec.Makers[snap.ID] = store.MakerTag(settings.NodeID)
+	}
 	if err := d.Store.SetCloudHead(rec); err != nil {
 		d.Log.Log("warn", fmt.Sprintf("cloud: could not record %s as %q's save: %v", snap.ID, game.Name, err))
 	}
@@ -827,7 +833,7 @@ func (d *Daemon) pullFromCloud(game store.Game, fileName, deviceName string, cha
 		}
 		return err
 	}
-	d.noteTakenFromCloud(game.ID, snapID, chain)
+	d.noteTakenFromCloud(game.ID, snapID, chain, nil)
 	// What is on disk now is that snapshot, so record it as the baseline.
 	// Otherwise the watcher sees the restore as the game writing new data,
 	// snapshots it again, and the copy goes back up as if it were new.
