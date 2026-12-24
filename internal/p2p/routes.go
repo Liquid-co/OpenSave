@@ -698,12 +698,17 @@ func (e *Engine) alreadyOffered(gameID, peerID string) bool {
 }
 
 func (e *Engine) offerGame(gameID, peerID string, q manifestGameQuery) (store.Game, error) {
+	isNew := !e.alreadyOffered(gameID, peerID)
 	if err := e.Store.RecordOfferedGame(store.OfferedGame{
 		GameID: gameID, PeerID: peerID, Name: q.Name,
 		AppID: q.AppID, CoverURL: q.CoverURL, PeerPath: q.SavePath,
 	}); err != nil {
 		e.Log("warn", fmt.Sprintf("could not record %q as an offered game: %v", q.Name, err))
-	} else {
+	} else if isNew {
+		// Once, not each time it is asked for: the other device asks at every
+		// sync, and each time this looked through every place saves are kept,
+		// once a minute for as long as the offer stood. A game installed since
+		// is found by the hourly scan.
 		e.notifyGamesUpdate()
 		if e.OnGameOffered != nil {
 			e.OnGameOffered()

@@ -232,13 +232,40 @@ func (d *Daemon) DismissNewGames() {
 	}
 }
 
+// stopOfferScans is for shutdown: none starts after it.
+func (d *Daemon) stopOfferScans() {
+	d.offerScanMu.Lock()
+	defer d.offerScanMu.Unlock()
+	d.offerScansOver = true
+	if d.offerScanLater != nil {
+		d.offerScanLater.Stop()
+	}
+}
+
+// offerScanEvery is the least time between two scans for offered games.
+var offerScanEvery = time.Minute
+
 // scanForOffer looks for a peer's offered game's folder now, rather than at
 // the next hourly scan: a game already played here then syncs within seconds,
 // the peer's next attempt finding its folder known. Not more than once a
 // minute, and never two at once — offers can arrive in a burst.
 func (d *Daemon) scanForOffer() {
 	d.offerScanMu.Lock()
-	if d.offerScanRunning || time.Since(d.lastOfferScan) < time.Minute {
+	if d.offerScansOver {
+		d.offerScanMu.Unlock()
+		return
+	}
+	if d.offerScanRunning || time.Since(d.lastOfferScan) < offerScanEvery {
+		// Each offer is announced once, so one that comes too soon is looked
+		// for when the wait is over, and not left to the hourly scan.
+		if d.offerScanLater == nil && !d.offerScansOver {
+			d.offerScanLater = time.AfterFunc(offerScanEvery, func() {
+				d.offerScanMu.Lock()
+				d.offerScanLater = nil
+				d.offerScanMu.Unlock()
+				d.scanForOffer()
+			})
+		}
 		d.offerScanMu.Unlock()
 		return
 	}
