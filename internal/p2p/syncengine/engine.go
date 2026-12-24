@@ -224,6 +224,8 @@ type Engine struct {
 	// rootConflicts holds divergences in a game's EXTRA save locations, keyed
 	// by game and location so several can wait on a decision at once.
 	rootConflicts map[string]*RootConflict
+	// answers are the questions being answered (answering.go).
+	answers answers
 
 	// TakeSaveRecord is told that the save here was found to be the one a peer
 	// describes, replacing the record of the snapshot it was (saverecord.go).

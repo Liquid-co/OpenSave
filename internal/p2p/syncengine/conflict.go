@@ -26,6 +26,11 @@ import (
 //     keep the peer's state beside it on a new "conflict-<peer>-<id>"
 //     branch, so both survive; switch between them later.
 func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution string) (branchName string, err error) {
+	done := e.answering(gameID, delta.PrimaryRoot)
+	if done == nil {
+		return "", ErrAnswering
+	}
+	defer done()
 	e.mu.Lock()
 	conflict := e.activeConflicts[gameID]
 	e.mu.Unlock()

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/opensave/opensave/internal/p2p/syncengine"
 )
 
 // Resolving a divergence in one of a game's extra save locations.
@@ -31,6 +33,10 @@ func (s *Server) handleResolveRootConflict(w http.ResponseWriter, r *http.Reques
 	default:
 		writeError(w, http.StatusBadRequest, "invalid resolution "+body.Resolution+
 			" — a save location can be resolved with keep-local or keep-remote")
+		return
+	}
+	if s.Daemon.P2P.Sync.Answering(gameID, body.Root) {
+		writeError(w, http.StatusConflict, syncengine.ErrAnswering.Error())
 		return
 	}
 

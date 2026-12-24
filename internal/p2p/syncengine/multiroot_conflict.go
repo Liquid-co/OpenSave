@@ -161,6 +161,11 @@ func (e *Engine) requireRootSafety(gameID, root, action, comment string, before 
 // A snapshot is taken first either way. That snapshot covers every location
 // of the game, so it is a real undo for a choice made about one of them.
 func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, resolution string) error {
+	done := e.answering(gameID, root)
+	if done == nil {
+		return ErrAnswering
+	}
+	defer done()
 	e.mu.Lock()
 	conflict := e.rootConflicts[rootConflictKey(gameID, root)]
 	e.mu.Unlock()

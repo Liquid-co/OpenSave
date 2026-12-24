@@ -372,6 +372,10 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid conflict resolution "+body.Resolution)
 		return
 	}
+	if s.Daemon.P2P.Sync.Answering(gameID, "") {
+		writeError(w, http.StatusConflict, syncengine.ErrAnswering.Error())
+		return
+	}
 
 	// Applying a resolution can pull the peer's whole save over the relay —
 	// minutes of transfer. Run it in the background and report the outcome
