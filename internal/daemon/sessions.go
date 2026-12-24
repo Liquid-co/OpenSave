@@ -45,6 +45,8 @@ type sessionState struct {
 	// cpu: each process's processor time at the last poll, and when it last
 	// used any (activeProcesses).
 	cpu map[int]procSeen
+	// endedAt: when each game's last session ended (noteActivity).
+	endedAt map[string]time.Time
 	// saveChanged: when each playing game's save last changed; quiet: where
 	// each one's quiet stretch began; quietEnded: games whose session was
 	// ended as quiet, by the save as it was then, while their process is still
@@ -55,6 +57,12 @@ type sessionState struct {
 	// checkpoint is when each playing game last had a snapshot taken while
 	// it was played (holdSnapshotWhilePlaying).
 	checkpoint map[string]time.Time
+	// active: stretches of changes no session accounts for (noteActivity);
+	// warned: games already said to change with no program seen.
+	active map[string]*activity
+	warned map[string]bool
+	// lastChange: when each game's save last changed here.
+	lastChange map[string]time.Time
 	// startHash is each playing game's save as it was when play began, to
 	// tell afterwards whether the session changed it.
 	startHash map[string]string
@@ -379,11 +387,18 @@ func (d *Daemon) sessionStarted(gameID string, at time.Time) {
 }
 
 func (d *Daemon) sessionEnded(gameID string, started, ended time.Time) {
+	// The session's end keeps the save and syncs it; a stretch of changes
+	// it overlapped would otherwise hold the sync back for quietAfter more.
+	d.endActivity(gameID)
 	d.sessions.mu.Lock()
 	startHash := d.sessions.startHash[gameID]
 	delete(d.sessions.startHash, gameID)
 	delete(d.sessions.checkpoint, gameID)
 	delete(d.sessions.saveChanged, gameID)
+	if d.sessions.endedAt == nil {
+		d.sessions.endedAt = map[string]time.Time{}
+	}
+	d.sessions.endedAt[gameID] = ended
 	seen := d.sessions.seen[gameID]
 	delete(d.sessions.seen, gameID)
 	d.sessions.mu.Unlock()
@@ -489,13 +504,19 @@ func (d *Daemon) endOpenSessions() {
 const checkpointEvery = 30 * time.Minute
 
 // holdSnapshotWhilePlaying tells the watcher not to snapshot a change to a
-// game being played, unless checkpointEvery has passed since play began or
-// since the last checkpoint. The session's end keeps the save as it was left
-// (sessionEnded).
+// game being played — in a session, or changing with no session seen
+// (noteActivity) — unless checkpointEvery has passed since play began or
+// since the last checkpoint. The end of the session, or of the stretch of
+// changes, keeps the save as it was left.
 func (d *Daemon) holdSnapshotWhilePlaying(gameID string) bool {
+	// Every change made here counts, session seen or not (noteActivity).
+	start, stretch := d.noteActivity(gameID)
 	since := d.PlayingSince(gameID)
 	if since.IsZero() {
-		return false
+		if !stretch {
+			return false
+		}
+		since = start
 	}
 	d.sessions.mu.Lock()
 	defer d.sessions.mu.Unlock()
@@ -689,4 +710,192 @@ func (d *Daemon) endQuietSessions(running map[string]int, cpu map[string]session
 			name, quietSessionLimit))
 		d.sessions.tracker.Finish(gameID, now)
 	}
+}
+
+// quietAfter is how long a game's save must stay unchanged before a stretch
+// of changes no session accounts for is over: longer than the gap between
+// two autosaves of the games measured (Crimson Desert: up to six minutes).
+const quietAfter = 10 * time.Minute
+
+// activity is a stretch of changes to a game's save while no session of it
+// was seen: a game whose program cannot be told apart, or is not installed
+// where this device looks. It is handled as a session — not synced either
+// way, a checkpoint at most every checkpointEvery — and when the save has
+// stayed unchanged for quietAfter, it is kept and synced as a session's end
+// would be.
+type activity struct {
+	start, last time.Time
+	timer       *time.Timer
+	// changes counts the changes in it; a change within quietAfter of the
+	// one before, even one already sent, counts as a second.
+	changes int
+}
+
+// firstChangeWait is how long a change on its own is held before it is kept
+// and synced: long enough that the next autosave of a game being played
+// arrives first (Crimson Desert: 3.6 minutes between its first two), so a
+// session not seen still sends one version, at its end. A game that saves
+// once, as it closes, reaches the other devices this much later — when its
+// session is not seen; the end of a session seen is sent at once.
+const firstChangeWait = 5 * time.Minute
+
+// quietFor is how long the save must stay unchanged to end the stretch.
+func (a *activity) quietFor() time.Duration {
+	if a.changes <= 1 {
+		return firstChangeWait
+	}
+	return quietAfter
+}
+
+// noteActivity records a change to a game's save made here (not by a sync)
+// and returns when the stretch it belongs to began, and whether it is held
+// as one. Every change is: a change on its own is kept and synced once the
+// save has stayed unchanged for firstChangeWait, a second within quietAfter
+// of the one before makes it a stretch that ends after quietAfter unchanged.
+// Only SyncEveryChange sends each change as it comes.
+func (d *Daemon) noteActivity(gameID string) (time.Time, bool) {
+	now := time.Now()
+	d.sessions.mu.Lock()
+	defer d.sessions.mu.Unlock()
+	if d.sessions.active == nil {
+		d.sessions.active = map[string]*activity{}
+	}
+	if d.sessions.lastChange == nil {
+		d.sessions.lastChange = map[string]time.Time{}
+	}
+	prev, seen := d.sessions.lastChange[gameID]
+	d.sessions.lastChange[gameID] = now
+	if d.opts.SyncEveryChange {
+		return now, false
+	}
+	// A game whose sessions are seen here, while none is open: a change is
+	// not play, and is sent at once (recognised). So is one just after a
+	// session's end: the game writing as it closes.
+	if d.sessions.tracker.Playing()[gameID].IsZero() && d.sessions.active[gameID] == nil &&
+		(now.Sub(d.sessions.endedAt[gameID]) < sessionEndGrace || d.recognisedLocked(gameID)) {
+		return now, false
+	}
+	a := d.sessions.active[gameID]
+	if a == nil {
+		a = &activity{start: now, changes: 1}
+		if seen && now.Sub(prev) < quietAfter {
+			a.start, a.changes = prev, 2
+		}
+		d.sessions.active[gameID] = a
+		a.timer = time.AfterFunc(a.quietFor(), func() { d.activityQuiet(gameID) })
+	} else {
+		a.changes++
+		a.timer.Reset(a.quietFor())
+	}
+	a.last = now
+	if a.changes == 2 && d.PlayingSince(gameID).IsZero() && !d.sessions.warned[gameID] {
+		if d.sessions.warned == nil {
+			d.sessions.warned = map[string]bool{}
+		}
+		d.sessions.warned[gameID] = true
+		name := gameID
+		if g, err := d.Store.GetGame(gameID); err == nil {
+			name = g.Name
+		}
+		go d.Log.Log("info", fmt.Sprintf("%q is changing its save, but its program is not seen running here — "+
+			"handled as being played: kept and synced once it has not changed for %s", name, spokenLength(quietAfter)))
+	}
+	return a.start, true
+}
+
+// changingNow reports a game in a stretch of changes (noteActivity).
+func (d *Daemon) changingNow(gameID string) bool {
+	d.sessions.mu.Lock()
+	defer d.sessions.mu.Unlock()
+	_, ok := d.sessions.active[gameID]
+	return ok
+}
+
+// endActivity forgets a stretch of changes; a session's end takes over.
+func (d *Daemon) endActivity(gameID string) {
+	d.sessions.mu.Lock()
+	if a := d.sessions.active[gameID]; a != nil {
+		a.timer.Stop()
+		delete(d.sessions.active, gameID)
+	}
+	d.sessions.mu.Unlock()
+}
+
+// activityQuiet ends a stretch of changes once the save has stayed unchanged
+// for quietAfter: the save as it was left is kept and goes to the other
+// devices, as at the end of a session.
+func (d *Daemon) activityQuiet(gameID string) {
+	d.sessions.mu.Lock()
+	a := d.sessions.active[gameID]
+	if a == nil {
+		d.sessions.mu.Unlock()
+		return
+	}
+	if wait := a.quietFor() - time.Since(a.last); wait > 0 {
+		a.timer.Reset(wait)
+		d.sessions.mu.Unlock()
+		return
+	}
+	delete(d.sessions.active, gameID)
+	delete(d.sessions.checkpoint, gameID)
+	start, last, stretch := a.start, a.last, a.changes > 1
+	d.sessions.mu.Unlock()
+
+	if !d.PlayingSince(gameID).IsZero() {
+		return // a session is open after all; its end keeps the save
+	}
+	game, err := d.Store.GetGame(gameID)
+	if err != nil {
+		return
+	}
+	if hash, err := d.currentContentHash(game); err == nil && hash != game.LastManifestHash {
+		comment := "Auto backup"
+		if last.Sub(start) >= shortestSession {
+			comment = fmt.Sprintf("After playing (%s)", spokenLength(last.Sub(start)))
+		}
+		if err := d.markSessionEnd(game, hash, start, comment); err != nil {
+			d.Log.Log("warn", fmt.Sprintf("could not keep %q as it was left: %v", game.Name, err))
+			return
+		}
+	}
+	if stretch {
+		d.Log.Log("info", fmt.Sprintf("%q has not changed its save for %s; sending it to your other devices",
+			game.Name, spokenLength(quietAfter)))
+	}
+	if d.OnGameChanged != nil {
+		d.OnGameChanged(gameID)
+	}
+	// As a sync of the engine's (GoSync), which shutdown cancels and waits
+	// for, as at the end of a session.
+	d.P2P.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		_, _ = d.P2P.SyncGame(ctx, gameID)
+	})
+}
+
+// playingHere says whether a game counts as being played on this device, for
+// the sync engine (syncengine/playing.go): a session is open, a stretch of
+// changes is (noteActivity) — or one is about to be: a change made here waits
+// out the watcher's debounce. A sync landing in that gap would otherwise
+// send the change on the moment before it is held.
+func (d *Daemon) playingHere(gameID string) bool {
+	if !d.PlayingSince(gameID).IsZero() || d.changingNow(gameID) {
+		return true
+	}
+	return !d.opts.SyncEveryChange && d.Watcher != nil && d.Watcher.ChangePending(gameID)
+}
+
+// sessionEndGrace is how long after a session ends a change to its save is
+// still the session's — the game writing as it closes — and sent at once.
+const sessionEndGrace = 2 * time.Minute
+
+// recognisedLocked reports a game whose sessions this device sees: one has
+// been recorded. While no session of such
+// a game is open, a change to its save is not play, and is sent at once;
+// only a game whose program is not seen is held as a stretch (noteActivity).
+// Called with sessions.mu held.
+func (d *Daemon) recognisedLocked(gameID string) bool {
+	st, err := d.Store.PlayStatsFor(gameID)
+	return err == nil && st.Sessions > 0
 }
