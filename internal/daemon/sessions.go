@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/opensave/opensave/internal/fsx"
 	"github.com/opensave/opensave/internal/sessions"
 	"github.com/opensave/opensave/internal/store"
 )
@@ -55,6 +56,8 @@ type sessionState struct {
 	// checkpoint is when each playing game last had a snapshot taken while
 	// it was played (holdSnapshotWhilePlaying).
 	checkpoint map[string]time.Time
+	// programs: what programsIn found in each install folder.
+	programs map[string]programList
 	// startHash is each playing game's save as it was when play began, to
 	// tell afterwards whether the session changed it.
 	startHash map[string]string
@@ -164,6 +167,9 @@ func (d *Daemon) sessionTargets() ([]sessions.Target, map[string]bool, error) {
 		dir, viaSteam := installFolder(g, byAppID, byFolder)
 		if dir != "" {
 			t.Dirs = append(t.Dirs, dir)
+		}
+		for _, dir := range t.Dirs {
+			t.Programs = append(t.Programs, d.programsIn(dir)...)
 		}
 		// Steam launches the games it has installed; the rest need a
 		// program to start them, and none was given.
@@ -689,4 +695,75 @@ func (d *Daemon) endQuietSessions(running map[string]int, cpu map[string]session
 			name, quietSessionLimit))
 		d.sessions.tracker.Finish(gameID, now)
 	}
+}
+
+// Programs that come with a game without being it: installers, crash
+// reporters, redistributables, anti-cheat services. A process known only by
+// name is never matched by one of these — every game ships the same few.
+var notTheGame = []string{
+	"unins", "setup", "install", "crash", "report", "redist", "vcredist", "vc_redist", "dxsetup",
+	"directx", "prereq", "launcher", "easyanticheat", "eac", "battleye", "beservice", "update",
+	"patch", "config", "settings", "helper", "service", "cef", "webhelper", "dotnet", "physx",
+}
+
+// programsIn lists the programs in a game's install folder by file name,
+// lower-case, for a process known only by name (sessions.Proc.Name). Read at
+// most every installDirsFresh, three folders deep.
+func (d *Daemon) programsIn(dir string) []string {
+	d.sessions.mu.Lock()
+	if c, ok := d.sessions.programs[dir]; ok && time.Since(c.at) < installDirsFresh {
+		d.sessions.mu.Unlock()
+		return c.names
+	}
+	d.sessions.mu.Unlock()
+
+	var names []string
+	// Listed through fsx.ReadDirShared, not filepath.WalkDir: on Windows a
+	// folder listed the usual way cannot be removed meanwhile, and an install
+	// folder is what a launcher updating or uninstalling the game empties
+	// (the same mistake as #100's, fixed in #134).
+	var walk func(folder string, level int)
+	walk = func(folder string, level int) {
+		entries, err := fsx.ReadDirShared(folder)
+		if err != nil {
+			return
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				if level+1 < 3 {
+					walk(filepath.Join(folder, e.Name()), level+1)
+				}
+				continue
+			}
+			name := strings.ToLower(e.Name())
+			if !strings.HasSuffix(name, ".exe") || len(names) >= 64 || anyOf(name, notTheGame) {
+				continue
+			}
+			names = append(names, name)
+		}
+	}
+	walk(filepath.Clean(dir), 0)
+
+	d.sessions.mu.Lock()
+	if d.sessions.programs == nil {
+		d.sessions.programs = map[string]programList{}
+	}
+	d.sessions.programs[dir] = programList{at: time.Now(), names: names}
+	d.sessions.mu.Unlock()
+	return names
+}
+
+type programList struct {
+	at    time.Time
+	names []string
+}
+
+// anyOf reports whether name contains any of words.
+func anyOf(name string, words []string) bool {
+	for _, w := range words {
+		if strings.Contains(name, w) {
+			return true
+		}
+	}
+	return false
 }
