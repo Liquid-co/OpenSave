@@ -822,6 +822,9 @@ func (e *Engine) ApprovePairing(ctx context.Context, peerID, shownCode string) e
 
 	e.Log("success", fmt.Sprintf("paired with %q (%s:%d)", req.DeviceName, req.Address, req.Port))
 	e.notifyPeerUpdate()
+	// It is online already, so nothing else has them sync before the next
+	// check, up to a minute from now.
+	e.GoSync(func(ctx context.Context) { e.SyncAllGames(ctx) })
 	return nil
 }
 
