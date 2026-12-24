@@ -381,13 +381,17 @@ func (e *Engine) catchUpOne(job catchUpJob) {
 	// compares against that hash and snapshots only if they differ. Worst case
 	// it races a real change and takes one snapshot too many, which is the
 	// harmless direction.
-	e.handleChange(e.catchUpCtx, &gameWatch{
+	gw := &gameWatch{
 		gameID:   job.gameID,
 		savePath: job.savePath,
 		extra:    job.extra,
 		isFile:   job.isFile,
 		log:      e.cb.Log,
-	})
+	}
+	if e.unchanged(gw) {
+		return
+	}
+	e.handleChange(e.catchUpCtx, gw)
 }
 
 // queueCatchUp asks for a game to be checked, without blocking.
