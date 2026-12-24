@@ -106,7 +106,6 @@
     pathTranslations: 'settings.field.pathTranslations'
   };
   const fieldName = (key) => (key in FIELD_NAMES ? $t(FIELD_NAMES[key]) : key);
-  $: unsaved = draft ? Object.keys(rejected).filter((key) => same(draft[key], rejected[key])) : [];
   const firstSentence = (text) => String(text).split(/(?<=\.)\s/)[0];
 
   // The settings as this page edits them. The cloud settings are set on the
@@ -167,6 +166,7 @@
     ({ saved, draft } = adoptOutsideChanges(saved, draft, editable(s)));
   }
   $: takeSettings($settings);
+  $: unsaved = draft ? Object.keys(rejected).filter((key) => same(draft[key], rejected[key])) : [];
 
   function showTab(next) {
     saveNow();

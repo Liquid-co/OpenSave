@@ -62,7 +62,6 @@
   const bad = new Set();
   // Each new canvas goes on top of the one before.
   let layer = 0;
-  $: src = urlOf(shown);
 
   let timer;
   let ticket = 0;
@@ -112,6 +111,7 @@
   // arriving: start again from the game played last.
   $: startKey = `${mode}|${game?.id ?? ''}|${cycling}|${order[0]?.id ?? ''}`;
   $: startKey, start();
+  $: src = urlOf(shown);
   function start() {
     if (mode !== 'cover') {
       ticket++;

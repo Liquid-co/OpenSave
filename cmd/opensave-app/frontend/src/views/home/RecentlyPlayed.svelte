@@ -60,7 +60,6 @@
   // How far the belt has moved, px; a tile's place follows from it.
   let offset = keeps('recent', () => beltRest(offset, step)) ?? 0;
   $: if (width && !belt) offset = 0; // not before its width is known: it may be coming back to a turned one
-  $: place = (i) => (belt ? beltX(i, shown.length, step, offset) : i * step);
 
   // The newest play arriving goes back to the start, the short way round.
   let firstId = '';
@@ -69,6 +68,7 @@
     firstId = items[0]?.game.id ?? '';
     if (was && belt && span) settle(Math.round(offset / span) * span);
   }
+  $: place = (i) => (belt ? beltX(i, shown.length, step, offset) : i * step);
 
   let frame = 0;
   function settle(target) {

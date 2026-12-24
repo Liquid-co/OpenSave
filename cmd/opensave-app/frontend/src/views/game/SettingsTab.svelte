@@ -54,7 +54,6 @@
 
   // What was last saved, to tell whether anything waits to be.
   let saved = JSON.stringify(cfg);
-  $: dirty = JSON.stringify(cfg) !== saved;
   function discard() {
     cfg = JSON.parse(saved);
     appIdError = '';
@@ -71,6 +70,9 @@
     saved = JSON.stringify({ ...JSON.parse(saved), autoSync: on });
     autoSyncWas = on;
   }
+  // After followAutoSync, which sets both: before it, this was worked out from
+  // what they were, and the bar stayed up with everything saved.
+  $: dirty = JSON.stringify(cfg) !== saved;
 
   // Changes left unsaved last time this game's page was open: back, still
   // unsaved, with the bar that saves them.

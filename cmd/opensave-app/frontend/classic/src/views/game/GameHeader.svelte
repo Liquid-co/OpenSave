@@ -45,8 +45,8 @@
   let editName = false;
   let nameDraft = '';
   let nameSaving = false;
-  $: nameProblem = editName ? cleanGameName(nameDraft).error : undefined;
   $: if (renameRequest) startRename();
+  $: nameProblem = editName ? cleanGameName(nameDraft).error : undefined;
 
   function startRename() {
     nameDraft = game.name;

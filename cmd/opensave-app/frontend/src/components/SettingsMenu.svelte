@@ -128,7 +128,6 @@
   };
   const fieldName = (key) => (key in FIELD_NAMES ? $t(FIELD_NAMES[key]) : key);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  $: unsaved = draft ? Object.keys(rejected).filter((key) => same(draft[key], rejected[key])) : [];
   const firstSentence = (text) => String(text).split(/(?<=\.)\s/)[0];
 
   // The settings as the menu edits them. The cloud's are set on the Backups
@@ -186,6 +185,7 @@
     ({ saved, draft } = adoptOutsideChanges(saved, draft, editable(s)));
   }
   $: takeSettings($settings);
+  $: unsaved = draft ? Object.keys(rejected).filter((key) => same(draft[key], rejected[key])) : [];
 
   // ── Moving about ──
   function show(next) {
