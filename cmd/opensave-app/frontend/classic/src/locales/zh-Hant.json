@@ -1451,5 +1451,11 @@
   "controller.mode.off": "關",
   "snapshots.kind.automatic": "自動",
   "snapshots.kind.snapshot": "快照",
-  "settings.appearance.scaleDefault": "(預設)"
+  "settings.appearance.scaleDefault": "(預設)",
+  "pairing.checkAria": "核對數字 {code}",
+  "pairing.checkMatch": "僅當 {device} 顯示相同的四個數字時才接受。",
+  "pairing.checkPending": "正在取得核對數字…",
+  "pairing.noCheck": "{device} 執行的是舊版本，沒有可核對的數字。",
+  "pairing.checkChanged": "請求已變更。接受前請再次核對數字。",
+  "devices.checkThere": "如果另一台裝置顯示這四個數字，就在它上面接受。如果數字不同，請不要接受：兩台裝置之間有東西變更了請求。"
 }

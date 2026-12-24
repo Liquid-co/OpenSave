@@ -8,6 +8,7 @@
   import { demandAttention } from '../lib/notify.js';
   import { t, segments } from '../lib/i18n.js';
   import Link from 'lucide-svelte/icons/link';
+  import CheckDigits from './CheckDigits.svelte';
 
   let busy = false;
   let seen = new Set(); // request ids we've already chimed for
@@ -25,17 +26,19 @@
     seen = new Set(list.map((r) => r.peerId));
   }
 
-  const approve = (req) => act('/api/peers/approve', req, $t('pairing.pairedWith', { device: req.deviceName }));
-  const reject = (req) => act('/api/peers/reject', req, null);
+  // The approval carries the numbers on screen, so a request replaced by a
+  // newer one a moment ago is not approved unseen (409).
+  const approve = (req) => act('/api/peers/approve', { peerId: req.peerId, checkCode: req.checkCode ?? '' }, $t('pairing.pairedWith', { device: req.deviceName }));
+  const reject = (req) => act('/api/peers/reject', { peerId: req.peerId }, null);
 
-  async function act(path, req, okMsg) {
+  async function act(path, body, okMsg) {
     if (busy) return;
     busy = true;
     try {
-      await api.post(path, { peerId: req.peerId });
+      await api.post(path, body);
       if (okMsg) toast(okMsg, 'success');
     } catch (e) {
-      toast(e.message, 'error');
+      toast(e.status === 409 ? $t('pairing.checkChanged') : e.message, 'error');
     } finally {
       busy = false;
     }
@@ -52,6 +55,16 @@
             {#each segments($t('pairing.wantsToPair'), { device: req.deviceName ?? $t('pairing.aDevice') }, ['device']) as part}{#if part.bold}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}
           </div>
           <div class="pair-sub">{req.isWan ? $t('pairing.subInternet') : $t('pairing.subFrom', { address: req.address })}</div>
+          {#if req.checkCode}
+            <div class="pair-check">
+              <CheckDigits code={req.checkCode} />
+              <span>{$t('pairing.checkMatch', { device: req.deviceName ?? $t('pairing.aDevice') })}</span>
+            </div>
+          {:else if req.checks}
+            <div class="pair-check">{$t('pairing.checkPending')}</div>
+          {:else if !req.isWan}
+            <div class="pair-check">{$t('pairing.noCheck', { device: req.deviceName ?? $t('pairing.aDevice') })}</div>
+          {/if}
         </div>
         <div class="pair-actions">
           <button class="btn small" disabled={busy} on:click={() => reject(req)}>{$t('pairing.ignore')}</button>
@@ -110,6 +123,15 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .pair-check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 10px;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: var(--text-dim);
   }
   .pair-actions {
     display: flex;

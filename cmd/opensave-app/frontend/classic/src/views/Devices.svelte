@@ -7,6 +7,8 @@
   import ProtectionBadge from '../components/ProtectionBadge.svelte';
   import { protectionState } from '../lib/protection.js';
   import DeviceIcon from '../components/DeviceIcon.svelte';
+  import CheckDigits from '../components/CheckDigits.svelte';
+  import { sentPairings, pairClock, askToPair, waitingOn, acceptedBy } from '../lib/pairing.js';
   import Globe from 'lucide-svelte/icons/globe';
   import Network from 'lucide-svelte/icons/network';
   import Download from 'lucide-svelte/icons/download';
@@ -38,9 +40,14 @@
   }
 
   const pairDiscovered = (d) =>
-    run(() => api.post('/api/peers/pair', { address: d.address, port: d.port }), $t('devices.pairingSentTo', { name: d.deviceName }));
+    run(() => askToPair(d.id, d.deviceName, { address: d.address, port: d.port }), $t('devices.pairingSentTo', { name: d.deviceName }));
+  // Asked, and waiting on the other device to accept: with the four numbers it
+  // has to show as well (lib/pairing.js).
+  $: sentTo = (id) => waitingOn($sentPairings, id, $pairClock);
+  $: typed = `${manualIp.trim()}:${manualPort}`;
+  $: typedWait = sentTo(typed);
   const pairManual = () =>
-    run(() => api.post('/api/peers/pair', { address: manualIp, port: Number(manualPort) }), $t('devices.pairingSent'));
+    run(() => askToPair(typed, typed, { address: manualIp.trim(), port: Number(manualPort) }), $t('devices.pairingSent'));
   const unpair = async (peer) => {
     if (!(await askConfirm($t('devices.unpairConfirmBody', { name: peer.name }), { title: $t('devices.unpairConfirmTitle'), confirmText: $t('devices.unpairConfirmText'), danger: true }))) return;
     run(() => api.del(`/api/peers/${peer.id}`), $t('devices.unpaired', { name: peer.name }));
@@ -176,11 +183,15 @@
   {:else}
     <div class="list">
       {#each lanDiscovered as d (d.id)}
+        {@const sent = sentTo(d.id)}
         <div class="card peer">
           <DeviceIcon type={d.deviceType} />
           <div class="peer-info">
             <div class="peer-name">{d.deviceName}</div>
             <div class="peer-meta">{d.address}:{d.port}</div>
+            {#if sent?.code}
+              <div class="sent"><CheckDigits code={sent.code} /><span>{$t('devices.checkThere')}</span></div>
+            {/if}
           </div>
           <button class="btn small primary" disabled={busy} on:click={() => pairDiscovered(d)}>{$t('devices.pair')}</button>
         </div>
@@ -194,6 +205,9 @@
     <input class="port" type="number" bind:value={manualPort} />
     <button class="btn primary" disabled={!manualIp || busy} on:click={pairManual}>{$t('devices.sendPairing')}</button>
   </div>
+  {#if typedWait?.code && !acceptedBy(typedWait, $peers, manualIp)}
+    <div class="sent"><CheckDigits code={typedWait.code} /><span>{$t('devices.checkThere')}</span></div>
+  {/if}
 {:else}
   <InternetSync />
 {/if}
@@ -274,6 +288,15 @@
   .linkish:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+  .sent {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 10px;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--text-dim);
   }
   .peer-meta {
     font-size: 0.78rem;

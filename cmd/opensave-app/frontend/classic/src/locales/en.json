@@ -1671,5 +1671,11 @@
   "controller.mode.off": "Off",
   "snapshots.kind.automatic": "Automatic",
   "snapshots.kind.snapshot": "Snapshot",
-  "settings.appearance.scaleDefault": "(default)"
+  "settings.appearance.scaleDefault": "(default)",
+  "pairing.checkAria": "Check numbers {code}",
+  "pairing.checkMatch": "Accept only if {device} shows the same four numbers.",
+  "pairing.checkPending": "Getting the numbers to check…",
+  "pairing.noCheck": "{device} runs an older version, so there are no numbers to check.",
+  "pairing.checkChanged": "The request changed. Check the numbers again before you accept.",
+  "devices.checkThere": "Accept on the other device if it shows these four numbers. If they differ, don't accept: something between the two devices changed the request."
 }

@@ -1451,5 +1451,11 @@
   "controller.mode.off": "关",
   "snapshots.kind.automatic": "自动",
   "snapshots.kind.snapshot": "快照",
-  "settings.appearance.scaleDefault": "(默认)"
+  "settings.appearance.scaleDefault": "(默认)",
+  "pairing.checkAria": "核对数字 {code}",
+  "pairing.checkMatch": "仅当 {device} 显示相同的四个数字时才接受。",
+  "pairing.checkPending": "正在获取核对数字…",
+  "pairing.noCheck": "{device} 运行的是旧版本，没有可核对的数字。",
+  "pairing.checkChanged": "请求已更改。接受前请再次核对数字。",
+  "devices.checkThere": "如果另一台设备显示这四个数字，就在它上面接受。如果数字不同，请不要接受：两台设备之间有东西更改了请求。"
 }
