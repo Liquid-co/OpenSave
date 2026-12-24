@@ -284,6 +284,74 @@ func TestMultiRootScenario_RollbackThroughTheAPIRestoresEveryLocation(t *testing
 	}
 }
 
+// A snapshot from before a location had any files, put back. The location is
+// empty again because somebody asked for that save: nobody is asked whether
+// its files were meant to go, and the other device follows.
+func TestMultiRootScenario_RollbackToWhenALocationWasEmpty(t *testing.T) {
+	a, b, gameID, aConfig, bConfig := twoLocationPair(t, "LocRollbackEmpty", nil)
+	testutil.SettleSync(t, gameID, a, b)
+	var snap struct {
+		ID string `json:"id"`
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/snapshot", map[string]string{"comment": "no settings yet"}, &snap)
+	a.WriteSave("save.sav", "primary v2")
+	writeIn(t, aConfig, "settings.ini", "v2")
+	if !testutil.WaitFor(45*time.Second, func() bool {
+		return readIn(bConfig, "settings.ini") == "v2" && b.ReadSave("save.sav") == "primary v2"
+	}) {
+		t.Fatal("setup: the settings never reached the other device")
+	}
+	testutil.SettleSync(t, gameID, a, b)
+	a.API(http.MethodPost, "/api/games/"+gameID+"/rollback", map[string]string{"snapshotId": snap.ID}, nil)
+	followed := testutil.WaitFor(20*time.Second, func() bool {
+		return readIn(bConfig, "settings.ini") == "" && b.ReadSave("save.sav") == "primary v1"
+	})
+	for _, d := range []*testutil.TestDaemon{a, b} {
+		if e := emptiedState(t, d, gameID); e != nil {
+			t.Errorf("%s asks whether the files were meant to go: %+v", d.Name(), e)
+		}
+	}
+	if !followed {
+		t.Errorf("the other device has save.sav %q and settings.ini %q", b.ReadSave("save.sav"), readIn(bConfig, "settings.ini"))
+	}
+	if got := readIn(aConfig, "settings.ini"); got != "" {
+		t.Errorf("settings.ini is back on the device that restored: %q", got)
+	}
+}
+
+// One from before the location was there says nothing about its files, so
+// restoring it does not answer for them: emptied, they are still asked about.
+func TestMultiRootScenario_RollbackToBeforeALocation(t *testing.T) {
+	a, b, gameID := pairAndTrack(t, "LocRollbackBefore", map[string]string{"save.sav": "primary v1"})
+	testutil.SettleSync(t, gameID, a, b)
+	var snap struct {
+		ID string `json:"id"`
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/snapshot", map[string]string{"comment": "one folder"}, &snap)
+	aConfig, bConfig := extraDir(t, a, "config"), extraDir(t, b, "config")
+	addRoot(t, b, gameID, "config", bConfig)
+	addRoot(t, a, gameID, "config", aConfig)
+	a.WriteSave("save.sav", "primary v2")
+	writeIn(t, aConfig, "settings.ini", "v2")
+	if !testutil.WaitFor(45*time.Second, func() bool {
+		return readIn(bConfig, "settings.ini") == "v2" && b.ReadSave("save.sav") == "primary v2"
+	}) {
+		t.Fatal("setup: the settings never reached the other device")
+	}
+	testutil.SettleSync(t, gameID, a, b)
+	time.Sleep(3 * time.Second) // a snapshot of both locations
+	if err := os.Remove(filepath.Join(aConfig, "settings.ini")); err != nil {
+		t.Fatal(err)
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/rollback", map[string]string{"snapshotId": snap.ID}, nil)
+	if !testutil.WaitFor(20*time.Second, func() bool { return emptiedState(t, a, gameID) != nil }) {
+		t.Error("not asked whether the settings were meant to go")
+	}
+	if got := readIn(bConfig, "settings.ini"); got != "v2" {
+		t.Errorf("the other device has settings.ini %q", got)
+	}
+}
+
 // Removing a location stops it syncing and leaves its files alone. The files
 // are the point: "remove" here means "stop covering this folder", and anyone
 // who reads it as "delete my mods" once will never trust the button again.

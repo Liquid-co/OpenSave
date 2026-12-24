@@ -143,6 +143,8 @@ type Engine struct {
 	// holdMu serialises deciding holds, so two syncs starting together
 	// notice an emptied folder once.
 	holdMu sync.Mutex
+	// puttingBack is the games whose emptied save is being put back.
+	puttingBack map[string]bool
 	// noting is the games with a NoteEmptiedByPeer waiting to run, and when
 	// the first deletion it covers began.
 	noteMu sync.Mutex

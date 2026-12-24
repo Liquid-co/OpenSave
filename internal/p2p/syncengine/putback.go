@@ -2,6 +2,7 @@ package syncengine
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/store"
@@ -13,7 +14,19 @@ import (
 // PuttingBack is to be called before the save of a game is put back, and what
 // it returns once the files are in place. No sync reads the save in between.
 func (e *Engine) PuttingBack(gameID string) (done func()) {
-	release := e.Writing(gameID)
+	written := e.Writing(gameID)
+	e.mu.Lock()
+	if e.puttingBack == nil {
+		e.puttingBack = map[string]bool{}
+	}
+	e.puttingBack[gameID] = true
+	e.mu.Unlock()
+	release := func() {
+		e.mu.Lock()
+		delete(e.puttingBack, gameID)
+		e.mu.Unlock()
+		written()
+	}
 	upTo, err := e.Store.PuttingBack(gameID)
 	if err != nil {
 		e.Log("warn", err.Error())
@@ -55,6 +68,66 @@ func (e *Engine) NoteSave(gameID string, restoring bool) {
 		if len(m.Files) > 0 {
 			e.noteHeld(gameID, root, m)
 		}
+	}
+}
+
+// Restored is told that somebody put a save back from a snapshot, and which
+// save locations that covers ("" is the main folder). One of them that is empty
+// now was empty in that save, so its files are not asked about; and a question
+// about them that was open is answered, since this is the save that is wanted.
+// It stayed open where the save put back lacked one of the files, and the game
+// was not synced.
+//
+// The answer "put them back" restores one too, but has the rest fetched from
+// the other devices (PutBack). The caller holds Writing.
+func (e *Engine) Restored(gameID string, covers map[string]bool) {
+	e.holdMu.Lock()
+	defer e.holdMu.Unlock()
+	e.mu.Lock()
+	answering := e.puttingBack[gameID]
+	e.mu.Unlock()
+	if answering {
+		return
+	}
+	hold, has, err := e.Store.GetDeletionHold(gameID)
+	if err != nil {
+		return
+	}
+	game, err := e.Store.GetGame(gameID)
+	if err != nil {
+		return
+	}
+	x, err := e.emptiedLocations(game)
+	if err != nil {
+		return
+	}
+	meant, open := map[string][]string{}, map[string][]string{}
+	for location, files := range x.held {
+		if covers[location] {
+			meant[location] = files
+		}
+	}
+	asked := has && hold.State != store.HoldConfirmed
+	if asked {
+		for location, files := range hold.Files() {
+			if !covers[location] {
+				open[location] = files
+			}
+		}
+	}
+	switch {
+	case len(open) > 0:
+		err = e.Store.SetDeletionHold(gameID, hold.State, hold.SinceMs, open)
+	case len(meant) > 0:
+		err = e.Store.SetDeletionHold(gameID, store.HoldConfirmed, time.Now().UnixMilli(), meant)
+	case asked:
+		err = e.Store.ClearDeletionHold(gameID)
+	}
+	if err != nil {
+		e.Log("warn", err.Error())
+	}
+	if asked {
+		e.holdChanged(gameID)
 	}
 }
 

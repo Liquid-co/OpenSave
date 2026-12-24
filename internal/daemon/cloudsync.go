@@ -209,6 +209,15 @@ func (d *Daemon) noteRestoreForCloud(snap store.Snapshot) {
 		return
 	}
 	d.P2P.Sync.NoteSave(game.ID, true)
+	if entries, err := snapshot.ArchiveEntries(snap.ZipPath); err == nil {
+		covers := map[string]bool{"": true}
+		for _, entry := range entries {
+			if location, ok := snapshot.RootOfArchiveEntry(entry.Name); ok {
+				covers[location] = true
+			}
+		}
+		d.P2P.Sync.Restored(game.ID, covers)
+	}
 	d.cloudRd.heads.Lock()
 	rec, _, err := d.Store.GetCloudHead(game.ID)
 	if err == nil {

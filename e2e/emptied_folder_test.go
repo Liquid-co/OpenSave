@@ -132,6 +132,42 @@ func TestEmptiedFolder_RightAfterAFreshStart(t *testing.T) {
 	}
 }
 
+// Answered another way: a save from the history is restored, one from before
+// some of the files were there. That is the save somebody wants, here and on
+// the other device, and there is nothing left to ask.
+func TestEmptiedFolder_AnOlderSaveRestoredInstead(t *testing.T) {
+	a, b, gameID := pairAndTrack(t, "Emptied Older Game", map[string]string{"slot1.sav": "early on"})
+	testutil.SettleSync(t, gameID, a, b)
+	var snap struct {
+		ID string `json:"id"`
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/snapshot", map[string]string{"comment": "early on"}, &snap)
+	a.WriteSave("slot1.sav", "later")
+	a.WriteSave("slot2.sav", "later too")
+	if !testutil.WaitFor(30*time.Second, func() bool {
+		return b.ReadSave("slot1.sav") == "later" && b.ReadSave("slot2.sav") == "later too"
+	}) {
+		t.Fatal("setup: the later save never reached the other device")
+	}
+	testutil.SettleSync(t, gameID, a, b)
+	emptyFolder(t, a.SaveDir)
+	if !testutil.WaitFor(30*time.Second, func() bool { return emptiedState(t, a, gameID) != nil }) {
+		t.Fatal("setup: not asked whether the files were meant to go")
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/rollback", map[string]string{"snapshotId": snap.ID}, nil)
+	if !testutil.WaitFor(20*time.Second, func() bool {
+		return b.ReadSave("slot1.sav") == "early on" && b.ReadSave("slot2.sav") == ""
+	}) {
+		t.Errorf("the other device has slot1.sav %q and slot2.sav %q", b.ReadSave("slot1.sav"), b.ReadSave("slot2.sav"))
+	}
+	if e := emptiedState(t, a, gameID); e != nil {
+		t.Errorf("still asks whether the files were meant to go: %+v", e)
+	}
+	if got := a.ReadSave("slot1.sav"); got != "early on" || a.ReadSave("slot2.sav") != "" {
+		t.Errorf("the device that restored has slot1.sav %q and slot2.sav %q", got, a.ReadSave("slot2.sav"))
+	}
+}
+
 // "Delete them there too": the deletion goes on, and the device that
 // received it does not ask its own user again.
 func TestEmptiedFolder_ConfirmedDeletionGoesOn(t *testing.T) {
