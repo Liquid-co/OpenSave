@@ -404,6 +404,11 @@ func TestCloudWaitsForTheWatcher(t *testing.T) {
 			told := 0
 			deck.d.OnCloudOffers = func([]CloudOffer) { told++ }
 
+			// With nothing to compare with, the check made as a watch starts
+			// does not record the change before the watch has noticed it.
+			if err := deck.d.Store.SetLastManifestHash(cloudGame, ""); err != nil {
+				t.Fatal(err)
+			}
 			if err := deck.d.Watcher.Watch(cloudGame, deck.save); err != nil {
 				t.Fatal(err)
 			}

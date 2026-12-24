@@ -648,18 +648,20 @@ func (d *Daemon) CheckCloud() {
 		// (syncengine/playing.go). Replaced under a running game, the save is
 		// written over again from what the game still has in memory — and that
 		// one would be recorded as carrying on from the save it just lost.
-		state := d.saveStateOf(game)
-		if state == saveInUse || d.P2P.Sync.PlayingHere(game.ID) {
-			continue // the game is running; not now, and not a question either
+		if d.P2P.Sync.PlayingHere(game.ID) {
+			continue // not now, and not a question either
 		}
-		// Nor is one that changed a moment ago. Whether that was the game or a
-		// sync is not recorded yet, and a save just taken from another device
-		// was asked about as progress made here. A question already asked stays.
-		if d.Watcher.Settling(game.ID) {
+		// Nor one with a file open, or one that changed a moment ago. Whether
+		// that was the game or a sync is not recorded yet, and a save just
+		// taken from another device was asked about as progress made here. A
+		// question already asked stays: any program that had a file open for a
+		// moment took it back, to be asked again later.
+		state := d.saveStateOf(game)
+		if settling := d.Watcher.Settling(game.ID); settling || state == saveInUse {
 			if asked, ok := d.findCloudOffer(game.ID, cand.head.Snapshot); ok {
 				offers = append(offers, asked)
 			}
-			again = true
+			again = again || settling
 			continue
 		}
 		follows := cand.follows
