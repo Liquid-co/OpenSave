@@ -130,3 +130,33 @@ func TestRecent_ARedatedPullBeforeItSettlesAgainIsOurs(t *testing.T) {
 		t.Error("a pulled file settled at the peer's time was taken for someone else's change")
 	}
 }
+
+// A file made anew where OpenSave has just removed one is not OpenSave's,
+// however soon after. Until it is gone, it is.
+func TestRecent_AFileMadeAnewAfterOurRemovalIsNotOurs(t *testing.T) {
+	for _, was := range []string{"there", "gone already"} {
+		file := filepath.Join(t.TempDir(), "auto1.sav")
+		if was == "there" {
+			if err := os.WriteFile(file, []byte("old"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}
+		MarkRemoved(file)
+		if !Recent(file) {
+			t.Errorf("%s: not ours before it is removed", was)
+		}
+		if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if !Recent(file) {
+			t.Errorf("%s: our removal is not ours", was)
+		}
+		time.Sleep(20 * time.Millisecond)
+		if err := os.WriteFile(file, []byte("new"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if Recent(file) {
+			t.Errorf("%s: a file made anew right after is taken for ours", was)
+		}
+	}
+}
