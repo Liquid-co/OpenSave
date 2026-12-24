@@ -549,7 +549,7 @@
     "one": "The {n} file only on {peer} is brought here;",
     "other": "The {n} files only on {peer} are brought here;"
   },
-  "conflict.keptWhere": "where both have a file, yours is kept.",
+  "conflict.keptWhere": "Where both have a file, yours is kept.",
   "conflict.consequenceKeepTheirs": "{theirs}:",
   "conflict.deletesFiles": {
     "one": "deletes 1 file",
