@@ -124,6 +124,10 @@ func clearDir(dir, prefix string, keep func(rel string) bool) (left bool, err er
 		}
 		markRemovedTree(full)
 		if err := os.Remove(full); err != nil {
+			if isSyncTemp(full) {
+				left = true // open: the sync fetching into it removes it (openfiles.go)
+				continue
+			}
 			return true, err
 		}
 	}

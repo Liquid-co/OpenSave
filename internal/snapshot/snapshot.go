@@ -891,6 +891,10 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 		return store.Snapshot{}, fmt.Errorf("%w — nothing was changed", err)
 	}
 
+	if err := checkFree(restoreTargets(game.SavePath, restoreRoots), keep); err != nil {
+		return store.Snapshot{}, err
+	}
+
 	// The safety snapshot below triggers retention pruning, which — when the
 	// game is at its snapshot limit and this is the oldest snapshot — would
 	// delete this very snapshot's archive before we extract it. Restore from
@@ -928,6 +932,9 @@ func (m *Manager) Restore(gameID, snapshotID string) (store.Snapshot, error) {
 		if m.Log != nil {
 			m.Log("warn", fmt.Sprintf("snapshot %s holds files for the %q save location, which this device has no folder for — they were left out of the restore", snapshotID, name))
 		}
+	}
+	if errors.Is(err, ErrOpenElsewhere) {
+		return store.Snapshot{}, err
 	}
 	if err != nil {
 		// Checked above, so this is the disk refusing part-way. The folder is
@@ -968,7 +975,12 @@ func (m *Manager) putBack(safety store.Snapshot, savePath string, roots map[stri
 	archive, done, err := OpenArchive(safety.ZipPath)
 	if err == nil {
 		defer done()
-		_, err = UnzipRoots(archive, savePath, roots, keep)
+		if _, err = UnzipRoots(archive, savePath, roots, keep); err != nil {
+			// Emptying the folder is what failed, then: what is missing goes back.
+			if keep, keepErr := guardKeep(keep); keepErr == nil && fillMissing(archive, savePath, roots, keep) == nil {
+				err = nil
+			}
+		}
 	}
 	if err != nil {
 		return fmt.Sprintf("; putting the save that was there back failed too (%v) — it is kept in snapshot %s", err, safety.ID)
@@ -1171,6 +1183,16 @@ func (m *Manager) SwitchBranch(gameID, targetBranch string) error {
 		incoming = archive
 	}
 
+	// Every one of the game's folders is emptied below. What cannot be removed
+	// from them is found now.
+	switchPaths, pathsErr := m.Store.GameRootPaths(gameID)
+	if pathsErr != nil {
+		return fmt.Errorf("read the game's save locations: %w", pathsErr)
+	}
+	if err := checkFree(restoreTargets(game.SavePath, switchPaths), keep); err != nil {
+		return err
+	}
+
 	// Back the outgoing state up before anything is cleared — and refuse to
 	// continue if that fails.
 	//
@@ -1194,16 +1216,12 @@ func (m *Manager) SwitchBranch(gameID, targetBranch string) error {
 	// to a branch that HAS a snapshot re-clears each location on the way in
 	// anyway, so this only ever adds correctness. The files this device's
 	// rules exclude from syncing stay, as in every restore (Keep).
-	switchPaths, pathsErr := m.Store.GameRootPaths(gameID)
-	if pathsErr != nil {
-		return fmt.Errorf("read the game's save locations: %w", pathsErr)
-	}
 	if err := clearSavePathGuarded(game.SavePath, keepIn(keep, "")); err != nil {
-		return fmt.Errorf("clear save path: %w", err)
+		return fmt.Errorf("clear save path: %w%s", err, m.putBack(backup, game.SavePath, switchPaths, keep))
 	}
 	for name, path := range switchPaths {
 		if err := clearSavePathGuarded(path, keepIn(keep, name)); err != nil {
-			return fmt.Errorf("clear the %q save location: %w", name, err)
+			return fmt.Errorf("clear the %q save location: %w%s", name, err, m.putBack(backup, game.SavePath, switchPaths, keep))
 		}
 	}
 

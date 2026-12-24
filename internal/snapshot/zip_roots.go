@@ -253,6 +253,11 @@ func UnzipRootsProgress(zipPath, primary string, extra map[string]string, keep K
 		return nil, err
 	}
 
+	// And one that would have to remove a file another program has open.
+	if err := checkFree(restoreTargets(primary, extra), keep); err != nil {
+		return nil, err
+	}
+
 	roots, err := ArchivedRoots(zipPath)
 	if err != nil {
 		return nil, err
