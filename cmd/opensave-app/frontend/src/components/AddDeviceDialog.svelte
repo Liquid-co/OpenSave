@@ -27,7 +27,7 @@
   import { isHandheld } from '../lib/devices.js';
   import { generateRoomCode } from '../lib/roomcode.js';
   import { rise } from '../lib/motion.js';
-  import { sentPairings, pairClock, askToPair, waitingOn, addressProblem } from '../lib/pairing.js';
+  import { sentPairings, pairClock, askToPair, waitingOn, acceptedBy, addressProblem } from '../lib/pairing.js';
   import { t } from '../lib/i18n.js';
 
   /** 'nearby', 'code' or 'address': which way to open on. */
@@ -101,6 +101,7 @@
       }
     });
   $: typedWait = wait(typed);
+  $: typedDone = acceptedBy(typedWait, $peers, ip);
 
   const WAYS = [
     { id: 'nearby', icon: Wifi },
@@ -236,7 +237,9 @@
           <button class="btn primary" disabled={busy || !ip.trim() || !!addrProblem} on:click={pairAddress}>{$t('devices.sendPairing')}</button>
         </div>
         {#if addrProblem}<p class="addr-problem" role="alert">{$t('devices.add.badAddress.' + addrProblem)}</p>{/if}
-        {#if typedWait?.code}
+        {#if typedDone}
+          <p class="wait big done" role="status"><Check size={15} />{$t('pairing.pairedWith', { device: typedDone.name })}</p>
+        {:else if typedWait?.code}
           <div class="typed-check" in:rise={{ y: 4 }}>
             <CheckDigits code={typedWait.code} size="md" />
             <p>{$t('devices.add.checkThere')}</p>

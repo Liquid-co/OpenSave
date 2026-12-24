@@ -34,8 +34,8 @@
     const fresh = list.filter((r) => !seen.has(r.peerId));
     if (fresh.length > 0) {
       const who = fresh[0].deviceName ?? $t('pairing.aDevice');
+      // No toast: the card below says the same, and lay over it.
       demandAttention('pairing', { title: $t('pairing.wantsToPair', { device: who }), body: $t('pairing.openToAccept'), open: { view: 'devices', params: {} } });
-      toast($t('pairing.wantsToPair', { device: who }), 'info');
     }
     seen = new Set(list.map((r) => r.peerId));
   }
