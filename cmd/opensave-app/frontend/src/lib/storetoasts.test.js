@@ -40,6 +40,16 @@ describe('toasts from the daemon', () => {
     expect(byKey(restoreKey('celeste'))).toMatchObject({ kind: 'success', title: 'Celeste restored' });
   });
 
+  it('takes back "syncing is paused" once it is resumed', () => {
+    applyMessage({ type: 'sync-pause', data: { paused: true, untilRestart: true } });
+    toast('syncing is paused on this device', 'error');
+    toast('The disk is full', 'error');
+    applyMessage({ type: 'sync-pause', data: { paused: true, untilRestart: true } });
+    expect(shown()).toHaveLength(2);
+    applyMessage({ type: 'sync-pause', data: { paused: false } });
+    expect(shown().map((x) => x.title)).toEqual(['The disk is full']);
+  });
+
   it('leaves a failed restore as the failure', () => {
     const game = { id: 'cuphead', name: 'Cuphead', restoring: { phase: 'writing', done: 1, total: 2 } };
     applyMessage({ type: 'games-update', data: { cuphead: game } });

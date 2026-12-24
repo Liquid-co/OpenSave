@@ -247,6 +247,9 @@ export function applyMessage(msg) {
       break;
     case 'sync-pause':
       syncPause.set(pauseFromWire(data));
+      // Errors stay until closed. One that said "syncing is paused on this
+      // device" (internal/syncpause) is over once it is not.
+      if (!get(syncPause).paused) for (const x of get(toasts)) if (x.kind === 'error' && /^syncing is paused/i.test(x.title)) toasts.remove(x.id);
       break;
     case 'new-games': {
       const found = foundFromWire(data);
