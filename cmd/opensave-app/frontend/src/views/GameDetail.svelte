@@ -14,7 +14,7 @@
   import { onDestroy } from 'svelte';
   import { t as i18n } from '../lib/i18n.js';
   import { slidingIndicator } from '../lib/motion.js';
-  import { games, peers, settings, activityTick, toast } from '../lib/stores.js';
+  import { games, navigate, peers, settings, activityTick, toast } from '../lib/stores.js';
   import { api, gameCover } from '../lib/api.js';
   import { appearance } from '../lib/appearance.js';
   import { coverTint, tintVars } from '../lib/covertint.js';
@@ -39,6 +39,19 @@
   export let params = {};
 
   $: game = $games[params.gameId];
+
+  // Untracked while its page is open: on another device, which takes it off
+  // this one too, or from the terminal. The page said "Game not found" and
+  // led nowhere.
+  let was = null;
+  $: if (game) was = { id: params.gameId, name: game.name };
+  $: if (!game && was?.id === params.gameId) leave();
+  function leave() {
+    const { name } = was;
+    was = null;
+    navigate('home');
+    toast('', 'info', { title: $i18n('game.gone', { name }), detail: $i18n('game.goneDetail') });
+  }
 
   // One action at a time across the whole page — see lib/runner.js. Its
   // toasts carry the game: its cover, and its name under a title that does

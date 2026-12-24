@@ -586,6 +586,8 @@
   "app.emptiedToast": "Its save was deleted here",
   "app.choose": "Choose",
   "game.notFound": "Game not found",
+  "game.gone": "{name} is no longer tracked",
+  "game.goneDetail": "Its save files and snapshots stay on this device",
   "game.tab.branches": "Branches",
   "game.header.addFavourite": "Add to Favourites",
   "game.header.removeFavourite": "Remove from Favourites",

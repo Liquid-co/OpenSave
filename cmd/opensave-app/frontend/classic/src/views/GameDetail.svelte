@@ -1,7 +1,7 @@
 <script>
   import { t as i18n } from '../lib/i18n.js';
   import { slidingIndicator } from '../lib/motion.js';
-  import { games } from '../lib/stores.js';
+  import { games, navigate, toast } from '../lib/stores.js';
   import { createRunner } from '../lib/runner.js';
   import GameHeader from './game/GameHeader.svelte';
   import SnapshotsTab from './game/SnapshotsTab.svelte';
@@ -18,6 +18,19 @@
   export let params = {};
 
   $: game = $games[params.gameId];
+
+  // Untracked while its page is open: on another device, which takes it off
+  // this one too, or from the terminal. The page said "Game not found" and
+  // led nowhere.
+  let was = null;
+  $: if (game) was = { id: params.gameId, name: game.name };
+  $: if (!game && was?.id === params.gameId) leave();
+  function leave() {
+    const { name } = was;
+    was = null;
+    navigate('home');
+    toast(`${$i18n('game.gone', { name })} — ${$i18n('game.goneDetail')}`, 'info');
+  }
 
   // One action at a time across the whole page — see lib/runner.js.
   const runner = createRunner();

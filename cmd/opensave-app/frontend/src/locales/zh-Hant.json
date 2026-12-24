@@ -514,6 +514,8 @@
   "app.emptiedToast": "它的存檔在這裡被刪除了",
   "app.choose": "選擇",
   "game.notFound": "找不到該遊戲",
+  "game.gone": "已不再追蹤「{name}」",
+  "game.goneDetail": "它的存檔檔案和快照仍保留在本機上",
   "game.tab.branches": "分支",
   "game.header.addFavourite": "加入收藏",
   "game.header.removeFavourite": "從收藏中移除",

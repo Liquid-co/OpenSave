@@ -623,6 +623,8 @@
   "app.emptiedBody": "{name} 的所有存档文件在此处都被删除了。你的其他设备会保留它们，直到你做出选择。",
   "app.choose": "选择",
   "game.notFound": "找不到该游戏",
+  "game.gone": "已不再跟踪“{name}”",
+  "game.goneDetail": "它的存档文件和快照仍保留在本机上",
   "game.tab.snapshots": "快照",
   "game.tab.branches": "分支",
   "game.tab.cloud": "云备份",
