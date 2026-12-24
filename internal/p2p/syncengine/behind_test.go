@@ -110,6 +110,94 @@ func TestAskedToDelete(t *testing.T) {
 	}
 }
 
+// An empty folder is a state like any other where it was emptied on purpose,
+// and only there.
+func TestWhoIsBehind_AnEmptiedSave(t *testing.T) {
+	old, anew := delta.Manifest{Files: map[string]delta.FileEntry{"a": {Hash: "1"}}}, delta.Manifest{Files: map[string]delta.FileEntry{"a": {Hash: "2"}}}
+	hash := func(m delta.Manifest) string { return m.RootHash(delta.PrimaryRoot) }
+	for _, c := range []struct {
+		name        string
+		emptiedHere bool
+		meant       bool
+		want        sideBehind
+	}{
+		{"here, on purpose", true, true, thisBehind},
+		{"here", true, false, unknownBehind},
+		{"on the peer, on purpose", false, true, peerBehind},
+		{"on the peer", false, false, unknownBehind},
+	} {
+		env := setupEngine(t)
+		theirs := []string{hash(delta.Manifest{})}
+		local, remote, ours := delta.Manifest{}, anew, []delta.Manifest{{}}
+		if c.emptiedHere {
+			theirs = append(theirs, hash(anew))
+			if c.meant {
+				if err := env.store.SetDeletionHold("game1", store.HoldConfirmed, 1, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+		} else {
+			local, remote, ours = anew, delta.Manifest{}, []delta.Manifest{{}, anew}
+		}
+		env.engine.noteHeld("game1", "", old)
+		if err := env.store.SetAgreedHash("game1", env.peer.ID, hash(old)); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range ours {
+			env.engine.noteHeld("game1", "", m)
+		}
+		got := env.engine.whoIsBehind(t.Context(), "game1", env.peer, "", hash(old), local, remote, ManifestResponse{
+			DeletionConfirmed: !c.emptiedHere && c.meant,
+			Agreed:            map[string]Agreed{"": {Agreement: store.Agreement{Hash: hash(old), Count: 1, Since: theirs}}}})
+		if got != c.want {
+			t.Errorf("emptied %s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// Every file of a save was deleted on purpose on the peer, where a new one has
+// been started since. This device has deleted its files as well, at a third
+// device's word: it is at a save the peer has gone on from.
+func TestSync_ANewSaveAfterTheOldOneWasDeletedEverywhere(t *testing.T) {
+	for _, meant := range []bool{true, false} {
+		env := setupEngine(t)
+		write(t, env.localDir, "slot1.sav", "old")
+		write(t, env.localDir, "slot2.sav", "old")
+		old, none := mustManifest(t, env.localDir), delta.Manifest{}
+		if err := env.store.SetAgreedHash("game1", env.peer.ID, old.ManifestHash()); err != nil {
+			t.Fatal(err)
+		}
+		if err := env.store.SetSyncState("game1", env.peer.ID, []string{"slot1.sav", "slot2.sav"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		env.engine.noteHeld("game1", "", old)
+		for _, f := range []string{"slot1.sav", "slot2.sav"} {
+			if err := os.Remove(filepath.Join(env.localDir, f)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if meant {
+			if err := env.store.SetDeletionHold("game1", store.HoldConfirmed, 1, map[string][]string{"": {"slot1.sav", "slot2.sav"}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(t, env.remoteDir, "slot1.sav", "new")
+		env.transport.agreed = map[string]Agreed{"": {Agreement: store.Agreement{Hash: old.ManifestHash(), Count: 1,
+			Since: []string{none.ManifestHash(), mustManifest(t, env.remoteDir).ManifestHash()}}}}
+
+		res, err := env.engine.SyncWithPeer(t.Context(), "game1", env.peer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasFile(env.remoteDir, "slot1.sav") {
+			t.Errorf("meant %v: the new save was deleted on the peer", meant)
+		}
+		if meant && (res.Status == "conflict" || !hasFile(env.localDir, "slot1.sav")) {
+			t.Errorf("the new save was not taken: %+v", res)
+		}
+	}
+}
+
 // This device went back to a save from before, and the peer is still at a
 // state on the way there from the one after it. The save record says the
 // peer's was made after the snapshot this device is at, as it was: the restore

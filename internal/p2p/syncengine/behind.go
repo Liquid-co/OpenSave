@@ -218,7 +218,13 @@ const (
 // other one, and it stands. Otherwise nobody can tell.
 func (e *Engine) whoIsBehind(ctx context.Context, gameID string, peer Peer, root, base string, local, remote delta.Manifest, answer ManifestResponse) sideBehind {
 	localHash, remoteHash := local.RootHash(delta.PrimaryRoot), remote.RootHash(delta.PrimaryRoot)
-	if base == "" || localHash == remoteHash || len(local.Files) == 0 || len(remote.Files) == 0 {
+	if base == "" || localHash == remoteHash {
+		return unknownBehind
+	}
+	// An empty folder is a state like any other only where it was emptied on
+	// purpose. The one that did it can have started a new save since, and a
+	// third device be at the empty one still.
+	if len(local.Files) == 0 && !e.DeletionConfirmed(gameID) || len(remote.Files) == 0 && !answer.DeletionConfirmed {
 		return unknownBehind
 	}
 	theirs := answer.Agreed[root]
