@@ -23,7 +23,8 @@ import (
 // notePutBack is the kind of peer note for that; the location's name follows
 // it. The value is where the states held ended when the save was emptied
 // (held_states.seq), a space, and the hash of what was put back, which is empty
-// while the files are still being put in place.
+// while the files are still being put in place, and where some of them are to
+// come from the other devices (AwaitPutBack).
 const notePutBack = "put_back:"
 
 // PuttingBack notes that a game's save is about to be put back, and returns
@@ -36,12 +37,54 @@ func (s *Store) PuttingBack(gameID string) (upTo int64, err error) {
 }
 
 func (s *Store) notePutBack(gameID, root string, upTo int64, hash string) error {
+	return s.noteForPeers(gameID, root, fmt.Sprintf("%d %s", upTo, hash), `DO UPDATE SET value = excluded.value`)
+}
+
+// noteForPeers writes the note for every paired device, or for those that have
+// synced the location, where it is not the main folder: one that does not have
+// it, or is reached over the relay, which carries the main folder only, never
+// settles it, and was given none of the game again.
+func (s *Store) noteForPeers(gameID, root, value, onConflict string) error {
 	if _, err := s.db.Exec(`INSERT INTO peer_notes (game_id, peer_id, kind, value) SELECT ?, id, ?, ? FROM peers WHERE `+gameIsTracked+`
-		ON CONFLICT (game_id, peer_id, kind) DO UPDATE SET value = excluded.value`,
-		gameID, notePutBack+root, fmt.Sprintf("%d %s", upTo, hash), gameID); err != nil {
+		AND (? = '' OR EXISTS (SELECT 1 FROM game_root_sync_state r WHERE r.game_id = ? AND r.root = ? AND r.peer_id = peers.id))
+		ON CONFLICT (game_id, peer_id, kind) `+onConflict,
+		gameID, notePutBack+root, value, gameID, root, gameID, root); err != nil {
 		return fmt.Errorf("note that %s was put back: %w", gameID, err)
 	}
 	return nil
+}
+
+// AwaitPutBack notes that files of a location that was put back are to come
+// from the other devices. Each is given it once it has been synced with: to one
+// that has such a file, the save here lacks it because it was deleted here.
+func (s *Store) AwaitPutBack(gameID, root string) error {
+	return s.noteForPeers(gameID, root, "0 ", `DO NOTHING`)
+}
+
+// PutBackGiven reports whether one of the paired devices that sync the game has
+// been synced with since its save was put back.
+func (s *Store) PutBackGiven(gameID string) bool {
+	var is bool
+	_ = s.db.Get(&is, `SELECT EXISTS (SELECT 1 FROM game_peer_sync_state g JOIN peers p ON p.id = g.peer_id
+		WHERE g.game_id = ? AND NOT EXISTS (SELECT 1 FROM peer_notes n
+			WHERE n.game_id = g.game_id AND n.peer_id = g.peer_id AND substr(n.kind, 1, ?) = ?))`,
+		gameID, len(notePutBack), notePutBack)
+	return is
+}
+
+// SettlePutBackElsewhere drops the notes about extra locations that are not to
+// be synced with the peer: those has says no of.
+func (s *Store) SettlePutBackElsewhere(gameID, peerID string, has func(root string) bool) {
+	var kinds []string
+	if err := s.db.Select(&kinds, `SELECT kind FROM peer_notes WHERE game_id = ? AND peer_id = ? AND substr(kind, 1, ?) = ?`,
+		gameID, peerID, len(notePutBack), notePutBack); err != nil {
+		return
+	}
+	for _, kind := range kinds {
+		if root := strings.TrimPrefix(kind, notePutBack); root != "" && !has(root) {
+			s.ClearPeerNote(gameID, peerID, kind)
+		}
+	}
 }
 
 // PutBackAt records what a location was put back at. The notes stay where this
@@ -93,9 +136,14 @@ func (s *Store) HeldAfterPutBack(gameID, peerID, root string, states ...string) 
 	return at, false
 }
 
-// AgreeOnPutBack makes the save that was put back what this device and a peer
-// start from. The note stays: nothing has been taken from the peer yet.
-func (s *Store) AgreeOnPutBack(gameID, peerID, root, hash string) error {
+// StartFrom makes a save what this device and a peer start from: the one put
+// back, or one a sync has found both to have held. A note about a save put back
+// stays, unlike with SetAgreedHashForRoot: nothing has been taken from the peer
+// yet.
+func (s *Store) StartFrom(gameID, peerID, root, hash string) error {
+	if !s.WithheldPutBack(gameID, peerID) {
+		return s.SetAgreedHashForRoot(gameID, peerID, root, hash)
+	}
 	if err := s.setAgreed(gameID, peerID, root, hash); err != nil {
 		return err
 	}

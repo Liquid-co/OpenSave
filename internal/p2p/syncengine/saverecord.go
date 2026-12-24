@@ -357,16 +357,14 @@ func snapshotMillis(snapID string) (int64, bool) {
 // for the reason the push proof gives (SyncWithPeer). generations is which
 // folder each location was in when the records were read.
 func (e *Engine) bankCarriedOn(gameID string, peer Peer, local, remote, base delta.Manifest, shared []sharedRoot, generations map[string]int64) (agreed string) {
-	_, held, err := e.Store.GetDeletionHold(gameID)
-	held = held || err != nil
-
+	held := e.puttingBackWith(gameID, peer.ID)
 	agreed = e.Store.GetAgreedHash(gameID, peer.ID)
 	if agreed != local.ManifestHash() && agreed != remote.ManifestHash() {
 		agreed = base.ManifestHash()
 		if !held {
 			e.persistLineage(gameID, peer.ID, base, base)
 		}
-		_ = e.Store.SetAgreedHash(gameID, peer.ID, agreed)
+		_ = e.Store.StartFrom(gameID, peer.ID, delta.PrimaryRoot, agreed)
 	}
 
 	rules := e.rulesFor(gameID)

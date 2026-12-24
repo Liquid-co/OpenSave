@@ -71,6 +71,15 @@ func isHeld(err error) bool {
 	return err != nil && strings.Contains(err.Error(), HeldMessage)
 }
 
+// puttingBackWith reports whether what this device has on record as shared with
+// the peer is to stay as it is, because the save was emptied here: held back, or
+// put back and not synced with that device since. "Put them back" takes the
+// files it lacks out of that record, so that they are fetched.
+func (e *Engine) puttingBackWith(gameID, peerID string) bool {
+	_, held, err := e.Store.GetDeletionHold(gameID)
+	return err != nil || held || e.Store.WithheldPutBack(gameID, peerID)
+}
+
 // emptiness is what a look at a game's save found.
 type emptiness struct {
 	// held is, for each save location that holds no files here, what it held
@@ -132,11 +141,12 @@ func (e *Engine) emptiedLocations(game store.Game) (x emptiness, err error) {
 		return x, nil // the usual case, answered without reading anything more
 	}
 
-	before, err := e.Store.SharedFiles(game.ID)
+	last := e.lastSavedFiles(game)
+	before, err := e.Store.SharedFilesOf(game.ID, last)
 	if err != nil {
 		return x, err
 	}
-	for name, files := range e.lastSavedFiles(game) {
+	for name, files := range last {
 		if before[name] == nil {
 			before[name] = map[string]struct{}{}
 		}
@@ -160,8 +170,11 @@ func (e *Engine) emptiedLocations(game store.Game) (x emptiness, err error) {
 	return x, nil
 }
 
-// lastSavedFiles is what the game's newest snapshot with any files held, by
-// save location: what its save was just before it was emptied.
+// lastSavedFiles is what the last snapshot of the game's save with any files
+// held, by save location: what its save was just before it was emptied. Not
+// the newest by date, which right after a sync is the copy kept of the save it
+// replaced (snapshot.SaveOf): files only that one had were waited for after
+// "put them back", from devices that had none of them.
 //
 // A location's files count only from a snapshot taken since it has had the
 // folder it has now. An older one's came from somewhere else — another
@@ -170,14 +183,11 @@ func (e *Engine) emptiedLocations(game store.Game) (x emptiness, err error) {
 // made a location just given its folder, empty until the files arrived, read
 // as emptied, and the game was held back instead of fetching them.
 func (e *Engine) lastSavedFiles(game store.Game) map[string]map[string]struct{} {
-	snaps, err := e.Store.ListSnapshots(game.ID, game.ActiveBranch) // newest first
-	if err != nil {
-		return nil
-	}
 	mappedSince := e.Store.FoldersSince(game.ID) // nil: every snapshot counts, as it did before this was recorded
-	for _, s := range snaps {
+	var out map[string]map[string]struct{}
+	_, _, _ = e.Snapshots.SaveOf(game.ID, game.ActiveBranch, func(s store.Snapshot) bool {
 		taken, known := snapshotTakenMs(s)
-		out := map[string]map[string]struct{}{}
+		out = map[string]map[string]struct{}{}
 		add := func(root, path string) {
 			if path == "" || strings.HasSuffix(path, "/") || dotted(path) {
 				return
@@ -201,11 +211,9 @@ func (e *Engine) lastSavedFiles(game store.Game) map[string]map[string]struct{} 
 				add(root, snapshot.ArchiveEntryRelPath(en.Name))
 			}
 		}
-		if len(out) > 0 {
-			return out
-		}
-	}
-	return nil
+		return len(out) > 0
+	})
+	return out
 }
 
 // snapshotTakenMs is when a snapshot was taken, from its timestamp or, failing
@@ -339,6 +347,15 @@ func (e *Engine) checkHold(gameID string, serving, settled bool) (held bool, err
 			e.holdChanged(gameID)
 			return false, nil
 		}
+		if hold.State == store.HoldFetching && len(x.held) == 0 && e.Store.PutBackGiven(gameID) {
+			// Another device has given what it has of them. The rest can come
+			// from the others, if any, and each of those is still shown nothing
+			// until it has been synced with (store/put_back.go).
+			_ = e.Store.ClearDeletionHold(gameID)
+			e.Log("info", fmt.Sprintf("%q is put back as far as the devices synced with have its files; syncing it as usual again", game.Name))
+			e.holdChanged(gameID)
+			return false, nil
+		}
 		return serving || hold.State == store.HoldAsking, nil
 
 	case len(x.held) > 0:
@@ -390,8 +407,11 @@ func (e *Engine) ConfirmHold(gameID string) error {
 // bring back is still on the other devices, and still recorded here as shared
 // and as deleted — which is what a sync from this side reads as "delete it
 // there". For those files both records go, so the other device's copy reads
-// as one this device has not got, and the next sync fetches it; until they
-// are all here, the other devices are still shown nothing (see CheckHold).
+// as one this device has not got, and the next sync fetches it. Until they
+// are all here, or one of the devices has given what it has of them, the other
+// devices are still shown nothing (see CheckHold); after that, each of them
+// until it has been synced with. A file can be on none of them, and waited for,
+// it kept every later change made here from the others for good.
 // Returns how many files are to be fetched.
 func (e *Engine) PutBack(gameID string) (fetching int, err error) {
 	// What is still missing is read from a save no sync is writing
@@ -429,6 +449,11 @@ func (e *Engine) PutBack(gameID string) (fetching int, err error) {
 			}
 		}
 		fetching += len(missing)
+		if len(missing) > 0 {
+			if err := e.Store.AwaitPutBack(gameID, root); err != nil {
+				return 0, err
+			}
+		}
 		if err := e.Store.ForgetSharedPaths(gameID, root, missing, x.presentDirs[root]); err != nil {
 			return 0, err
 		}

@@ -180,7 +180,7 @@ func (e *Engine) sincePutBack(gameID, gameName string, peer Peer, root, base str
 		}
 		e.Log("info", fmt.Sprintf("%s has a later save of %q than the one put back here — taking it", peer.Name, gameName))
 	}
-	if err := e.Store.AgreeOnPutBack(gameID, peer.ID, root, at); err != nil {
+	if err := e.Store.StartFrom(gameID, peer.ID, root, at); err != nil {
 		e.Log("warn", err.Error())
 	}
 	return at

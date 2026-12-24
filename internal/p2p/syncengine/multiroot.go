@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/opensave/opensave/internal/delta"
@@ -61,7 +62,7 @@ func (e *Engine) sharedRoots(gameID string, remoteData ManifestResponse) []share
 		}
 		whole := remoteData.unfiltered.Root(name)
 		out = append(out, sharedRoot{
-			root: syncRoot{Name: name, Path: path},
+			root:       syncRoot{Name: name, Path: path},
 			remote:     manifestOfRoot(remoteRoot),
 			unfiltered: delta.Manifest{Files: whole.Files, Dirs: whole.Dirs},
 		})
@@ -97,7 +98,12 @@ func manifestOfRoot(r delta.RootManifest) delta.Manifest {
 // count.
 func (e *Engine) syncExtraRoots(ctx context.Context, gameID string, game store.Game, peer Peer, remoteData ManifestResponse) bool {
 	agree := true
-	for _, sr := range e.sharedRoots(gameID, remoteData) {
+	shared := e.sharedRoots(gameID, remoteData)
+	e.Store.SettlePutBackElsewhere(gameID, peer.ID, func(root string) bool {
+		_, there := remoteData.RootMappedMs[root] // one it cannot read for the moment is still there
+		return there || slices.ContainsFunc(shared, func(sr sharedRoot) bool { return sr.root.Name == root })
+	})
+	for _, sr := range shared {
 		same, err := e.syncOneRoot(ctx, gameID, game, peer, sr, remoteData)
 		if err != nil {
 			e.Log("warn", fmt.Sprintf("could not sync the %q location of %q with %q: %v",
@@ -207,10 +213,10 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	if pushed := e.Store.GetPushedHashForRoot(gameID, peer.ID, sr.root.Name); pushed != "" {
 		if remoteHash := remote.RootHash(delta.PrimaryRoot); remoteHash == pushed &&
 			e.Store.GetAgreedHashForRoot(gameID, peer.ID, sr.root.Name) != remoteHash {
-			if _, held, err := e.Store.GetDeletionHold(gameID); err == nil && !held {
+			if !e.puttingBackWith(gameID, peer.ID) {
 				e.persistRootLineage(gameID, peer.ID, sr.root.Name, remote, remote)
 			}
-			_ = e.Store.SetAgreedHashForRoot(gameID, peer.ID, sr.root.Name, remoteHash)
+			_ = e.Store.StartFrom(gameID, peer.ID, sr.root.Name, remoteHash)
 		}
 	}
 

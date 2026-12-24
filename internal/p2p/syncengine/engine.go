@@ -934,10 +934,10 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// (TestEmptiedFolder_PutBackWithoutASnapshotFetchesThem on Linux CI).
 	if pushed := e.Store.GetPushedHash(gameID, peer.ID); pushed != "" {
 		if remoteHash := remoteData.Manifest.ManifestHash(); agreedHash != remoteHash && remoteHash == pushed {
-			if _, held, err := e.Store.GetDeletionHold(gameID); err == nil && !held {
+			if !e.puttingBackWith(gameID, peer.ID) {
 				e.persistLineage(gameID, peer.ID, remoteData.Manifest, remoteData.Manifest)
 			}
-			_ = e.Store.SetAgreedHash(gameID, peer.ID, remoteHash)
+			_ = e.Store.StartFrom(gameID, peer.ID, delta.PrimaryRoot, remoteHash)
 			agreedHash = remoteHash
 		}
 	}
@@ -956,10 +956,10 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// (ForgetServed): a re-tracked game no longer banks a state served before.
 	if remoteHash := remoteData.Manifest.ManifestHash(); agreedHash != remoteHash && !newFolder &&
 		e.servedUnderBase(gameID, peer.ID, unfilteredRemote.ManifestHash(), storedBase) {
-		if _, held, err := e.Store.GetDeletionHold(gameID); err == nil && !held {
+		if !e.puttingBackWith(gameID, peer.ID) {
 			e.persistLineage(gameID, peer.ID, remoteData.Manifest, remoteData.Manifest)
 		}
-		_ = e.Store.SetAgreedHash(gameID, peer.ID, remoteHash)
+		_ = e.Store.StartFrom(gameID, peer.ID, delta.PrimaryRoot, remoteHash)
 		agreedHash = remoteHash
 	}
 
@@ -986,10 +986,10 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 			if base == remoteData.Manifest.ManifestHash() {
 				shared, whose = remoteData.Manifest, "this device has held "+peer.Name+"'s save"
 			}
-			if _, held, err := e.Store.GetDeletionHold(gameID); err == nil && !held {
+			if !e.puttingBackWith(gameID, peer.ID) {
 				e.persistLineage(gameID, peer.ID, shared, shared)
 			}
-			_ = e.Store.SetAgreedHash(gameID, peer.ID, base)
+			_ = e.Store.StartFrom(gameID, peer.ID, delta.PrimaryRoot, base)
 			agreedHash = base
 			e.Log("info", fmt.Sprintf("first sync of %q with %q: %s before, so it is not asked which to keep", game.Name, peer.Name, whose))
 		}

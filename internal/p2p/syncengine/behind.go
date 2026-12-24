@@ -348,7 +348,7 @@ func (e *Engine) bankBehind(gameID string, peer Peer, root string, side sideBehi
 	if agreed == e.Store.GetAgreedHashForRoot(gameID, peer.ID, root) {
 		return agreed
 	}
-	if _, held, err := e.Store.GetDeletionHold(gameID); err == nil && !held {
+	if !e.puttingBackWith(gameID, peer.ID) {
 		if root == delta.PrimaryRoot {
 			e.persistLineage(gameID, peer.ID, shared, shared)
 		} else {
@@ -362,6 +362,6 @@ func (e *Engine) bankBehind(gameID string, peer Peer, root string, side sideBehi
 		e.noteHeldHash(gameID, root, agreed)
 		e.noteHeldHash(gameID, root, local.RootHash(delta.PrimaryRoot))
 	}
-	_ = e.Store.SetAgreedHashForRoot(gameID, peer.ID, root, agreed)
+	_ = e.Store.StartFrom(gameID, peer.ID, root, agreed)
 	return agreed
 }
