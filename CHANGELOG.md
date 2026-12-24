@@ -154,6 +154,15 @@ All notable changes to OpenSave are documented here. This project adheres to
   save is in use, and leaves it as it is.
 - **A sync puts a save in place whole.** Broken off half way, it could leave
   files of two different saves beside each other.
+- **A save is whole again after a crash.** When OpenSave was closed half way
+  through a restore, a switch of branch or a sync, by a crash or a power cut,
+  the save was left part old and part new. The next sync asked which save to
+  keep, or passed on as deleted the files a restore had not got round to. It
+  now puts the save back as it was as soon as it starts again, and Activity
+  says so.
+- **One answer to a question at a time.** Answered again in a second window or
+  in the terminal while the first answer was still being carried out, both
+  wrote into the save at once.
 - **A save made right after a sync is kept and sent.** One made in the moment
   the sync ended could go unnoticed until the next change.
 - **Three or more devices come to the same save.** A question answered on one
@@ -192,6 +201,10 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **The copy kept of a save from another device holds all of it.** It was made
   as soon as the main folder had arrived, before the game's other save
   locations, so going back to it put older files beside newer ones.
+- **An extra save location syncs as soon as it is added.** It waited for the
+  next change to the game's files.
+- **A game untracked on another device leaves its page.** The page stayed open
+  over a game that was no longer there. It now says what happened.
 - **An extra save location removed and added again under the same name starts
   afresh.** A late answer about the old folder could be taken for one about
   the new. (#140)
