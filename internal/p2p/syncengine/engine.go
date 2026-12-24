@@ -965,6 +965,11 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		}
 	}
 
+	if !aligned {
+		agreedHash = e.sincePutBack(gameID, game.Name, peer, delta.PrimaryRoot, agreedHash, localManifest, remoteData.Manifest,
+			remoteData.Agreed[delta.PrimaryRoot].Agreement) // putback.go
+	}
+
 	// Nothing agreed yet, and both hold a save: one of them may have held the
 	// other's before, which makes it a base like any other (heldstate.go). The
 	// record of shared files is what that state held, as for the push proof;

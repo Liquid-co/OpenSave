@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/opensave/opensave/internal/cloud"
@@ -139,6 +140,28 @@ func (d *Daemon) noteTakenFromCloud(gameID, snapID string, chain []string) {
 	}
 	if err := d.Store.SetCloudHead(rec); err != nil {
 		d.Log.Log("warn", fmt.Sprintf("cloud: could not record where %s came from: %v", snapID, err))
+	}
+}
+
+// noteAsItWas records that the save here is a snapshot again after its files
+// were lost, just restored; was is the record from before that. It is as old as
+// it was, and carries on from what it did. Recorded as put back from the
+// history, as of now, it went before a later save of another device's.
+func (d *Daemon) noteAsItWas(gameID, snapID string, was store.CloudHead) {
+	if was.Snapshot != snapID {
+		at := slices.Index(was.Chain, snapID)
+		d.noteTakenFromCloud(gameID, snapID, was.Chain[:at+1])
+		return
+	}
+	d.cloudRd.heads.Lock()
+	defer d.cloudRd.heads.Unlock()
+	rec, _, err := d.Store.GetCloudHead(gameID)
+	if err != nil || rec.Snapshot != snapID {
+		return
+	}
+	rec.Since, rec.Chain, rec.PutBack = was.Since, was.Chain, was.PutBack
+	if err := d.Store.SetCloudHead(rec); err != nil {
+		d.Log.Log("warn", fmt.Sprintf("could not record that %s is the save of %s as it was: %v", snapID, gameID, err))
 	}
 }
 

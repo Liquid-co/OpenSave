@@ -179,7 +179,14 @@ func (d *Daemon) AnswerEmptied(gameID, answer string) (EmptiedAnswer, error) {
 				out.NotWritten = len(report.NotWritten)
 				out.NotWrittenFiles = report.NotWritten
 			}
-			if _, err := d.Snapshots.Restore(gameID, snap.ID); err != nil {
+			was, _, _ := d.Store.GetCloudHead(gameID)
+			inPlace := d.P2P.Sync.PuttingBack(gameID) // the others can have a later one
+			_, err := d.Snapshots.Restore(gameID, snap.ID)
+			if err == nil {
+				d.noteAsItWas(gameID, snap.ID, was)
+			}
+			inPlace()
+			if err != nil {
 				return out, fmt.Errorf("could not put the files back from the snapshot of %s: %w", snap.Timestamp, err)
 			}
 			out.Restored = snap.ID

@@ -1,6 +1,8 @@
 package e2e
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -183,6 +185,119 @@ func TestEmptiedFolder_PutBackTheSaveThatArrived(t *testing.T) {
 		if got := d.ReadSave("slot1.sav"); got != "played on, on the other device" {
 			t.Errorf("%s has %q", name, got)
 		}
+	}
+}
+
+// spoilNewest marks a device's newest snapshots as unreadable, until the one
+// left on top holds slot1.sav as want.
+func spoilNewest(t *testing.T, d *testutil.TestDaemon, gameID, want string) {
+	t.Helper()
+	snaps, err := d.Daemon.Store.ListSnapshots(gameID, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range snaps {
+		files, err := d.Daemon.Store.SnapshotRootFiles(s.ID, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sum := sha256.Sum256([]byte(want)); files["slot1.sav"] == hex.EncodeToString(sum[:]) {
+			continue
+		}
+		if err := d.Daemon.Store.SetSnapshotCheck(s.ID, time.Now().UnixMilli(), "damaged for this test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// emptiedAfterAnUnkeptSave has every device hold a save that A can not put
+// back, with a file more and a file less than the one it can, and A's emptied.
+func emptiedAfterAnUnkeptSave(t *testing.T, gameID string, a *testutil.TestDaemon, others ...*testutil.TestDaemon) {
+	t.Helper()
+	all := append([]*testutil.TestDaemon{a}, others...)
+	has := func(d *testutil.TestDaemon) bool {
+		_, err := os.Stat(filepath.Join(d.SaveDir, "profile", "user.cfg"))
+		return d.ReadSave("slot1.sav") == "the last one" && d.ReadSave("slot3.sav") == "new in it" && os.IsNotExist(err)
+	}
+	if err := os.Remove(filepath.Join(a.SaveDir, "profile", "user.cfg")); err != nil {
+		t.Fatal(err)
+	}
+	a.WriteSave("slot3.sav", "new in it")
+	a.WriteSave("slot1.sav", "the last one")
+	for _, d := range others {
+		if !testutil.WaitFor(40*time.Second, func() bool { return has(d) }) {
+			t.Fatal("waited for the last save to reach the others")
+		}
+	}
+	testutil.SettleSync(t, gameID, all...)
+	spoilNewest(t, a, gameID, emptiedSave["slot1.sav"])
+	emptyFolder(t, a.SaveDir)
+	if !testutil.WaitFor(30*time.Second, func() bool { return emptiedState(t, a, gameID) != nil }) {
+		t.Fatal("waited for the emptied save to be asked about")
+	}
+}
+
+// What can be put back here is older than what the other devices have: the save
+// was emptied before a snapshot of the last one was made, say. The later one
+// comes from them. It read as this device's next change, and they all gave up
+// the last save for it.
+func TestEmptiedFolder_PutBackOlderThanTheOthersHave(t *testing.T) {
+	devices, gameID := manyDevices(t, "Emptied Before A Snapshot Game", 3)
+	a, b, c := devices[0], devices[1], devices[2]
+	for rel, body := range emptiedSave {
+		a.WriteSave(rel, body)
+	}
+	if !testutil.WaitFor(40*time.Second, func() bool {
+		return b.ReadSave("profile/user.cfg") == "settings" && c.ReadSave("profile/user.cfg") == "settings"
+	}) {
+		t.Fatal("waited for the first save to reach the others")
+	}
+	testutil.SettleSync(t, gameID, a, b, c)
+	emptiedAfterAnUnkeptSave(t, gameID, a, b, c)
+	a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, nil)
+	all := map[string]*testutil.TestDaemon{"the emptied device": a, "the second device": b, "the third device": c}
+	testutil.WaitFor(20*time.Second, func() bool { return a.ReadSave("slot1.sav") == "the last one" })
+	syncBothWays(t, gameID, a, b)
+	syncBothWays(t, gameID, a, c)
+	for name, d := range all {
+		if got := d.ReadSave("slot1.sav"); got != "the last one" {
+			t.Errorf("%s has %q", name, got)
+		}
+		if got := d.ReadSave("slot3.sav"); got != "new in it" {
+			t.Errorf("%s has %q as slot3.sav", name, got)
+		}
+		if _, err := os.Stat(filepath.Join(d.SaveDir, "profile", "user.cfg")); err == nil {
+			t.Errorf("%s has a file again that was deleted before", name)
+		}
+		if hasConflict(d, gameID) {
+			t.Errorf("%s asks which save to keep", name)
+		}
+	}
+	// And the next one goes out from here as always.
+	a.WriteSave("slot1.sav", "played on")
+	for name, d := range all {
+		if !testutil.WaitFor(40*time.Second, func() bool { return d.ReadSave("slot1.sav") == "played on" }) {
+			t.Errorf("%s has %q after it was played on", name, d.ReadSave("slot1.sav"))
+		}
+	}
+}
+
+// The same with the other device away, and the older save played on before it
+// is back: the two have parted, and somebody is asked.
+func TestEmptiedFolder_PutBackOlderAndPlayedOn(t *testing.T) {
+	a, b, gameID := pairAndTrack(t, "Emptied And Played On Game", emptiedSave)
+	testutil.SettleSync(t, gameID, a, b)
+	emptiedAfterAnUnkeptSave(t, gameID, a, b)
+	b.API(http.MethodPost, "/api/sync/pause", map[string]any{"untilRestart": true}, nil)
+	a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, nil)
+	a.WriteSave("slot1.sav", "played on from the older one")
+	time.Sleep(4 * time.Second)
+	b.API(http.MethodPost, "/api/sync/resume", nil, nil)
+	if !testutil.WaitFor(40*time.Second, func() bool { return hasConflict(a, gameID) || hasConflict(b, gameID) }) {
+		t.Errorf("nobody was asked: %q here, %q there", a.ReadSave("slot1.sav"), b.ReadSave("slot1.sav"))
+	}
+	if got := b.ReadSave("slot1.sav"); got != "the last one" {
+		t.Errorf("the other device has %q before anybody answered", got)
 	}
 }
 

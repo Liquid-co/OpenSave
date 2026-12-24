@@ -1,6 +1,7 @@
 package syncengine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -202,6 +203,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 		}
 	}
 
+	putBack := e.sincePutBack(gameID, game.Name, peer, sr.root.Name, "", local, remote, remoteData.Agreed[sr.root.Name].Agreement) // putback.go
 	fileList, dirList, err := e.Store.GetSyncStateForRoot(gameID, peer.ID, sr.root.Name)
 	if err != nil {
 		return false, err
@@ -231,6 +233,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 			base = remote.RootHash(delta.PrimaryRoot)
 		}
 	}
+	base = cmp.Or(putBack, base)
 	// As for the main folder: a copy taken from a third device (behind.go).
 	judged := e.unchangedButForPeerDeletions(gameID, peer.ID, sr.root.Name, local, base)
 	lastSyncMs := e.lastSyncMsOf(gameID, peer.ID, sr.root.Name)

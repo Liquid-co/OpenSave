@@ -798,13 +798,14 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	e.Sync.TakeAutoSync(game.ID, provenPeer, query.AutoSync) // autosync.go
 	if e.holdingBack(game) {
+		e.settleNewFolder(game.ID) // files put back can be on this very device
 		jsonError(w, http.StatusNotFound, syncengine.HeldMessage)
 		return
 	}
 	// In another folder than the one the asker knows (syncengine/newfolder.go).
-	if e.Sync.WithholdFrom(game.ID, askingPeer, query.NewFolders) {
+	if why := e.Sync.WithholdFrom(game.ID, askingPeer, query.NewFolders); why != "" {
 		e.settleNewFolder(game.ID)
-		jsonError(w, http.StatusNotFound, syncengine.NewFolderMessage)
+		jsonError(w, http.StatusNotFound, why)
 		return
 	}
 	// Being played here: synced when the session ends (syncengine/playing.go).
@@ -1247,8 +1248,9 @@ func (e *Engine) handleSyncTrigger(w http.ResponseWriter, r *http.Request) {
 }
 
 // settleNewFolder has this device sync a game whose save it has just withheld
-// from a peer, in another folder as it is now (syncengine/newfolder.go): that
-// sync is what settles it, and the peer has nothing until it has run.
+// from a peer, in another folder as it is now (syncengine/newfolder.go), or
+// put back after it was emptied (syncengine/putback.go): that sync is what
+// settles it, and the peer has nothing until it has run.
 //
 // Once in a while, not at every request. A sync here ends by telling the peer
 // that the main save is the same, which has the peer read the game again: with
@@ -1275,7 +1277,7 @@ func (e *Engine) settleNewFolder(gameID string) {
 			}
 		}
 		if err != nil {
-			e.Log("warn", fmt.Sprintf("settling the new save folder of %s: %v", gameID, err))
+			e.Log("warn", fmt.Sprintf("settling what is held back of %s: %v", gameID, err))
 		}
 	})
 }

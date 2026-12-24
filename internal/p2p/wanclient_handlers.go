@@ -733,11 +733,12 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 	}
 	w.engine.Sync.TakeAutoSync(game.ID, peerID, query.AutoSync) // autosync.go
 	if w.engine.holdingBack(game) {
+		w.engine.settleNewFolder(game.ID)
 		return 404, map[string]string{"error": syncengine.HeldMessage}
 	}
-	if w.engine.Sync.WithholdFrom(game.ID, peerID, query.NewFolders) {
+	if why := w.engine.Sync.WithholdFrom(game.ID, peerID, query.NewFolders); why != "" {
 		w.engine.settleNewFolder(game.ID)
-		return 404, map[string]string{"error": syncengine.NewFolderMessage}
+		return 404, map[string]string{"error": why}
 	}
 	if w.engine.Sync.PlayingHere(game.ID) {
 		return 503, map[string]string{"error": syncengine.PlayingMessage}

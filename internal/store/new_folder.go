@@ -58,10 +58,13 @@ func (s *Store) NewFolders(gameID, peerID string) []string {
 
 // SettleNewFolder says a location's new folder has been settled with a peer:
 // what it holds has been compared with the peer's save, and either the two are
-// the same or the peer is about to be given what it lacks.
+// the same or the peer is about to be given what it lacks. So has a save that
+// was put back in it (put_back.go).
 func (s *Store) SettleNewFolder(gameID, peerID, root string) {
-	if s.NewFolder(gameID, peerID, root) {
-		s.ClearPeerNote(gameID, peerID, noteNewFolder+root)
+	for _, kind := range []string{noteNewFolder, notePutBack} {
+		if s.PeerNote(gameID, peerID, kind+root) != "" {
+			s.ClearPeerNote(gameID, peerID, kind+root)
+		}
 	}
 }
 

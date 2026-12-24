@@ -35,8 +35,16 @@ func (s *Store) GetAgreedHashForRoot(gameID, peerID, root string) string {
 // SetAgreedHashForRoot records a convergence for one location, clearing that
 // location's outstanding pushed hash for the reason SetAgreedHash explains.
 func (s *Store) SetAgreedHashForRoot(gameID, peerID, root, hash string) error {
+	if err := s.setAgreed(gameID, peerID, root, hash); err != nil {
+		return err
+	}
+	s.settleAgreed(gameID, peerID, root, hash)
+	return nil
+}
+
+func (s *Store) setAgreed(gameID, peerID, root, hash string) error {
 	if root == "" {
-		return s.SetAgreedHash(gameID, peerID, hash)
+		return s.setMainAgreed(gameID, peerID, hash)
 	}
 	_, err := s.db.Exec(`
 		INSERT INTO game_root_sync_state (game_id, peer_id, root, agreed_hash)
@@ -48,7 +56,6 @@ func (s *Store) SetAgreedHashForRoot(gameID, peerID, root, hash string) error {
 	if err != nil {
 		return fmt.Errorf("set agreed hash %s/%s/%s: %w", gameID, peerID, root, err)
 	}
-	s.settleAgreed(gameID, peerID, root, hash)
 	return nil
 }
 

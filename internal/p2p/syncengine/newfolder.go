@@ -32,11 +32,18 @@ func isNewFolder(err error) bool {
 	return err != nil && strings.Contains(err.Error(), NewFolderMessage)
 }
 
-// WithholdFrom reports whether a manifest request for the game from a peer is
-// to be turned away, its main save folder being another one now. theirs is
-// ManifestQuery.NewFolders.
-func (e *Engine) WithholdFrom(gameID, peerID string, theirs []string) bool {
-	return e.Store.NewFolder(gameID, peerID, delta.PrimaryRoot) && !slices.Contains(theirs, delta.PrimaryRoot)
+// WithholdFrom is what to answer a manifest request for the game from a peer
+// that is to be turned away, and "" where it is not. Its main save folder is
+// another one now, or the save in it was put back and the peer can have a later
+// one (putback.go). theirs is ManifestQuery.NewFolders.
+func (e *Engine) WithholdFrom(gameID, peerID string, theirs []string) string {
+	switch {
+	case e.Store.NewFolder(gameID, peerID, delta.PrimaryRoot) && !slices.Contains(theirs, delta.PrimaryRoot):
+		return NewFolderMessage
+	case e.Store.WithheldPutBack(gameID, peerID):
+		return HeldMessage
+	}
+	return ""
 }
 
 // WithoutNewFolders is a manifest to serve a peer, without the locations that

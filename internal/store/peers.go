@@ -323,6 +323,10 @@ func (s *Store) GetAgreedHash(gameID, peerID string) string {
 // backwards onto it, silently discarding the newer agreement and pushing over
 // the peer's copy instead of raising a conflict.
 func (s *Store) SetAgreedHash(gameID, peerID, hash string) error {
+	return s.SetAgreedHashForRoot(gameID, peerID, "", hash)
+}
+
+func (s *Store) setMainAgreed(gameID, peerID, hash string) error {
 	_, err := s.db.Exec(`
 		INSERT INTO game_peer_sync_state (game_id, peer_id, last_synced_files, last_synced_dirs, agreed_hash)
 		SELECT ?, ?, '[]', '[]', ? WHERE `+gameIsTracked+`
@@ -333,7 +337,6 @@ func (s *Store) SetAgreedHash(gameID, peerID, hash string) error {
 	if err != nil {
 		return fmt.Errorf("set agreed hash %s/%s: %w", gameID, peerID, err)
 	}
-	s.settleAgreed(gameID, peerID, "", hash)
 	return nil
 }
 

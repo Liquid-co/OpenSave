@@ -99,7 +99,7 @@ func TestNewFolder_OnlyTheNewOneIsWithheld(t *testing.T) {
 	}
 	m := delta.Manifest{Extra: map[string]delta.RootManifest{"config": {}, "mods": {}}}
 	id := env.peer.ID
-	if env.engine.WithholdFrom("game1", id, nil) {
+	if env.engine.WithholdFrom("game1", id, nil) != "" {
 		t.Error("the main save is withheld for another location's folder")
 	}
 	out, whole := env.engine.WithoutNewFolders("game1", id, nil, m)
@@ -117,7 +117,7 @@ func TestNewFolder_OnlyTheNewOneIsWithheld(t *testing.T) {
 		t.Error("withheld from a peer with nothing left to misread it against")
 	}
 	anotherFolder(t, env)
-	if !env.engine.WithholdFrom("game1", id, []string{"config"}) || env.engine.WithholdFrom("game1", id, []string{""}) {
+	if env.engine.WithholdFrom("game1", id, []string{"config"}) == "" || env.engine.WithholdFrom("game1", id, []string{""}) != "" {
 		t.Error("the main save goes by the main folder alone")
 	}
 }

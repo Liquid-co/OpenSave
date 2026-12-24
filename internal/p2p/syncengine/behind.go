@@ -174,6 +174,7 @@ func (e *Engine) noteTaken(gameID, root, base string, remote delta.Manifest, ans
 		e.noteHeldHash(gameID, root, hash)
 	}
 	e.noteHeld(gameID, root, remote)
+	e.Store.PutBackIsOver(gameID, root, remote.RootHash(delta.PrimaryRoot))
 }
 
 // noteLeavesPeerAt records the state a peer is left in by the deletions it is
