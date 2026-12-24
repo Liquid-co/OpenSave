@@ -14,6 +14,11 @@
   // a label in place, which takes no clicks. Clicking a day's snapshots opens
   // the newest in History; a branch mark, Branches.
   //
+  // It can be put away, for every game at once: here or in the ⋯ menu. One
+  // line of it stays, to bring it back by. Until somebody chooses, it is away
+  // where the save has been on more than three devices, a lane each
+  // (lib/timelineshown.js).
+  //
   // Motion: the bars grow along their lane and the dots pop into place, left
   // to right, as the page arrives. None of it starts invisible.
   import { createEventDispatcher, onDestroy } from 'svelte';
@@ -24,6 +29,9 @@
   import { t, dateLocale } from '../../lib/i18n.js';
   import ArrowDown from 'lucide-svelte/icons/arrow-down';
   import GitBranch from 'lucide-svelte/icons/git-branch';
+  import ChevronDown from 'lucide-svelte/icons/chevron-down';
+  import { collapse } from '../../lib/motion.js';
+  import { showsTimeline, timelineChoice } from '../../lib/timelineshown.js';
 
   export let game;
   /** Activity's items for this game (play sessions with their device). */
@@ -32,6 +40,12 @@
   export let here = '';
   /** Device name to colour slot (activityview.deviceSlots). */
   export let slots = new Map();
+  /** Whether the items have come. Before that, every paired device may be in
+   *  them: `paired` is how many there are. */
+  export let known = true;
+  export let paired = 0;
+  /** Out: whether it is shown (bind it). */
+  export let shown = true;
   const dispatch = createEventDispatcher();
 
   // The window moves with the clock, a little.
@@ -41,6 +55,7 @@
   $: win = timelineWindow(now, 14);
   $: days = win.dayStarts.length;
   $: lanes = laneMarks(playByDay(items, game.id, here, win));
+  $: shown = showsTimeline($timelineChoice, known ? lanes.length : paired + 1);
   $: marks = lanes.flatMap((l) => l.marks);
   $: snapDays = snapshotsByDay(game, win);
   $: branchDays = branchMarks(game, win).reduce((m, b) => m.set(b.day, [...(m.get(b.day) ?? []), b]), new Map());
@@ -90,12 +105,12 @@
   $: side = !hover ? '' : hover.x < 0.15 ? 'start' : hover.x > 0.85 ? 'end' : 'mid';
 </script>
 
-<section class="timeline" aria-labelledby="tl-title">
+<section class="timeline" class:away={!shown} aria-labelledby="tl-title">
   <div class="head">
     <h2 id="tl-title">{$t('game.timeline.title')}</h2>
     <span class="cap">{$t('game.timeline.span')}</span>
     <span class="grow"></span>
-    <div class="key">
+    <div class="key" hidden={!shown}>
       {#if marks.some((m) => m.kind !== 'came')}<span><i class="len"></i>{$t('activity.event.played')}</span>{/if}
       {#if marks.some((m) => m.kind === 'came')}<span><ArrowDown size={13} />{$t('game.timeline.cameOver')}</span>{/if}
       {#each KINDS as [k, key]}
@@ -103,76 +118,83 @@
       {/each}
       {#if branchDays.size}<span class="branch-key"><GitBranch size={13} />{$t('game.timeline.newBranch')}</span>{/if}
     </div>
+    <button class="btn small ghost turn" aria-expanded={shown} aria-label={$t(shown ? 'game.timeline.hideLong' : 'game.timeline.showLong')} on:click={() => timelineChoice.set(!shown)}
+      >{$t(shown ? 'game.timeline.hide' : 'game.timeline.show')}<ChevronDown size={14} /></button
+    >
   </div>
 
-  <div class="grid" role="group" aria-label={$t('game.timeline.aria')} style="--days: {days}">
-    <div class="names">
-      {#each lanes as l (l.device)}
-        <div><i class="device" style="background: {colour(l.device)}"></i><span title={l.device}>{name(l)}</span></div>
-      {/each}
-      <div><span>{$t('game.timeline.snapshots')}</span></div>
-    </div>
-    <div class="lanes">
-      <span class="now" aria-hidden="true"></span>
-      {#each lanes as l, li (l.device)}
-        <div class="lane" style="--c: {colour(l.device)}">
-          {#each l.marks as m (m.kind + m.day)}
-            <span
-              class={m.kind}
-              role="img"
-              aria-label={markTip(l, m)}
-              style="--x: {m.x * 100}; --f: {m.share ?? 0}; --d: {m.day}"
-              on:mouseenter={() => show(li, m.x, markTip(l, m))}
-              on:mouseleave={hide}>{#if m.kind === 'came'}<ArrowDown size={11} strokeWidth={2.6} />{/if}</span
-            >
+  {#if shown}
+    <div class="body" transition:collapse>
+      <div class="grid" role="group" aria-label={$t('game.timeline.aria')} style="--days: {days}">
+        <div class="names">
+          {#each lanes as l (l.device)}
+            <div><i class="device" style="background: {colour(l.device)}"></i><span title={l.device}>{name(l)}</span></div>
           {/each}
-          {#if hover?.row === li}<span class="tip {side}" style="--x: {hover.x * 100}">{hover.text}</span>{/if}
+          <div><span>{$t('game.timeline.snapshots')}</span></div>
         </div>
-      {/each}
-      <div class="lane">
-        {#each snapDays as list, i}
-          {#if list.length || branchDays.has(i)}
-            {@const x = (i + 0.5) / days}
-            <span class="day" style="--i: {i}">
-              {#if list.length}
-                {@const { dots, more } = dotsOf(list, kindOf)}
-                <button
-                  class="dots"
-                  aria-label={snapTip(list, i)}
-                  on:click={() => dispatch('snapshot', list[list.length - 1].snap.id)}
-                  on:mouseenter={() => show('snaps', x, snapTip(list, i))}
-                  on:mouseleave={hide}
-                  on:focus={() => show('snaps', x, snapTip(list, i))}
-                  on:blur={hide}
-                >
-                  {#each dots as m, mi (m.snap.id)}<i class="dot k-{kindOf(m.snap)}" style="--d: {i + mi}"></i>{/each}
-                  {#if more}<b>+{more}</b>{/if}
-                </button>
-              {/if}
-              {#each branchDays.get(i) ?? [] as b (b.name)}
-                <button
-                  class="branch"
-                  aria-label={$t('game.timeline.branchTip', { name: b.name })}
-                  on:click={() => dispatch('branches')}
-                  on:mouseenter={() => show('snaps', x, $t('game.timeline.branchTip', { name: b.name }))}
-                  on:mouseleave={hide}
-                  on:focus={() => show('snaps', x, $t('game.timeline.branchTip', { name: b.name }))}
-                  on:blur={hide}><GitBranch size={11} /></button
+        <div class="lanes">
+          <span class="now" aria-hidden="true"></span>
+          {#each lanes as l, li (l.device)}
+            <div class="lane" style="--c: {colour(l.device)}">
+              {#each l.marks as m (m.kind + m.day)}
+                <span
+                  class={m.kind}
+                  role="img"
+                  aria-label={markTip(l, m)}
+                  style="--x: {m.x * 100}; --f: {m.share ?? 0}; --d: {m.day}"
+                  on:mouseenter={() => show(li, m.x, markTip(l, m))}
+                  on:mouseleave={hide}>{#if m.kind === 'came'}<ArrowDown size={11} strokeWidth={2.6} />{/if}</span
                 >
               {/each}
-            </span>
-          {/if}
-        {/each}
-        {#if hover?.row === 'snaps'}<span class="tip {side}" style="--x: {hover.x * 100}">{hover.text}</span>{/if}
+              {#if hover?.row === li}<span class="tip {side}" style="--x: {hover.x * 100}">{hover.text}</span>{/if}
+            </div>
+          {/each}
+          <div class="lane">
+            {#each snapDays as list, i}
+              {#if list.length || branchDays.has(i)}
+                {@const x = (i + 0.5) / days}
+                <span class="day" style="--i: {i}">
+                  {#if list.length}
+                    {@const { dots, more } = dotsOf(list, kindOf)}
+                    <button
+                      class="dots"
+                      aria-label={snapTip(list, i)}
+                      on:click={() => dispatch('snapshot', list[list.length - 1].snap.id)}
+                      on:mouseenter={() => show('snaps', x, snapTip(list, i))}
+                      on:mouseleave={hide}
+                      on:focus={() => show('snaps', x, snapTip(list, i))}
+                      on:blur={hide}
+                    >
+                      {#each dots as m, mi (m.snap.id)}<i class="dot k-{kindOf(m.snap)}" style="--d: {i + mi}"></i>{/each}
+                      {#if more}<b>+{more}</b>{/if}
+                    </button>
+                  {/if}
+                  {#each branchDays.get(i) ?? [] as b (b.name)}
+                    <button
+                      class="branch"
+                      aria-label={$t('game.timeline.branchTip', { name: b.name })}
+                      on:click={() => dispatch('branches')}
+                      on:mouseenter={() => show('snaps', x, $t('game.timeline.branchTip', { name: b.name }))}
+                      on:mouseleave={hide}
+                      on:focus={() => show('snaps', x, $t('game.timeline.branchTip', { name: b.name }))}
+                      on:blur={hide}><GitBranch size={11} /></button
+                    >
+                  {/each}
+                </span>
+              {/if}
+            {/each}
+            {#if hover?.row === 'snaps'}<span class="tip {side}" style="--x: {hover.x * 100}">{hover.text}</span>{/if}
+          </div>
+          <div class="dates">
+            {#each win.dayStarts as ms, i}
+              <span class:busy={busy.has(i)} class:today={i === days - 1} style="--i: {i}">{dayLabel(ms, i)}</span>
+            {/each}
+          </div>
+        </div>
       </div>
-      <div class="dates">
-        {#each win.dayStarts as ms, i}
-          <span class:busy={busy.has(i)} class:today={i === days - 1} style="--i: {i}">{dayLabel(ms, i)}</span>
-        {/each}
-      </div>
+      {#if empty}<p class="none">{$t('game.timeline.empty')}</p>{/if}
     </div>
-  </div>
-  {#if empty}<p class="none">{$t('game.timeline.empty')}</p>{/if}
+  {/if}
 </section>
 
 <style>
@@ -188,6 +210,26 @@
   }
   :global([data-theme='light']) .timeline {
     border-color: var(--border);
+  }
+  .timeline.away {
+    padding-bottom: 12px;
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .key[hidden] {
+    display: none;
+  }
+  .turn {
+    margin: -4px -8px -4px 0;
+  }
+  .turn :global(svg) {
+    transition: transform 0.2s;
+  }
+  .turn[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
   }
   .head {
     display: flex;

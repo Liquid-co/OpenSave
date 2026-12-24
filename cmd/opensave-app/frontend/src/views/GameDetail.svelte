@@ -165,6 +165,7 @@
 
   // ── What Activity knows of it: its sessions on every device ──
   let report = null;
+  let timelineShown = true;
   async function readReport(id) {
     try {
       const r = await api.get(`/api/activity?game=${encodeURIComponent(id)}&limit=500`);
@@ -216,7 +217,7 @@
   <div class="game" style={vars}>
     <LibraryBackdrop {game} height={560} />
     {#key params.gameId}
-      <GameHero {game} {runner} {played} renameRequest={params.rename} on:tab={(e) => pickTab(e.detail)} on:snapshot={takeSnapshot} />
+      <GameHero {game} {runner} {played} {timelineShown} renameRequest={params.rename} on:tab={(e) => pickTab(e.detail)} on:snapshot={takeSnapshot} />
 
       <div class="timeline-wrap">
         <SaveTimeline
@@ -224,6 +225,9 @@
           items={report?.items ?? []}
           {here}
           {slots}
+          known={!!report}
+          paired={Object.keys($peers).length}
+          bind:shown={timelineShown}
           on:snapshot={(e) => {
             pickTab('history');
             focusSnap = { id: e.detail };

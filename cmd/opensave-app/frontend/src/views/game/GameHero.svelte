@@ -53,9 +53,13 @@
   import RectangleHorizontal from 'lucide-svelte/icons/rectangle-horizontal';
   import RectangleVertical from 'lucide-svelte/icons/rectangle-vertical';
   import Trash2 from 'lucide-svelte/icons/trash-2';
+  import ChartGantt from 'lucide-svelte/icons/chart-gantt';
+  import { timelineChoice } from '../../lib/timelineshown.js';
   import { stillAsking } from '../../lib/notifications.js';
 
   export let game;
+  /** Whether the page shows where the save has been (SaveTimeline). */
+  export let timelineShown = true;
   // Where the button at the top goes: the page this game was opened from.
   $: backTo = backFrom($trail, $view, $games);
   /** The page's shared runner (see lib/runner.js). */
@@ -194,6 +198,7 @@
     shape === 'wide'
       ? { label: $t('game.hero.showTall'), hint: $t('game.hero.coverEverywhere'), icon: RectangleVertical, run: () => setShape('tall') }
       : { label: $t('game.hero.showWide'), hint: $t('game.hero.coverEverywhere'), icon: RectangleHorizontal, run: () => setShape('wide') },
+    { label: $t(timelineShown ? 'game.timeline.hideLong' : 'game.timeline.showLong'), hint: $t('game.timeline.everyGame'), icon: ChartGantt, run: () => timelineChoice.set(!timelineShown) },
     null,
     { label: $t('game.hero.settings'), icon: SlidersHorizontal, run: () => dispatch('tab', 'settings') },
     null,
