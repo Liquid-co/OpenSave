@@ -28,6 +28,13 @@ func (w *WanClient) handleMessage(ctx context.Context, msg RelayMessage) {
 		return
 	}
 
+	if msg.Type == "bye" {
+		if msg.From != "" && msg.From != localID {
+			w.peerLeft(msg)
+		}
+		return
+	}
+
 	// Presence tracking for any message carrying a sender.
 	if msg.From != "" && msg.From != localID {
 		w.trackPresence(msg)
@@ -280,24 +287,52 @@ func (w *WanClient) peerRestarted(msg RelayMessage) bool {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	was := w.runs[msg.From]
-	if was.id == msg.Run || was.id != "" && time.Since(was.at) < peerRestartsApart {
+	was, known := w.runs[msg.From]
+	if !known {
+		was.id = w.discovered[msg.From].run // seen in the room before it was paired
+	}
+	if known && was.id == msg.Run || was.id != "" && time.Since(was.at) < peerRestartsApart {
 		return false
 	}
 	if w.runs == nil {
 		w.runs = map[string]peerRun{}
 	}
 	w.runs[msg.From] = peerRun{msg.Run, time.Now()}
-	if was.id == "" {
+	if was.id == "" || was.id == msg.Run {
 		return false
 	}
+	w.giveUpOnLocked(msg.From)
+	return true
+}
+
+// giveUpOnLocked ends the wait for what a peer was asked and will not answer.
+func (w *WanClient) giveUpOnLocked(peerID string) {
 	for id, pr := range w.pending {
-		if pr.peerID == msg.From && pr.gone != nil {
+		if pr.peerID == peerID && pr.gone != nil {
 			close(pr.gone)
 			delete(w.pending, id)
 		}
 	}
-	return true
+}
+
+// peerLeft takes a device's word that it is closing (sayBye): it is offline
+// now, and what it was asked is given up on. One that restarted says it as the
+// run before, and that can arrive after it is back.
+func (w *WanClient) peerLeft(msg RelayMessage) {
+	w.mu.Lock()
+	if run, known := w.runs[msg.From]; known && run.id != msg.Run {
+		w.mu.Unlock()
+		return
+	}
+	w.giveUpOnLocked(msg.From)
+	delete(w.discovered, msg.From)
+	w.mu.Unlock()
+
+	if peer, err := w.engine.Store.GetPeer(msg.From); err == nil && peer.Address == "relay" && peer.Status != "offline" {
+		peer.Status = "offline"
+		_ = w.engine.Store.UpdatePeer(peer)
+	}
+	w.engine.notifyPeerUpdate()
 }
 
 // warnIfStalePairing explains the one failure this protocol cannot repair on
@@ -348,7 +383,7 @@ func (w *WanClient) recordDiscovered(msg RelayMessage) {
 		ID: msg.From, DeviceName: msg.DeviceName,
 		DeviceType: orDefault(msg.DeviceType, "desktop"),
 		Address:    "relay", Port: msg.Port, IsWan: true,
-		LastSeen: time.Now().UnixMilli(),
+		LastSeen: time.Now().UnixMilli(), run: msg.Run,
 	}
 	w.mu.Unlock()
 	if !existed {

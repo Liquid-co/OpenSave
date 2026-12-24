@@ -137,6 +137,8 @@ type WanPeer struct {
 	Port       int    `json:"port"`
 	IsWan      bool   `json:"isWan"`
 	LastSeen   int64  `json:"lastSeen"`
+
+	run string // its RelayMessage.Run
 }
 
 // WanClient maintains the relay room connection: presence, discovery,
@@ -248,6 +250,7 @@ func (w *WanClient) Connect() {
 
 // Disconnect closes the relay connection and marks WAN peers offline.
 func (w *WanClient) Disconnect() {
+	w.sayBye()
 	w.mu.Lock()
 	w.stopped = true
 	w.generation++
@@ -272,6 +275,28 @@ func (w *WanClient) Disconnect() {
 
 	w.markWanPeersOffline()
 	w.engine.notifyPeerUpdate()
+}
+
+// byeTimeout is how long closing waits for the goodbye to go out.
+const byeTimeout = time.Second
+
+// sayBye tells the room that this device is leaving it. The relay does not, and
+// the others found out by its silence, twenty seconds later. Whatever they
+// asked it meanwhile was waited for in full (peerLeft).
+func (w *WanClient) sayBye() {
+	w.mu.Lock()
+	conn := w.conn
+	w.mu.Unlock()
+	if conn == nil {
+		return
+	}
+	raw, err := json.Marshal(RelayMessage{Type: "bye", From: w.localPeerID(), Run: w.runID})
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), byeTimeout)
+	defer cancel()
+	_ = conn.Write(ctx, websocket.MessageText, raw)
 }
 
 func (w *WanClient) markWanPeersOffline() {
@@ -713,7 +738,7 @@ func (w *WanClient) exchange(ctx context.Context, peerID, route, method string, 
 	case <-time.After(timeout):
 		return 0, nil, fmt.Errorf("WAN request timeout on route %s", route)
 	case <-gone:
-		return 0, nil, fmt.Errorf("the device restarted before it answered %s", route)
+		return 0, nil, fmt.Errorf("the device closed before it answered %s", route)
 	case resp := <-respCh:
 		return resp.Status, resp.Data, nil
 	}

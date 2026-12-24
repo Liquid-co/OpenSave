@@ -107,4 +107,48 @@ func TestPeerRestarted(t *testing.T) {
 	if hear("two") {
 		t.Error("one restart was noticed twice")
 	}
+
+	// Seen in the room before it was paired, and closed right after.
+	delete(w.runs, f.peer.ID)
+	w.recordDiscovered(RelayMessage{Type: "hello", From: f.peer.ID, DeviceName: "Deck", Run: "two"})
+	if !hear("three") {
+		t.Error("the restart of a device paired just now was not noticed")
+	}
+}
+
+// A device that says it is closing is offline from then on, and what it was
+// asked is not waited for.
+func TestPeerLeft(t *testing.T) {
+	f := newRaceFixture(t, false)
+	w := newWanClient(f.e)
+	peer, err := f.s.GetPeer(f.peer.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer.Address = "relay"
+	if err := f.s.UpdatePeer(peer); err != nil {
+		t.Fatal(err)
+	}
+	hear := func(kind, run string) {
+		w.handleMessage(context.Background(), RelayMessage{Type: kind, From: peer.ID, Run: run, DeviceName: "Deck"})
+	}
+	online := func() bool {
+		p, err := f.s.GetPeer(peer.ID)
+		return err == nil && p.Status == "online" && w.HasDiscovered(peer.ID)
+	}
+	hear("ping", "one")
+	gone := make(chan struct{})
+	w.pending["a"] = pendingRequest{ch: make(chan RelayMessage, 1), peerID: peer.ID, gone: gone}
+	hear("bye", "the one before")
+	if !online() || len(w.pending) != 1 {
+		t.Error("the goodbye of an earlier run was taken for this one's")
+	}
+	hear("bye", "one")
+	if online() || len(w.pending) != 0 {
+		t.Error("a device that said it closes still counts as there")
+	}
+	hear("ping", "two")
+	if !online() {
+		t.Error("not there again after it came back")
+	}
 }
