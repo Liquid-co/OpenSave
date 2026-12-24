@@ -651,11 +651,11 @@ func (d *Daemon) CheckCloud() {
 		if d.P2P.Sync.PlayingHere(game.ID) {
 			continue // not now, and not a question either
 		}
-		// Nor one with a file open, or one that changed a moment ago. Whether
-		// that was the game or a sync is not recorded yet, and a save just
-		// taken from another device was asked about as progress made here. A
-		// question already asked stays: any program that had a file open for a
-		// moment took it back, to be asked again later.
+		// Nor one with a file open, or one a sync wrote a moment ago: that is
+		// not recorded yet, and a save just taken from another device was asked
+		// about as progress made here. A question already asked stays: any
+		// program that had a file open for a moment took it back, to be asked
+		// again later.
 		state := d.saveStateOf(game)
 		if settling := d.Watcher.Settling(game.ID); settling || state == saveInUse {
 			if asked, ok := d.findCloudOffer(game.ID, cand.head.Snapshot); ok {

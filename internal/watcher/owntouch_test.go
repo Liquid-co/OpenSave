@@ -221,10 +221,9 @@ func TestMixedChanges_AreSnapshotted(t *testing.T) {
 	}
 }
 
-// Until the watcher has said what a change was, the recorded hash is of the
-// save before it. That is told to whoever compares the save with it, for a
-// change of the game's and for one of OpenSave's own, which is recorded a
-// little later (ownSettle).
+// Until the watcher has recorded a change of OpenSave's own (ownSettle), the
+// recorded hash is of the save before it, and whoever compares the two is told
+// so. A change of the game's own is one, recorded or not.
 func TestSettling_UntilTheChangeIsRecorded(t *testing.T) {
 	for name, own := range map[string]bool{"the game saved": false, "a sync wrote": true} {
 		t.Run(name, func(t *testing.T) {
@@ -254,8 +253,11 @@ func TestSettling_UntilTheChangeIsRecorded(t *testing.T) {
 			if err := os.WriteFile(path, []byte("new"), 0o666); err != nil {
 				t.Fatal(err)
 			}
-			if !waitFor(t, time.Second, func() bool { return eng.Settling("game1") }) {
-				t.Fatal("not settling right after a change")
+			if settling := waitFor(t, time.Second, func() bool { return eng.Settling("game1") }); settling != own {
+				t.Fatalf("settling = %v right after the change, want %v", settling, own)
+			}
+			if !own {
+				return
 			}
 			for end := time.Now().Add(10 * time.Second); eng.Settling("game1"); {
 				if time.Now().After(end) {

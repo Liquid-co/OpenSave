@@ -247,7 +247,7 @@ type gameWatch struct {
 	// foreignInside: a folder that just came under watch holds something that
 	// is not OpenSave's, whoever made the folder (holdsForeign).
 	foreignInside atomic.Bool
-	// settling: something changed, and what it was is not recorded yet
+	// settling: OpenSave wrote the save, and that is not recorded yet
 	// (Engine.Settling).
 	settling atomic.Bool
 
@@ -575,9 +575,11 @@ func (e *Engine) Watching(gameID string) (savePath string, ok bool) {
 	return gw.savePath, true
 }
 
-// Settling reports whether a game's save has just changed and the watcher has
-// not said yet what that was. Until then the recorded hash is of the save
-// before, and a save a sync has just put there reads as changed here.
+// Settling reports whether OpenSave has just written a game's save and that is
+// not recorded yet. Until then the recorded hash is of the save before, and one
+// a sync has just put there reads as changed here. A change of the game's own
+// is one, recorded or not, so it does not count: nor does a log it goes on
+// writing, in a file left out of syncing.
 func (e *Engine) Settling(gameID string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -769,7 +771,9 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 	var ownSettled <-chan time.Time
 	resetDebounce := func() {
 		ownSettled = nil
-		gw.settling.Store(true)
+		if gw.ownEvents {
+			gw.settling.Store(true)
+		}
 		if debounce == nil {
 			debounce = time.NewTimer(debounceDelay)
 			debounceC = debounce.C

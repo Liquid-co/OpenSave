@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/opensave/opensave/internal/cloud"
+	"github.com/opensave/opensave/internal/owntouch"
 	"github.com/opensave/opensave/internal/snapshot"
 	"github.com/opensave/opensave/internal/store"
 )
@@ -380,9 +381,9 @@ func TestHeadFilesAreNotSnapshots(t *testing.T) {
 	}
 }
 
-// While the watcher has yet to say what a change was, nothing is decided about
-// the save: no new question is asked, and one already asked is not taken back
-// and put again half a minute later.
+// While what a sync wrote is not recorded yet, nothing is decided about the
+// save: no new question is asked, and one already asked is not taken back and
+// put again half a minute later.
 func TestCloudWaitsForTheWatcher(t *testing.T) {
 	again := cloudRecheckDelay
 	cloudRecheckDelay = time.Hour
@@ -412,7 +413,8 @@ func TestCloudWaitsForTheWatcher(t *testing.T) {
 			if err := deck.d.Watcher.Watch(cloudGame, deck.save); err != nil {
 				t.Fatal(err)
 			}
-			deck.write("just played")
+			owntouch.Mark(filepath.Join(deck.save, "user1.dat"))
+			deck.write("just synced")
 			for end := time.Now().Add(5 * time.Second); !deck.d.Watcher.Settling(cloudGame); {
 				if time.Now().After(end) {
 					t.Fatal("setup: the change was not noticed")
