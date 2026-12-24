@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/opensave/opensave/internal/delta"
@@ -442,20 +443,27 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 	// path through them a given conflict resolution happens to take.
 	defer delta.InvalidateRoot(game.SavePath)
 
-	localManifest, err := delta.BuildManifest(game.SavePath)
+	unfiltered, err := delta.BuildManifest(game.SavePath)
 	if err != nil {
 		return err
 	}
+	// What this device leaves out of syncing is its own, whichever save is
+	// chosen. It was deleted with the rest, or replaced by the peer's.
+	rules := e.rulesFor(gameID)
+	localManifest := filterManifest(unfiltered, rules)
+	remoteData.Manifest = filterManifest(remoteData.Manifest, rules)
 
 	// Once the peer's files are here, not before: a fetch that fails leaves the
 	// save as it was, and the question open.
-	var filesToPull, onlyHere []string
+	var filesToPull, onlyHere, dirsOnlyHere []string
 	clear := func() error {
 		if err := e.waitUntilFree(primaryRootOf(game), filesToPull, onlyHere); err != nil {
 			return err
 		}
-		// Local-only files are deleted (remote is the source of truth here).
-		if err := e.applyLocalDeletions(gameID, primaryRootOf(game), localManifest, Decision{FilesToDeleteLocally: onlyHere}); err != nil {
+		// Local-only files are deleted (remote is the source of truth here),
+		// and the folders that leaves empty.
+		if err := e.applyLocalDeletions(gameID, primaryRootOf(game), localManifest,
+			Decision{FilesToDeleteLocally: onlyHere, DirsToDeleteLocally: dirsOnlyHere}); err != nil {
 			return err
 		}
 
@@ -469,6 +477,11 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 	for relPath := range localManifest.Files {
 		if _, onRemote := remoteData.Manifest.Files[relPath]; !onRemote {
 			onlyHere = append(onlyHere, relPath)
+		}
+	}
+	for _, dir := range localManifest.Dirs {
+		if !slices.Contains(remoteData.Manifest.Dirs, dir) && !dirKeepsDeviceLocal(dir, unfiltered, rules, game.SavePath) {
+			dirsOnlyHere = append(dirsOnlyHere, dir)
 		}
 	}
 	// Pull everything that's new or different.

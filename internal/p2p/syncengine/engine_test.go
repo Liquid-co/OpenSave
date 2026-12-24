@@ -389,6 +389,43 @@ func TestSync_ConflictDetectedAndResolvedKeepRemote(t *testing.T) {
 	}
 }
 
+// The files a device leaves out of syncing stay its own when the other's save is
+// chosen, and a folder only the save given up had goes with it.
+func TestConflict_KeepRemoteLeavesExcludedFilesAlone(t *testing.T) {
+	env := setupEngine(t)
+	game, err := env.store.GetGame("game1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	game.SyncIgnore = "settings.ini\ncontrols.ini"
+	if err := env.store.UpdateGame(game); err != nil {
+		t.Fatal(err)
+	}
+	write(t, env.localDir, "save.dat", "local version")
+	write(t, env.localDir, "extra/more.dat", "local")
+	write(t, env.localDir, "settings.ini", "this screen")
+	write(t, env.localDir, "controls.ini", "these keys")
+	write(t, env.remoteDir, "save.dat", "remote version")
+	write(t, env.remoteDir, "settings.ini", "that screen")
+	if err := env.store.UpdatePeerLastSynced(env.peer.ID, "2026-01-01T00:00:00.000Z"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil || res.Status != "conflict" {
+		t.Fatalf("setup: %+v, %v", res, err)
+	}
+	if _, err := env.engine.ResolveConflict(context.Background(), "game1", env.peer.ID, "keep-remote"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"save.dat": "remote version", "settings.ini": "this screen", "controls.ini": "these keys"} {
+		if got, _ := os.ReadFile(filepath.Join(env.localDir, name)); string(got) != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(env.localDir, "extra")); err == nil {
+		t.Error("a folder of the save given up is still there")
+	}
+}
+
 // TestConflict_CarriesComparisonData verifies the conflict captures per-side
 // stats and the differing file list, and that keep-remote snapshots the
 // local version first so the choice is undoable.
