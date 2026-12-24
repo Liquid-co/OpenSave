@@ -4,6 +4,7 @@ import { notifyPrefs } from './notifyprefs.js';
 import { arrivalMessage, arrivalNote, autoSyncNote, incompleteSnapshotsMessage, newGamesNote } from './notifications.js';
 import { toDesktop } from './notify.js';
 import { t } from './i18n.js';
+import { withLastSynced } from './lastsynced.js';
 import { createToasts, restoreKey } from './toasts.js';
 import { openSettings, closeSettings, settingsMenu } from './settingsmenu.js';
 import { restoreProgressText } from './restoreprogress.js';
@@ -285,6 +286,7 @@ export function applyMessage(msg) {
     case 'games-update': {
       const all = withShownNames(data);
       games.set(all);
+      freshenPeers();
       followRestores(all);
       break;
     }
@@ -480,8 +482,14 @@ function followRestores(all) {
 
 let wasWanConnected = false;
 
+/** The devices, as fresh as the games say (lib/lastsynced.js). */
+function freshenPeers(list = get(peers)) {
+  const now = withLastSynced(list, get(games));
+  if (now !== get(peers)) peers.set(now);
+}
+
 function applyPeersPayload(data, isInit = false) {
-  if (data.peers !== undefined) peers.set(data.peers ?? {});
+  if (data.peers !== undefined) freshenPeers(data.peers ?? {});
   if (data.discoveredPeers !== undefined) discoveredPeers.set(data.discoveredPeers ?? []);
   if (data.pairingRequests !== undefined) pairingRequests.set(data.pairingRequests ?? []);
   if (data.wanRoom !== undefined) {
