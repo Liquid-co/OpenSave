@@ -142,6 +142,9 @@ describe('branches', () => {
     expect(branchOrigin({ name: 'main', snapshots: [snap('a', NOW - 10 * 24 * H)] })).toEqual({ kind: 'main', ms: NOW - 10 * 24 * H });
     expect(branchOrigin({ name: 'ng', snapshots: [snap('b', NOW - H), snap('a', NOW - 2 * H, 'Branch "ng" created from "main"')] })).toEqual({ kind: 'copied', from: 'main', ms: NOW - 2 * H });
     expect(branchOrigin({ name: 'conflict-steam-deck-1234', snapshots: [snap('c', NOW - 3 * H, 'Synced from peer: Steam Deck (Auto backup)')] })).toEqual({ kind: 'kept', peer: 'Steam Deck', ms: NOW - 3 * H });
+    // One this device followed another onto began there, with a save of its own.
+    expect(branchOrigin({ name: 'ng', snapshots: [snap('c', NOW - 3 * H, 'Synced from peer: Steam Deck (Auto backup)')] })).toEqual({ kind: 'made', ms: NOW - 3 * H });
+    expect(branchOrigin({ name: 'ng', snapshots: [snap('c', NOW - 3 * H, 'Synced from peer: Steam Deck (docked) (Branch "ng" created from "main")')] })).toEqual({ kind: 'copied', from: 'main', ms: NOW - 3 * H });
     expect(branchOrigin({ name: 'other', snapshots: [snap('d', NOW - H, 'After playing for 40 min')] })).toEqual({ kind: 'made', ms: NOW - H });
     expect(branchOrigin({ name: 'fresh', snapshots: [] })).toEqual({ kind: 'empty', ms: 0 });
   });

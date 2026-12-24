@@ -734,7 +734,7 @@
   "game.branches.deleteConfirm": "刪除分支「{name}」及其所有快照？你當前的存檔和其他分支不受影響。",
   "game.branches.deleteTitle": "刪除分支？",
   "game.branches.deleted": "已刪除分支「{name}」",
-  "game.branches.footnote": "切換分支時會先對你當前的存檔做快照，再恢復另一個分支的最新狀態。剛建立的分支還沒有自己的狀態，因此它從你存檔資料夾裡現有的內容開始——兩者從你在它上面拍的第一個快照起分道揚鑣。",
+  "game.branches.footnote": "切換分支時會先對你當前的存檔做快照，再恢復另一個分支的最新狀態。以全新開始建立的分支還沒有存檔，因此切換到它會清空存檔資料夾。",
   "game.newBranch.title": "新分支——{name}",
   "game.newBranch.question": "它應該從什麼開始？",
   "game.newBranch.copyTitle": "我當前存檔的副本",

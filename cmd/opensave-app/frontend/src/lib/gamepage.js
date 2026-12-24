@@ -168,8 +168,9 @@ export function snapshotsByDay(game, win) {
 /**
  * Where a branch came from, read from its first snapshot:
  * - 'main': the save since tracking began;
- * - 'copied': made here from another branch (`from`);
- * - 'kept': another device's save kept apart when both changed (`peer`);
+ * - 'copied': made from another branch (`from`), here or on another device;
+ * - 'kept': another device's save kept apart when both changed (`peer`), on a
+ *   branch the sync engine named "conflict-…";
  * - 'made': began some other way, on `ms`;
  * - 'empty': no snapshot on it yet, so nothing says.
  */
@@ -179,9 +180,9 @@ export function branchOrigin(branch) {
   const ms = first ? Date.parse(first.timestamp) : 0;
   if (branch?.name === 'main') return { kind: 'main', ms };
   if (!first) return { kind: 'empty', ms: 0 };
-  const copied = /^branch "(.+)" created from "(.+)"$/i.exec(first.comment ?? '');
+  const copied = /(?:^|\()branch "(.+)" created from "(.+)"\)*$/i.exec(first.comment ?? '');
   if (copied) return { kind: 'copied', from: copied[2], ms };
-  if ((first.comment ?? '').startsWith(MIRROR_PREFIX)) {
+  if (branch.name.startsWith('conflict-') && (first.comment ?? '').startsWith(MIRROR_PREFIX)) {
     const peer = (first.comment.slice(MIRROR_PREFIX.length).match(/^(.+?)(?: \(.*\))?$/) ?? [])[1] ?? '';
     return { kind: 'kept', peer, ms };
   }
