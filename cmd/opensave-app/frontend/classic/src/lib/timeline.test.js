@@ -33,6 +33,8 @@ suite('timeline', () => {
       detail: 'On all your devices'
     });
     expect(describe({ kind: 'auto-sync-on' }, now).title).toBe('Automatic sync turned back on');
+    expect(describe({ kind: 'sync-list', device: 'Steam Deck' }, now).title).toBe('Steam Deck changed which files sync');
+    expect(describe({ kind: 'sync-list' }, now).title).toBe('Changed which files sync');
   });
 
   it('folds a run of the same thing into one line with a count', () => {

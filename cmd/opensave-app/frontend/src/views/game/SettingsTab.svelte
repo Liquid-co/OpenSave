@@ -22,6 +22,7 @@
   import Save from 'lucide-svelte/icons/save';
   import { api, native, coverURL } from '../../lib/api.js';
   import { savePathChange } from '../../lib/savepath.js';
+  import { sharedOf, editedShared, followShared, sameShared } from '../../lib/shareddraft.js';
   import { t } from '../../lib/i18n.js';
   import AppIdField from './AppIdField.svelte';
   import SyncIgnoreEditor from './SyncIgnoreEditor.svelte';
@@ -59,26 +60,25 @@
     appIdError = '';
   }
 
-  // "Sync automatically" is one switch for all your devices, so another can
-  // turn it while this is open. That is followed here, unless it was turned
-  // here too and waits for Save.
-  let autoSyncWas = cfg.autoSync;
-  $: followAutoSync(game.autoSync ?? true);
-  function followAutoSync(on) {
-    if (on === autoSyncWas) return;
-    if (cfg.autoSync === autoSyncWas) cfg.autoSync = on;
-    saved = JSON.stringify({ ...JSON.parse(saved), autoSync: on });
-    autoSyncWas = on;
+  // Some of it is one for all your devices, so another can change it while
+  // this is open. That is followed here (lib/shareddraft.js).
+  let was = sharedOf(game);
+  $: follow(sharedOf(game));
+  function follow(now) {
+    if (sameShared(now, was)) return;
+    cfg = followShared(cfg, was, now);
+    saved = JSON.stringify({ ...JSON.parse(saved), ...now });
+    was = now;
   }
-  // After followAutoSync, which sets both: before it, this was worked out from
+  // After follow, which sets both: before it, this was worked out from
   // what they were, and the bar stayed up with everything saved.
   $: dirty = JSON.stringify(cfg) !== saved;
 
   // Changes left unsaved last time this game's page was open: back, still
   // unsaved, with the bar that saves them.
   if (drafts.has(game.id)) {
-    const { cfg: left, autoSyncTurned } = drafts.get(game.id);
-    cfg = { ...left, autoSync: autoSyncTurned ? left.autoSync : cfg.autoSync };
+    const { cfg: left, was: then } = drafts.get(game.id);
+    cfg = followShared(left, then, was);
     drafts.delete(game.id);
   }
   // Leaving with changes not saved: they are kept for coming back to, and the
@@ -86,7 +86,7 @@
   onDestroy(() => {
     if (!dirty || !get(games)[game.id]) return;
     const id = game.id;
-    drafts.set(id, { cfg, autoSyncTurned: cfg.autoSync !== autoSyncWas });
+    drafts.set(id, { cfg, was });
     toast($t('game.settings.keptUnsaved', { name: game.name }), 'info', {
       ttl: 10000,
       action: { label: $t('game.settings.goBack'), run: () => navigate('game', { gameId: id, tab: 'settings' }) }
@@ -139,12 +139,9 @@
         ...(savePath ? { savePath } : {}),
         exePath: cfg.exePath,
         coverUrl: cfg.coverUrl,
-        // Only if it was turned here: it holds for every device, and saving
-        // something else is not a reason to turn it back on all of them.
-        ...(cfg.autoSync === autoSyncWas ? {} : { autoSync: cfg.autoSync }),
+        ...editedShared(cfg, was),
         maxSnapshots: Number(cfg.maxSnapshots),
         maxManualSnapshots: Number(cfg.maxManualSnapshots),
-        syncIgnore: cfg.syncIgnore ?? '',
         syncDeviceSettings: !!cfg.syncDeviceSettings,
         restoreIgnore: cfg.restoreIgnore ?? ''
       })

@@ -14,6 +14,7 @@
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
   import RefreshCw from 'lucide-svelte/icons/refresh-cw';
   import RefreshCwOff from 'lucide-svelte/icons/refresh-cw-off';
+  import FileCog from 'lucide-svelte/icons/file-cog';
   import Dot from 'lucide-svelte/icons/dot';
   import CoverImage from '../../components/CoverImage.svelte';
   import FilterTabs from '../../components/ui/FilterTabs.svelte';
@@ -86,6 +87,11 @@
           title: device ? { key: 'activity.event.autoSyncOn', params: { device } } : { key: 'activity.event.autoSyncOnHere', params: {} },
           detail: { key: 'activity.event.onAllDevices', params: {} }
         };
+      case 'sync-list':
+        return {
+          title: device ? { key: 'activity.event.syncList', params: { device } } : { key: 'activity.event.syncListHere', params: {} },
+          detail: { key: 'activity.event.onAllDevices', params: {} }
+        };
       case 'played':
         return {
           title: item.durationMs ? { key: 'activity.event.playedFor', params: { length: playLength(item.durationMs) } } : { key: 'activity.event.played', params: {} },
@@ -123,6 +129,7 @@
     play: Gamepad2,
     sync: RefreshCw,
     syncOff: RefreshCwOff,
+    files: FileCog,
     dot: Dot
   };
   const initials = (name = '') => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();

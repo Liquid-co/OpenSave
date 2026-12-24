@@ -11,7 +11,7 @@ import { dateLocale } from './i18n.js';
 // what is waiting on you now is the bell's to say.
 export const TIMELINE_FILTERS = {
   all: { label: 'Everything', kinds: null },
-  syncs: { label: 'Syncs', kinds: ['received', 'sent', 'deleted', 'cloud-pulled', 'conflict', 'emptied', 'auto-sync-off', 'auto-sync-on'] },
+  syncs: { label: 'Syncs', kinds: ['received', 'sent', 'deleted', 'cloud-pulled', 'conflict', 'emptied', 'auto-sync-off', 'auto-sync-on', 'sync-list'] },
   snapshots: { label: 'Snapshots', kinds: ['snapshot', 'restored'] },
   play: { label: 'Play', kinds: ['played'] }
 };
@@ -49,6 +49,8 @@ export function describe(item, now = new Date()) {
       return { icon: 'syncOff', title: item.device ? `${item.device} turned automatic sync off` : 'Automatic sync turned off', detail: 'On all your devices', tone: 'muted' };
     case 'auto-sync-on':
       return { icon: 'sync', title: item.device ? `${item.device} turned automatic sync back on` : 'Automatic sync turned back on', detail: 'On all your devices', tone: 'muted' };
+    case 'sync-list':
+      return { icon: 'files', title: item.device ? `${item.device} changed which files sync` : 'Changed which files sync', detail: 'On all your devices', tone: 'muted' };
     case 'played':
       return { icon: 'play', title: item.durationMs ? `Played for ${playLength(item.durationMs)}` : 'Played', detail: 'On this device', tone: 'ok' };
     case 'snapshot': {

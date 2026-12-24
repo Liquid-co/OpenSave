@@ -3,6 +3,7 @@
   import { askConfirm } from '../../lib/stores.js';
   import { api, native, coverURL } from '../../lib/api.js';
   import { savePathChange } from '../../lib/savepath.js';
+  import { sharedOf, editedShared, followShared, sameShared } from '../../lib/shareddraft.js';
   import { t } from '../../lib/i18n.js';
   import AppIdField from './AppIdField.svelte';
   import SyncIgnoreEditor from './SyncIgnoreEditor.svelte';
@@ -39,15 +40,14 @@
   $: deviceSettings = game.deviceSettings ?? [];
   let locations = [];
 
-  // Auto-sync is one switch for all your devices, so another can turn it
-  // while this is open. That is followed here, unless it was turned here too
-  // and is not saved yet.
-  let autoSyncWas = cfg.autoSync;
-  $: followAutoSync(game.autoSync ?? true);
-  function followAutoSync(on) {
-    if (on === autoSyncWas) return;
-    if (cfg.autoSync === autoSyncWas) cfg.autoSync = on;
-    autoSyncWas = on;
+  // Some of it is one for all your devices, so another can change it while
+  // this is open. That is followed here (lib/shareddraft.js).
+  let was = sharedOf(game);
+  $: follow(sharedOf(game));
+  function follow(now) {
+    if (sameShared(now, was)) return;
+    cfg = followShared(cfg, was, now);
+    was = now;
   }
 
   // Cover preview: a custom URL wins, else the proxied Steam art for the App
@@ -92,12 +92,9 @@
         ...(savePath ? { savePath } : {}),
         exePath: cfg.exePath,
         coverUrl: cfg.coverUrl,
-        // Only if it was turned here: it holds for every device, and saving
-        // something else is not a reason to turn it back on all of them.
-        ...(cfg.autoSync === autoSyncWas ? {} : { autoSync: cfg.autoSync }),
+        ...editedShared(cfg, was),
         maxSnapshots: Number(cfg.maxSnapshots),
         maxManualSnapshots: Number(cfg.maxManualSnapshots),
-        syncIgnore: cfg.syncIgnore ?? '',
         syncDeviceSettings: !!cfg.syncDeviceSettings,
         restoreIgnore: cfg.restoreIgnore ?? ''
       })

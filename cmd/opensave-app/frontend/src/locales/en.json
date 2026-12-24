@@ -723,7 +723,7 @@
   "game.config.saveFolderDialog": "Save folder for “{name}”",
   "game.config.selectExe": "Select the game executable",
   "game.ignore.title": "Files that shouldn't sync",
-  "game.ignore.hint": "Files that stay as they are on this device, such as logs. Make the same list on your other devices, or they can still take these files from here.",
+  "game.ignore.hint": "Files that each device keeps as its own, such as logs. The list is the same on all your devices.",
   "game.ignore.none": "None",
   "game.ignore.rules": {
     "one": "{n} rule",
@@ -1150,6 +1150,8 @@
   "activity.event.autoSyncOn": "{device} turned automatic sync back on",
   "activity.event.autoSyncOffHere": "Automatic sync turned off",
   "activity.event.autoSyncOnHere": "Automatic sync turned back on",
+  "activity.event.syncList": "{device} changed which files sync",
+  "activity.event.syncListHere": "Changed which files sync",
   "activity.event.onAllDevices": "On all your devices",
   "activity.event.playedFor": "Played for {length}",
   "activity.event.played": "Played",
