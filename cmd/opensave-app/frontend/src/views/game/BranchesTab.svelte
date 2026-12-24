@@ -89,7 +89,7 @@
         <div class="cap">{$t('game.branches.latestSave')}</div>
         <div class="val">{x.latest ? $t('game.branches.latestValue', { title: titleOf(x.latest, $t), when: ago(x.latest.timestamp) }) : $t('game.branches.noSnapshots')}</div>
       </div>
-      <div class="fact devices" title={x.on.some((d) => !d.here) ? $t('game.branches.asOfSync') : ''}>
+      <div class="fact devices" title={x.on.some((d) => !d.here) ? `${deviceNames(x.on)}\n${$t('game.branches.asOfSync')}` : ''}>
         <div class="cap">{$t('game.branches.devicesOn')}</div>
         <div class="val">{deviceNames(x.on)}</div>
       </div>
@@ -202,15 +202,12 @@
     font-size: var(--text-md);
     color: var(--text-dim);
   }
+  /* Shares of the row, not widths of their own: with those, both were cut off
+     beside a name that had room to spare. The same on every card, so they line
+     up down the list. */
   .fact {
-    flex: none;
+    flex: 1;
     min-width: 0;
-  }
-  .latest {
-    width: 220px;
-  }
-  .devices {
-    width: 170px;
   }
   .cap {
     font-size: var(--text-xs);
@@ -219,9 +216,11 @@
   .val {
     font-size: var(--text-md);
     font-weight: 600;
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
   .acts {
     flex: none;
@@ -264,12 +263,12 @@
       flex-basis: calc(100% - 60px);
     }
     /* Same columns on every card, so they line up down the list. */
-    .latest {
+    .fact {
+      flex: none;
       width: calc(50% - 60px);
-      margin-left: 54px;
     }
-    .devices {
-      width: calc(50% - 60px);
+    .latest {
+      margin-left: 54px;
     }
     .acts {
       flex: 1;
