@@ -1009,6 +1009,9 @@ func (e *Engine) handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 		owntouch.MarkRemoved(full)
 		if os.Remove(full) == nil && (info.IsDir() || entry.Hash != "") {
 			e.Sync.NotePeerDeletion(game.ID, body.Root, body.RelPath, entry, info.IsDir())
+			if peer, ok := e.requestPeer(r); ok && !info.IsDir() {
+				e.Sync.DeletionsShared(game.ID, body.Root, peer, map[string]string{body.RelPath: entry.Hash})
+			}
 		}
 		e.Log("info", fmt.Sprintf("peer-requested deletion applied: %s", body.RelPath))
 		asker := "another device"

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/opensave/opensave/internal/delta"
 )
@@ -78,7 +79,9 @@ func (e *Engine) GivenNewFolders(gameID, peerID string) (out []string) {
 func (e *Engine) fetchManifest(ctx context.Context, peer Peer, gameID string, q ManifestQuery) (ManifestResponse, error) {
 	q.NewFolders = e.Store.NewFolders(gameID, peer.ID)
 	q.AutoSync = e.AutoSyncOf(gameID)
+	asked := time.Now().UnixMilli()
 	answer, err := e.Transport.FetchManifest(ctx, peer, gameID, q)
+	answer.asked = asked
 	if err == nil {
 		e.TakeAutoSync(gameID, peer.ID, answer.AutoSync)
 	}

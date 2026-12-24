@@ -142,6 +142,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 		case answeredElsewhere(waiting.Peer.ID, waiting.remoteHash, peer, e.Store.GetAgreedHashForRoot(gameID, peer.ID, sr.root.Name),
 			local.RootHash(delta.PrimaryRoot), remote.RootHash(delta.PrimaryRoot)):
 			// And that choice, made on another device.
+			e.forgetDeletionsOf(gameID, sr.root.Name, pathsOf(remote))
 		default:
 			return false, nil
 		}
@@ -208,16 +209,6 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	// written to protect.
 	lineageFiles = filterLineage(lineageFiles, rules)
 	lineageDirs = filterLineage(lineageDirs, rules)
-	// And the deletions this device recorded in this location, as the main
-	// folder uses them (see SyncWithPeer): a recorded deletion does not depend
-	// on the lineage surviving, and is acted on only while the peer's copy is
-	// still exactly what was deleted.
-	deleted := e.recordedDeletions(gameID, sr.root.Name)
-	for path := range deleted {
-		if excluded(rules, path) {
-			delete(deleted, path)
-		}
-	}
 	// The same base the conflict check below uses. Compute used to be called
 	// with an empty base, so a named location ranked files by mtime even when
 	// one side was still the confirmed version.
@@ -234,6 +225,16 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 			base = local.RootHash(delta.PrimaryRoot)
 		case unfilteredRemote.RootHash(delta.PrimaryRoot):
 			base = remote.RootHash(delta.PrimaryRoot)
+		}
+	}
+	// And the deletions this device recorded in this location, as the main
+	// folder uses them (see SyncWithPeer): a recorded deletion does not depend
+	// on the lineage surviving, and is acted on only while the peer's copy is
+	// still exactly what was deleted.
+	deleted := e.deletionsToPassOn(gameID, sr.root.Name, peer, local, remote, base, remoteData.asked)
+	for path := range deleted {
+		if excluded(rules, path) {
+			delete(deleted, path)
 		}
 	}
 	judged := e.unchangedButForPeerDeletions(gameID, sr.root.Name, local, base)
@@ -306,11 +307,14 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	deleting := time.Now()
 	e.applyLocalDeletions(gameID, sr.root, decision)
 	if n := len(decision.FilesToDeleteLocally); n > 0 {
+		e.DeletionsShared(gameID, sr.root.Name, peer, hashesOf(local, decision.FilesToDeleteLocally))
 		e.RecordActivity(store.ActivityEvent{GameID: gameID, Kind: store.ActivityDeleted, Device: peer.Name,
 			Files: n, Detail: locationDetail(sr.root.Name)})
 		e.noteEmptiedByPeer(gameID, deleting)
 	}
-	e.propagateDeletions(ctx, peer, gameID, sr.root, decision)
+	remoteLeft := e.propagateDeletions(ctx, peer, gameID, sr.root, decision, ManifestQuery{
+		Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL,
+	}, remote)
 	e.createPulledDirsIn(gameID, sr.root, decision.DirsToPull)
 
 	if len(decision.FilesToPull) > 0 {
@@ -332,7 +336,7 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 		// excluded paths removed — so they cannot reach the lineage from
 		// either direction. Same arrangement as the main folder.
 		e.persistRootLineage(gameID, peer.ID, sr.root.Name,
-			withPulled(mergeManifestPaths(fresh, local), remote, decision.FilesToPull, decision.DirsToPull), remote)
+			withPulled(mergeManifestPaths(fresh, local), remote, decision.FilesToPull, decision.DirsToPull), remoteLeft)
 	}
 
 	// Same ratchet as the primary location, for the same reason: after a pure

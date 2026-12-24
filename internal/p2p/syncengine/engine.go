@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -744,6 +745,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 			e.Log("info", fmt.Sprintf("%s is no longer asking which save of %q to keep", peer.Name, game.Name))
 		case answeredElsewhere(existing.Peer.ID, existing.remoteHash, peer, e.Store.GetAgreedHash(gameID, peer.ID), localManifest.ManifestHash(), remoteData.Manifest.ManifestHash()):
 			e.Log("info", fmt.Sprintf("%s has gone on with %s's save of %q — so does this device", peer.Name, existing.Peer.Name, game.Name))
+			e.forgetDeletionsOf(gameID, delta.PrimaryRoot, pathsOf(remoteData.Manifest))
 		default:
 			e.refreshConflict(gameID, existing, peer, localManifest, remoteData)
 			return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
@@ -994,7 +996,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	//
 	// Excluded paths are filtered out for the same reason the lineage is: a
 	// rule change must never be able to reach across and remove a peer's file.
-	deleted := e.recordedDeletions(gameID, delta.PrimaryRoot)
+	deleted := e.deletionsToPassOn(gameID, delta.PrimaryRoot, peer, localManifest, remoteData.Manifest, agreedHash, remoteData.asked)
 	for path := range deleted {
 		if excluded(ignoreRules, path) {
 			delete(deleted, path)
@@ -1130,9 +1132,10 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	e.applyLocalDeletions(gameID, primaryRootOf(game), decision)
 	if n := len(decision.FilesToDeleteLocally); n > 0 {
 		e.RecordActivity(store.ActivityEvent{GameID: gameID, Kind: store.ActivityDeleted, Device: peer.Name, Files: n})
+		e.DeletionsShared(gameID, delta.PrimaryRoot, peer, hashesOf(localManifest, decision.FilesToDeleteLocally))
 		e.noteEmptiedByPeer(gameID, deleting)
 	}
-	e.propagateDeletions(ctx, peer, gameID, primaryRootOf(game), decision)
+	remoteLeft := e.propagateDeletions(ctx, peer, gameID, primaryRootOf(game), decision, query, remoteData.Manifest)
 
 	// 7. Create pulled directories (parents first).
 	e.createPulledDirs(gameID, game, decision.DirsToPull)
@@ -1200,7 +1203,7 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	if freshErr == nil {
 		e.persistLineage(gameID, peer.ID,
 			withPulled(mergeManifestPaths(freshManifest, localManifest), remoteData.Manifest, decision.FilesToPull, decision.DirsToPull),
-			remoteData.Manifest)
+			remoteLeft)
 	}
 
 	// Convergence ratchet: after a pure pull (no push, no peer-side
@@ -1951,7 +1954,13 @@ func (e *Engine) applyLocalDeletions(gameID string, root syncRoot, d Decision) {
 	}
 }
 
-func (e *Engine) propagateDeletions(ctx context.Context, peer Peer, gameID string, root syncRoot, d Decision) {
+// propagateDeletions asks the peer to delete what was deleted here of a save
+// location, and returns what it holds of it then: remote, without the files it
+// has been seen to have deleted. That it answered is not enough — a file open
+// in a game stays, and it says nothing of it. Until it is seen, the deletion
+// stays owed, and the next sync asks again.
+func (e *Engine) propagateDeletions(ctx context.Context, peer Peer, gameID string, root syncRoot, d Decision, q ManifestQuery, remote delta.Manifest) delta.Manifest {
+	var asked []string
 	for _, relPath := range d.FilesToDeleteOnPeer {
 		if !delta.IsSafePath(root.Path, relPath) {
 			continue
@@ -1959,7 +1968,9 @@ func (e *Engine) propagateDeletions(ctx context.Context, peer Peer, gameID strin
 		ref := FileRef{GameID: gameID, Root: root.Name, RelPath: relPath}
 		if err := e.Transport.DeleteRemote(ctx, peer, ref); err != nil {
 			e.Log("warn", fmt.Sprintf("could not propagate deletion of %s: %v", relPath, err))
+			continue
 		}
+		asked = append(asked, relPath)
 	}
 	dirs := append([]string{}, d.DirsToDeleteOnPeer...)
 	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
@@ -1972,6 +1983,32 @@ func (e *Engine) propagateDeletions(ctx context.Context, peer Peer, gameID strin
 			e.Log("warn", fmt.Sprintf("could not propagate dir deletion of %s: %v", relDir, err))
 		}
 	}
+	if len(asked) == 0 {
+		return remote
+	}
+	now, err := e.fetchManifest(ctx, peer, gameID, q)
+	if err != nil {
+		return remote
+	}
+	held := now.Manifest.Files
+	if root.Name != delta.PrimaryRoot {
+		r, still := now.Manifest.Extra[root.Name]
+		if !still {
+			return remote
+		}
+		held = r.Files
+	}
+	gone := map[string]string{}
+	left := remote
+	left.Files = maps.Clone(remote.Files)
+	for _, p := range asked {
+		if _, still := held[p]; !still {
+			gone[p] = remote.Files[p].Hash
+			delete(left.Files, p)
+		}
+	}
+	e.DeletionsShared(gameID, root.Name, peer, gone)
+	return left
 }
 
 func (e *Engine) createPulledDirs(gameID string, game store.Game, dirsToPull []string) {
@@ -2151,7 +2188,7 @@ func (e *Engine) pullFiles(ctx context.Context, peer Peer, gameID string, game s
 	// Re-read at apply time, deliberately. The copy taken when the plan was
 	// made is already stale by the time the files are written, and a deletion
 	// made during the transfer is precisely the case this guards.
-	deletedNow := e.recordedDeletions(gameID, root.Name)
+	deletedNow := e.deletionsOwed(gameID, root.Name, peer)
 
 	var unrepresentable []string
 	// The paths this device actually wrote. Reported back to the pusher so it
@@ -2226,6 +2263,9 @@ func (e *Engine) pullFiles(ctx context.Context, peer Peer, gameID string, game s
 		// File-boundary progress reporting (always fires).
 		reportProgress(true)
 	}
+
+	// What was deleted here once and has come back is not deleted.
+	e.forgetDeletionsOf(gameID, root.Name, pulled)
 
 	// Said once, plainly, at the end. A sync that quietly leaves files behind
 	// is worse than one that fails: the save looks synced and is not, and the
@@ -2630,6 +2670,64 @@ func (p *progressTracker) stats() (transferred int64, speedBytesPerSec float64, 
 	return p.transferred, speed, pct
 }
 
+// deletionsOwed is recordedDeletions without those the peer already knows of:
+// what it holds of those it has got again since (store.DeletionsOwed).
+func (e *Engine) deletionsOwed(gameID, root string, peer Peer) map[string]DeletedRecord {
+	records, err := e.Store.DeletionsOwed(gameID, root, peer.ID)
+	if err != nil {
+		return nil
+	}
+	return deletionRecords(records)
+}
+
+// deletionsToPassOn is deletionsOwed for a sync with the peer, which held
+// remote after asked. The peer knows of them all if that is none of the files,
+// or if what is here, without them, is what the two last agreed on: then it
+// had none of them either. That holds for deletions recorded before 2.5.1,
+// which kept no note of who knows. But not of a save declined here, whose
+// device agreed to nothing (markResolvedLocal).
+func (e *Engine) deletionsToPassOn(gameID, root string, peer Peer, local, remote delta.Manifest, agreed string, asked int64) map[string]DeletedRecord {
+	owed := e.deletionsOwed(gameID, root, peer)
+	if len(owed) == 0 {
+		return nil
+	}
+	if agreed != "" && agreed == local.RootHash(delta.PrimaryRoot) && e.Store.PeerNote(gameID, peer.ID, store.DeclinedNote(root)) == "" {
+		_ = e.Store.SetDeletionsKnown(gameID, root, peer.ID, asked)
+		return e.deletionsOwed(gameID, root, peer)
+	}
+	for p := range owed {
+		if _, still := remote.Files[p]; still {
+			return owed
+		}
+	}
+	_ = e.Store.SetDeletionsKnown(gameID, root, peer.ID, asked)
+	return owed
+}
+
+// DeletionsShared records files, by path and hash, deleted both here and on
+// the peer because one of the two asked the other to.
+func (e *Engine) DeletionsShared(gameID, root string, peer Peer, files map[string]string) {
+	if err := e.Store.ShareDeletions(gameID, root, peer.ID, files); err != nil {
+		e.Log("warn", fmt.Sprintf("could not record %d deletion(s) shared with %s: %v", len(files), peer.Name, err))
+	}
+}
+
+func pathsOf(m delta.Manifest) []string {
+	out := make([]string, 0, len(m.Files))
+	for p := range m.Files {
+		out = append(out, p)
+	}
+	return out
+}
+
+func hashesOf(m delta.Manifest, paths []string) map[string]string {
+	out := make(map[string]string, len(paths))
+	for _, p := range paths {
+		out[p] = m.Files[p].Hash
+	}
+	return out
+}
+
 // recordedDeletions loads the deletions this device wrote down for one save
 // root, in the shape the decision needs.
 //
@@ -2639,7 +2737,14 @@ func (p *progressTracker) stats() (transferred int64, speedBytesPerSec float64, 
 // remove something.
 func (e *Engine) recordedDeletions(gameID, root string) map[string]DeletedRecord {
 	records, err := e.Store.DeletedFiles(gameID, root)
-	if err != nil || len(records) == 0 {
+	if err != nil {
+		return nil
+	}
+	return deletionRecords(records)
+}
+
+func deletionRecords(records map[string]store.DeletedFile) map[string]DeletedRecord {
+	if len(records) == 0 {
 		return nil
 	}
 	out := make(map[string]DeletedRecord, len(records))

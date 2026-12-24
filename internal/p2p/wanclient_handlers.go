@@ -797,6 +797,9 @@ func (w *WanClient) serveDeleteFile(route string, rawBody json.RawMessage, fromP
 	if os.Remove(full) == nil {
 		if statErr == nil && (info.IsDir() || entry.Hash != "") {
 			w.engine.Sync.NotePeerDeletion(game.ID, "", body.RelPath, entry, info.IsDir())
+			if !info.IsDir() {
+				w.engine.Sync.DeletionsShared(game.ID, "", syncengine.Peer{ID: fromPeerID}, map[string]string{body.RelPath: entry.Hash})
+			}
 		}
 		asker := "another device"
 		if peer, err := w.engine.Store.GetPeer(fromPeerID); err == nil {

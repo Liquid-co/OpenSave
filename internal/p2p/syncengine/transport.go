@@ -98,6 +98,9 @@ type ManifestResponse struct {
 	// responder is about, whichever device that is: save location ("" being
 	// the main one) to the hash of its files.
 	UndecidedCopies map[string]string `json:"undecidedCopies,omitempty"`
+
+	// asked is when this device asked for it, in Unix milliseconds.
+	asked int64
 }
 
 // FileRef identifies one file inside one of a game's save locations.

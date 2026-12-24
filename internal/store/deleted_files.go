@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -33,7 +34,9 @@ const DeletedFileRetention = 90 * 24 * time.Hour
 
 // RecordDeletedFiles writes deletions observed for one game. Existing records
 // for the same path are replaced: the newest deletion is the one that
-// describes what is on disk now.
+// describes what is on disk now. Of the same content it is the same deletion,
+// observed again, and keeps its time: which devices know of it goes by that
+// (DeletionsOwed).
 func (s *Store) RecordDeletedFiles(gameID string, files []DeletedFile) error {
 	if strings.TrimSpace(gameID) == "" || len(files) == 0 {
 		return nil
@@ -48,8 +51,8 @@ func (s *Store) RecordDeletedFiles(gameID string, files []DeletedFile) error {
 		INSERT INTO deleted_files (game_id, root, path, hash, deleted_at_ms)
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(game_id, root, path) DO UPDATE SET
-			hash          = excluded.hash,
-			deleted_at_ms = excluded.deleted_at_ms`)
+			deleted_at_ms = CASE WHEN hash = excluded.hash THEN deleted_at_ms ELSE excluded.deleted_at_ms END,
+			hash          = excluded.hash`)
 	if err != nil {
 		return fmt.Errorf("prepare deleted-file insert: %w", err)
 	}
@@ -89,6 +92,79 @@ func (s *Store) DeletedFiles(gameID, root string) (map[string]DeletedFile, error
 		out[r.Path] = r
 	}
 	return out, nil
+}
+
+// A recorded deletion is passed on to each device once. It used to be kept for
+// every device for its whole 90 days, whatever they had already been told: a
+// file deleted here, there too, and then brought back there from a snapshot,
+// was byte for byte what had been deleted, and was deleted again — also where
+// it was brought back on the device that first deleted it, since the other one
+// records what it deletes as well. So for each device a note is kept of the
+// time up to which it knows of the deletions here, or has been seen without
+// the files. What it holds of them after that came back.
+
+// notePassedOn is the kind of peer note with that time, in Unix milliseconds;
+// the save location's name follows it.
+const notePassedOn = "deletions_known:"
+
+// DeletionsOwed is DeletedFiles without those the peer already knows of.
+func (s *Store) DeletionsOwed(gameID, root, peerID string) (map[string]DeletedFile, error) {
+	all, err := s.DeletedFiles(gameID, root)
+	if err != nil || len(all) == 0 {
+		return all, err
+	}
+	known := s.deletionsKnown(gameID, root, peerID)
+	for p, f := range all {
+		if f.DeletedAtMs <= known {
+			delete(all, p)
+		}
+	}
+	return all, nil
+}
+
+func (s *Store) deletionsKnown(gameID, root, peerID string) int64 {
+	at, _ := strconv.ParseInt(s.PeerNote(gameID, peerID, notePassedOn+root), 10, 64)
+	return at
+}
+
+// SetDeletionsKnown notes that the peer knows of the deletions recorded in a
+// location up to a time.
+func (s *Store) SetDeletionsKnown(gameID, root, peerID string, upTo int64) error {
+	if upTo <= s.deletionsKnown(gameID, root, peerID) {
+		return nil
+	}
+	return s.SetPeerNote(gameID, peerID, notePassedOn+root, strconv.FormatInt(upTo, 10))
+}
+
+// ShareDeletions records files deleted both here and on the peer: one of the
+// two asked the other to. Unless the peer is still to be told of others, it
+// knows of every deletion here now.
+func (s *Store) ShareDeletions(gameID, root, peerID string, files map[string]string) error {
+	if len(files) == 0 {
+		return nil
+	}
+	// By time first: in a save of many files deleted one request at a time,
+	// all but the last few are known already.
+	var newer []string
+	if err := s.db.Select(&newer, `SELECT path FROM deleted_files INDEXED BY idx_deleted_files_age
+		WHERE deleted_at_ms > ? AND game_id = ? AND root = ?`,
+		s.deletionsKnown(gameID, root, peerID), gameID, root); err != nil {
+		return fmt.Errorf("read deletions for %s: %w", gameID, err)
+	}
+	now := time.Now().UnixMilli()
+	gone := make([]DeletedFile, 0, len(files))
+	for p, hash := range files {
+		gone = append(gone, DeletedFile{Root: root, Path: p, Hash: hash, DeletedAtMs: now})
+	}
+	if err := s.RecordDeletedFiles(gameID, gone); err != nil {
+		return err
+	}
+	for _, p := range newer {
+		if _, both := files[p]; !both {
+			return nil
+		}
+	}
+	return s.SetDeletionsKnown(gameID, root, peerID, now)
 }
 
 // ClearDeletedFile forgets one recorded deletion.

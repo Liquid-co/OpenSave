@@ -2,6 +2,8 @@ package syncengine
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/opensave/opensave/internal/delta"
@@ -336,5 +338,65 @@ func TestUndecided_AWaitingQuestionKeepsUpToDate(t *testing.T) {
 	c := env.engine.ActiveConflicts()["game1"]
 	if want := int64(len("theirs, played on for a while")); c.RemoteStats.TotalBytes != want || changes != 1 {
 		t.Errorf("compares with a save of %d bytes, want %d (told %d times, want 1)", c.RemoteStats.TotalBytes, want, changes)
+	}
+}
+
+// A file deleted here is remembered as deleted, for the next sync to pass on.
+// Choosing the other device's save, which has the file, takes that back: it
+// is part of the save that was chosen, here and there. In 2.5.0 the file was
+// skipped here, and the next sync then deleted it on the device whose save had
+// just been chosen.
+func TestUndecided_TheirSaveBringsBackWhatWasDeletedHere(t *testing.T) {
+	remove := func(t *testing.T, dir string) {
+		t.Helper()
+		if err := os.Remove(filepath.Join(dir, "extra.dat")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	has := func(dir string) bool {
+		_, err := os.Stat(filepath.Join(dir, "extra.dat"))
+		return err == nil
+	}
+	for name, elsewhere := range map[string]bool{"chosen here": false, "chosen on another device": true} {
+		t.Run(name, func(t *testing.T) {
+			env, third := twoPeers(t)
+			write(t, env.localDir, "extra.dat", "extra")
+			write(t, env.remoteDir, "extra.dat", "extra")
+			syncOnce(t, env, "in_sync")
+			syncWith(t, env, third, "in_sync")
+			m, err := delta.BuildManifest(env.localDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			remove(t, env.localDir)
+			if err := env.store.RecordDeletedFiles("game1", []store.DeletedFile{{Path: "extra.dat", Hash: m.Files["extra.dat"].Hash}}); err != nil {
+				t.Fatal(err)
+			}
+			write(t, env.localDir, "save.dat", "mine")
+			if elsewhere {
+				// The third device has what this one has, the deletion too.
+				remove(t, env.remoteDir)
+				write(t, env.remoteDir, "save.dat", "mine")
+				syncWith(t, env, third, "in_sync")
+				write(t, env.remoteDir, "extra.dat", "extra")
+			}
+			write(t, env.remoteDir, "save.dat", "theirs")
+			syncOnce(t, env, "conflict")
+			if elsewhere {
+				syncWith(t, env, third, "updated")
+			} else if _, err := env.engine.ResolveConflict(context.Background(), "game1", env.peer.ID, "keep-remote"); err != nil {
+				t.Fatal(err)
+			}
+			if got := readSave(t, env.localDir, "save.dat"); got != "theirs" {
+				t.Errorf("save.dat is %q, want theirs", got)
+			}
+			if !has(env.localDir) {
+				t.Error("the chosen save arrived without the file that had been deleted here")
+			}
+			syncOnce(t, env, "in_sync")
+			if !has(env.remoteDir) {
+				t.Error("the file was deleted from the save that was chosen")
+			}
+		})
 	}
 }

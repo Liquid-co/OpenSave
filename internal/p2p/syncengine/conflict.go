@@ -285,6 +285,24 @@ func (e *Engine) clearConflict(gameID string) {
 	}
 }
 
+// forgetDeletionsOf forgets what was deleted here of the paths of a save
+// location that are back in it, or about to be.
+func (e *Engine) forgetDeletionsOf(gameID, root string, paths []string) {
+	deleted := e.recordedDeletions(gameID, root)
+	if len(deleted) == 0 {
+		return
+	}
+	var back []string
+	for _, p := range paths {
+		if _, was := deleted[p]; was {
+			back = append(back, p)
+		}
+	}
+	if err := e.Store.ClearDeletedFiles(gameID, root, back); err != nil {
+		e.Log("warn", fmt.Sprintf("could not forget %d deletion(s) in %s: %v", len(back), gameID, err))
+	}
+}
+
 // peerStateForResolution asks the peer for the save a resolution is about to
 // take. Asked before this device writes anything: if the peer is itself
 // part-way through a write it makes this wait, and this device's save should
@@ -417,6 +435,11 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 		owntouch.MarkRemoved(full)
 		_ = os.Remove(full)
 	}
+
+	// What was deleted here and is in the save that was chosen comes back with
+	// it. Still remembered as deleted, it was skipped below, and then deleted
+	// by the next sync on the device whose save had just been chosen.
+	e.forgetDeletionsOf(gameID, delta.PrimaryRoot, pathsOf(remoteData.Manifest))
 
 	// Pull everything that's new or different.
 	var filesToPull []string
