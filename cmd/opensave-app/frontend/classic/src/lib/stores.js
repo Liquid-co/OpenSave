@@ -95,6 +95,8 @@ export const toasts = writable([]);
 export const cloudAuthEvent = writable(null); // {success, userEmail?, error?} from the OAuth callback
 export const cloudUploadEvent = writable(null); // {gameId, done, total, current, complete} while sync-local runs
 export const backupProgressEvent = writable(null); // {op, done, total, current, complete} while an .sscb export/import runs
+/** The same for one of a game's extra folders: {gameId, root, resolution, error?} */
+export const locationConflictResolution = writable(null);
 export const conflictResolution = writable(null); // {gameId, resolution, branchName?, error?} when a background resolution finishes
 export const appUpdate = writable(null);
 // A newer version found by the update check ({latest, current, ...}), for
@@ -318,6 +320,7 @@ export function applyMessage(msg) {
           'success'
         );
       }
+      locationConflictResolution.set(data ?? null);
       break;
     }
     case 'cloud-auth':

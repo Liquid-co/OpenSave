@@ -35,6 +35,23 @@
   let later = new Map(); // gameId → the view it was put off from
   $: later = visited(later, $view);
 
+  // When a background resolution reports back: on failure the conflict is
+  // still active, so un-hide it (the modal reappears with the error toast
+  // explaining why). On success the entry goes a moment later, with the next
+  // conflicts to arrive: taken off the list without a word to Svelte, or the
+  // modal would come back for that moment. Before `pending`, like `later`.
+  $: onResolutionDone($conflictResolution);
+  function onResolutionDone(ev) {
+    if (!ev || !applying.delete(ev.gameId)) return;
+    if (ev.error) applying = new Set(applying);
+  }
+  // Forget "applying" markers for conflicts that no longer exist (the
+  // background resolution finished and cleared them).
+  $: forgetApplied($conflicts);
+  function forgetApplied(open) {
+    if ([...applying].some((gid) => !(gid in open))) applying = new Set([...applying].filter((gid) => gid in open));
+  }
+
   $: pending = Object.entries($conflicts).filter(([gid]) => !applying.has(gid));
   $: entries = pending.filter(([gid]) => !later.has(gid));
   $: current = entries[0]; // one at a time
@@ -48,16 +65,6 @@
     if (e.key === 'Escape' && current) putOff();
   };
 
-  // When a background resolution reports back: on failure the conflict is
-  // still active, so un-hide it (the modal reappears with the error toast
-  // explaining why). On success the conflict entry is already gone.
-  $: onResolutionDone($conflictResolution);
-  function onResolutionDone(ev) {
-    if (ev && applying.has(ev.gameId)) {
-      applying.delete(ev.gameId);
-      applying = new Set(applying);
-    }
-  }
   $: gameName = current ? ($games[current[0]]?.name ?? current[0]) : '';
   $: conflict = current ? current[1] : null;
   $: peerName = conflict ? (conflict.peer.Name ?? conflict.peer.name ?? $i18n('conflict.otherDevice')) : '';
@@ -78,16 +85,6 @@
       toast($i18n('conflict.attentionToast', { name }), 'error');
     }
     seen = new Set(list.map(([gid]) => gid));
-    // Housekeeping: forget "applying" markers for conflicts that no longer
-    // exist (the background resolution finished and cleared them).
-    let pruned = false;
-    for (const gid of applying) {
-      if (!(gid in $conflicts)) {
-        applying.delete(gid);
-        pruned = true;
-      }
-    }
-    if (pruned) applying = new Set(applying);
   }
 
   // Which side is further along? Compare last-modified times.

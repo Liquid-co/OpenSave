@@ -8,7 +8,7 @@
   // a settings folder. Two answers only, and the screen says which folder it
   // is asking about in every sentence.
   import { dialogOut } from '../lib/motion.js';
-  import { locationConflicts, games, peers, settings, toast, view } from '../lib/stores.js';
+  import { locationConflicts, locationConflictResolution, games, peers, settings, toast, view } from '../lib/stores.js';
   import { isHandheld } from '../lib/devices.js';
   import { visited } from '../lib/later.js';
   import { api } from '../lib/api.js';
@@ -40,6 +40,19 @@
     if (e.key === 'Escape' && current) putOff();
   };
 
+  // How one went: as on the whole-game screen (ConflictModal). A choice that
+  // could not be applied left the question hidden until the app was restarted.
+  $: onResolutionDone($locationConflictResolution);
+  function onResolutionDone(ev) {
+    if (!ev || !applying.delete(keyOf(ev))) return;
+    if (ev.error) applying = new Set(applying);
+  }
+  // Forget in-flight markers for conflicts that are gone.
+  $: forgetApplied(new Set(($locationConflicts ?? []).map(keyOf)));
+  function forgetApplied(live) {
+    if ([...applying].some((k) => !live.has(k))) applying = new Set([...applying].filter((k) => live.has(k)));
+  }
+
   $: pending = ($locationConflicts ?? []).filter((c) => !applying.has(keyOf(c)) && !later.has(keyOf(c)));
   $: current = pending[0]; // one at a time, like the whole-game screen
   $: gameName = current ? ($games[current.gameId]?.name ?? current.gameId) : '';
@@ -60,16 +73,6 @@
       toast($t('locConflict.attentionToast', { root: fresh[0].root, name }), 'error');
     }
     seen = new Set(list.map(keyOf));
-    // Forget in-flight markers for conflicts that are gone.
-    const live = new Set(list.map(keyOf));
-    let pruned = false;
-    for (const k of applying) {
-      if (!live.has(k)) {
-        applying.delete(k);
-        pruned = true;
-      }
-    }
-    if (pruned) applying = new Set(applying);
   }
 
   async function resolve(resolution) {
