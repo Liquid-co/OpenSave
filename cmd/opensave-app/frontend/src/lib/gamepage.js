@@ -6,6 +6,7 @@
 // which says how it began; a paired device's branch is the one it answered
 // the last sync with, and is never said to be more current than that.
 import { MIRROR_PREFIX, newestSave } from './snapshots.js';
+import { deviceList } from './notifications.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -223,6 +224,7 @@ export function branchMarks(game, win) {
  * - 'stopped': nothing syncs here, for a reason the page says below it: the
  *   save folder is not there, or every file in it was deleted;
  * - 'conflict': both sides changed it, waiting on you;
+ * - 'there': kept here, and those devices still ask before they take this one;
  * - 'playing': being played here now; `syncs`: it is sent on afterwards;
  * - 'syncing': a sync running, with its percentage;
  * - 'failed': the last sync did not finish, and is tried again;
@@ -233,7 +235,7 @@ export function branchMarks(game, win) {
  * - 'alone': no paired device.
  * 'stopped' and 'off' name the device last agreed with too, when there is one.
  */
-export function heroStatus({ game, peers = {}, activity = null, conflict = false }) {
+export function heroStatus({ game, peers = {}, activity = null, conflict = false, there = [] }) {
   const paired = Object.values(peers);
   const synced = paired
     .map((p) => ({ name: p.name, ms: Date.parse(game?.lastSyncedWith?.[p.id] ?? '') }))
@@ -245,6 +247,7 @@ export function heroStatus({ game, peers = {}, activity = null, conflict = false
   if (paired.length && !game?.savePathMissing && game?.emptied?.state === 'fetching') return { kind: 'restoring' };
   if (paired.length && (game?.savePathMissing || game?.emptied)) return { kind: 'stopped', ...last };
   if (conflict && !running) return { kind: 'conflict' };
+  if (there.length && !running) return { kind: 'there', devices: there };
   if (game?.playingSince) return { kind: 'playing', since: Date.parse(game.playingSince), syncs: paired.length > 0 && game.autoSync !== false };
   if (running) return { kind: 'syncing', percentage: activity.percentage ?? 0 };
   if (!paired.length) return { kind: 'alone' };
@@ -274,6 +277,8 @@ export function heroStatusText(status, t, ago) {
       return t('game.hero.syncing', { n: status.percentage });
     case 'conflict':
       return t('game.hero.conflict');
+    case 'there':
+      return t(status.devices.length > 1 ? 'game.hero.thereMany' : 'game.hero.there', { device: deviceList(status.devices, t) });
     case 'synced':
       return status.others ? t('game.hero.syncedMore', { ...last, n: status.others }) : t('game.hero.synced', last);
     case 'never':

@@ -1,6 +1,6 @@
 <script>
   import { onDestroy } from 'svelte';
-  import { stateLoaded, gameList, peers, syncActivity, conflicts, locationConflicts, toast, syncPause } from '../lib/stores.js';
+  import { stateLoaded, gameList, peers, syncActivity, conflicts, locationConflicts, waitingThere, toast, syncPause } from '../lib/stores.js';
   import { api, native } from '../lib/api.js';
   import { gameStatusParts, conflictedIds } from '../lib/gamestatus.js';
   import { timeAgoParts } from '../lib/timeago.js';
@@ -125,6 +125,7 @@
       peers: $peers,
       activity: $syncActivity[game.id],
       conflicted: conflicted.has(game.id),
+      there: [...new Set($waitingThere.filter((w) => w.gameId === game.id).map((w) => w.peer?.name || $t('notifications.waiting.anotherDevice')))],
       now
     });
     return { game, status: { ...parts, label: statusLine(parts, now, $t) } };

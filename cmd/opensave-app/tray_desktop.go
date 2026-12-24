@@ -200,7 +200,7 @@ func (a *App) trayFacts() trayFacts {
 	facts := trayFacts{Pause: d.SyncPauseStatus()}
 	games, _ := d.Store.ListGames()
 	facts.Games = len(games)
-	facts.Conflicts = len(d.P2P.Sync.ActiveConflicts()) + len(d.P2P.Sync.ActiveRootConflicts())
+	facts.Conflicts = len(d.P2P.Sync.ActiveConflicts()) + len(d.P2P.Sync.ActiveRootConflicts()) + len(d.P2P.Sync.WaitingThere())
 	if a.server != nil {
 		names := map[string]string{}
 		for _, g := range games {

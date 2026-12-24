@@ -192,6 +192,10 @@ describe('heroStatus', () => {
     expect(heroStatus({ game: { playingSince: iso(NOW) }, peers, activity: { state: 'running' } }).kind).toBe('playing');
     expect(heroStatus({ game: {}, peers, activity: { state: 'running', percentage: 40 }, conflict: true })).toEqual({ kind: 'syncing', percentage: 40 });
     expect(heroStatus({ game: {}, peers, conflict: true }).kind).toBe('conflict');
+    // Asked here comes before asked there, and either before what is quieter.
+    expect(heroStatus({ game: {}, peers, conflict: true, there: ['Steam Deck'] }).kind).toBe('conflict');
+    expect(heroStatus({ game: { playingSince: iso(NOW) }, peers, there: ['Steam Deck'] })).toEqual({ kind: 'there', devices: ['Steam Deck'] });
+    expect(heroStatus({ game: {}, peers, activity: { state: 'running', percentage: 40 }, there: ['Steam Deck'] }).kind).toBe('syncing');
   });
   it('asks for the choice while the game is played: nothing is sent on until it is made', () => {
     expect(heroStatus({ game: { playingSince: iso(NOW) }, peers, conflict: true }).kind).toBe('conflict');

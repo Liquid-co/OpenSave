@@ -62,6 +62,35 @@ describe('notifications', () => {
     expect(l.detail).toBe('“config” is different here and on Laptop');
   });
 
+  it('says where a choice made here is still asked', () => {
+    const deck = { id: 'd', name: 'Steam Deck' };
+    const [w, l] = waitingOnYou({ games, waitingThere: [{ gameId: 'hades', root: '', peer: deck }, { gameId: 'hades', root: 'config', peer: deck }] }, say);
+    expect(w).toMatchObject({
+      kind: 'there',
+      tone: 'warn',
+      gameId: 'hades',
+      title: 'Hades: choose on Steam Deck too',
+      detail: 'It still has its own save',
+      line: "You kept this PC's save. Steam Deck still has its own and is waiting for your answer there.",
+      go: { view: 'game', params: { gameId: 'hades' } }
+    });
+    expect(l.title).toBe(w.title);
+    expect(l.detail).toBe('It still has its own “config”');
+    expect(l.id).not.toBe(w.id);
+    expect(canDismiss(w)).toBe(false);
+  });
+
+  it('is one line however many devices still have their own', () => {
+    const there = (...names) => names.map((name, i) => ({ gameId: 'hades', root: '', peer: { id: `p${i}`, name } }));
+    const list = waitingOnYou({ games, waitingThere: there('Steam Deck', 'Laptop', 'Office PC', 'Old laptop') }, say);
+    expect(list.filter((x) => x.kind === 'there')).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      title: 'Hades: choose on 4 other devices too',
+      detail: 'Steam Deck, Laptop and 2 more',
+      line: "You kept this PC's save. Steam Deck, Laptop and 2 more still have their own and are waiting for your answer there."
+    });
+  });
+
   it('lists new games as one thing, by name', () => {
     const one = waitingOnYou({ newGames: [{ name: 'Balatro' }] }, say);
     expect(one[0]).toMatchObject({ title: '1 new game found', detail: 'Balatro' });

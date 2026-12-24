@@ -4,7 +4,8 @@
   // of the ones played recently and a row of every game. Arrows or the stick
   // move between them; A opens; X gives a game's menu.
   import { onDestroy, onMount, tick } from 'svelte';
-  import { peers, syncActivity, conflicts, locationConflicts, navigate, stateLoaded } from '../lib/stores.js';
+  import { peers, syncActivity, conflicts, locationConflicts, waitingThere, navigate, stateLoaded } from '../lib/stores.js';
+  import { stillAsking } from '../lib/notifications.js';
   import { visibleGames, canLaunch, runGameAction } from '../lib/gameactions.js';
   import { recentlyPlayed, playedFromReport } from '../lib/libraryhome.js';
   import { recentHidden } from '../lib/recenthidden.js';
@@ -59,7 +60,8 @@
   $: spot = recent[0] ?? ($visibleGames[0] ? { game: $visibleGames[0], playing: false, at: 0, on: '' } : null);
   $: game = spot?.game;
   $: conflict = !!game && (!!$conflicts[game.id] || $locationConflicts.some((c) => c.gameId === game.id));
-  $: status = game ? heroStatus({ game, peers: $peers, activity: $syncActivity[game.id], conflict }) : null;
+  $: there = stillAsking($waitingThere, game?.id, $t);
+  $: status = game ? heroStatus({ game, peers: $peers, activity: $syncActivity[game.id], conflict, there }) : null;
   $: kicker = !spot
     ? ''
     : spot.playing

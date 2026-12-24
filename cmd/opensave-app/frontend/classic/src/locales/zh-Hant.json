@@ -489,7 +489,7 @@
   "conflict.decideLater": "稍後決定",
   "conflict.decideLaterTitle": "在你做出決定之前，這個遊戲不會同步。開啟該遊戲即可做出決定。",
   "conflict.keepTheirsTitle": "將刪除 {n} 個僅此裝置有的檔案",
-  "conflict.hintAll": "無論選擇哪一個都不會丟失資料。{both}（推薦）會繼續使用你的版本——{peer} 也會收到它——同時會把 {peer} 的版本保留在這裡的一個分支上，你可以切換過去。{mine} 會把你的版本設為共享版本——{peer} 會收到它（對方的舊存檔會先快照）。{theirs} 會在這裡採用 {peer} 的版本，你的版本會先快照。隨時可以在遊戲的「快照 / 分支」標籤頁恢復任何內容。",
+  "conflict.hintAll": "無論選擇哪一個都不會丟失資料。{both}（推薦）會繼續使用你的版本——{peer} 也會收到它——同時會把 {peer} 的版本保留在這裡的一個分支上，你可以切換過去。{mine} 會把你的版本設為共享版本——{peer} 接收前會先在那邊詢問你，並先為自己的存檔拍快照。{theirs} 會在這裡採用 {peer} 的版本，你的版本會先快照。隨時可以在遊戲的「快照 / 分支」標籤頁恢復任何內容。",
   "conflict.keepMineQuoted": "「保留我的」",
   "conflict.keepTheirsQuoted": "「保留對方的」",
   "conflict.keepBothQuoted": "「兩者都保留」",
@@ -1405,6 +1405,12 @@
   "notifications.waiting.conflict": "{game} 需要你做出決定",
   "notifications.waiting.conflictDetail": "它的存檔在這裡和另一台裝置上不一樣",
   "notifications.waiting.locationDetail": "它的「{root}」位置在兩臺裝置上發生了更改",
+  "notifications.waiting.there": "{game}：也要在 {device} 上選擇",
+  "notifications.waiting.thereMany": {
+    "other": "{game}：也要在另外 {n} 台裝置上選擇"
+  },
+  "notifications.waiting.thereDetail": "它仍有自己的存檔",
+  "notifications.waiting.thereLocationDetail": "它仍有自己的「{root}」",
   "notifications.waiting.emptied": "{game} 的所有存檔檔案已在這裡被刪除",
   "notifications.waiting.emptiedDetail": "你的其他裝置會保留各自的檔案，等你決定",
   "notifications.waiting.pair": "{device} 想要配對",

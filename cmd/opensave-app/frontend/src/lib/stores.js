@@ -56,6 +56,9 @@ export const conflicts = writable({});
 // have several folders disagreeing at once, so this cannot be keyed by
 // game id the way whole-game conflicts are.
 export const locationConflicts = writable([]);
+// Saves kept here, "Keep mine", that another device still has its own version
+// of and asks about there: [{gameId, root, peer: {id, name}}].
+export const waitingThere = writable([]);
 export const logEntries = writable([]);
 export const wsConnected = writable(false);
 export const syncActivity = writable({}); // gameId -> {state, peerName, percentage, ...}
@@ -494,4 +497,5 @@ function applyPeersPayload(data, isInit = false) {
   }
   if (data.conflicts !== undefined) conflicts.set(data.conflicts ?? {});
   if (data.locationConflicts !== undefined) locationConflicts.set(data.locationConflicts ?? []);
+  if (data.waitingThere !== undefined) waitingThere.set(data.waitingThere ?? []);
 }

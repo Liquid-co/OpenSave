@@ -4,7 +4,7 @@ import { get } from 'svelte/store';
 vi.mock('./api.js', async (real) => ({ ...(await real()), api: { get: vi.fn(async () => ({})), post: vi.fn(async () => ({})) } }));
 
 import { api } from './api.js';
-import { conflicts, cloudOffers, games, newGames, pairingRequests, view } from './stores.js';
+import { conflicts, cloudOffers, games, newGames, pairingRequests, view, waitingThere } from './stores.js';
 import { notifyPrefs } from './notifyprefs.js';
 import { dismissOne } from './notifications.js';
 import { act, actionKey, answer, cleared, needsYou, putOff, waiting } from './needsyou.js';
@@ -18,6 +18,7 @@ beforeEach(() => {
   cloudOffers.set([offer]);
   newGames.set([{ name: 'Balatro' }]);
   pairingRequests.set([]);
+  waitingThere.set([]);
   cleared.set({ before: 0, ids: [] });
   notifyPrefs.update((p) => ({ ...p, newGames: true }));
   api.post.mockClear();
@@ -44,6 +45,14 @@ describe('what needs you', () => {
 
 describe('dealing with it', () => {
   const item = (kind) => get(needsYou).find((x) => x.kind === kind);
+
+  it('has nothing to press for what is answered on the other device', () => {
+    waitingThere.set([{ gameId: 'celeste', root: '', peer: { id: 'd', name: 'Steam Deck' } }]);
+    expect(kinds()).toEqual(['conflict', 'there', 'offer', 'new']);
+    expect(actionKey(item('there'))).toBe('');
+    waitingThere.set([]);
+    expect(kinds()).toEqual(['conflict', 'offer', 'new']);
+  });
 
   it('opens the choice between two saves', () => {
     expect(actionKey(item('conflict'))).toBe('conflictDialog.chooseSave');

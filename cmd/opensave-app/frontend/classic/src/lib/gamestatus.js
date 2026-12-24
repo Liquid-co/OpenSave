@@ -15,10 +15,12 @@ import { playLength } from './format.js';
  * @param {object} ctx.peers Paired devices, keyed by id.
  * @param {object} [ctx.activity] This game's syncActivity entry.
  * @param {boolean} [ctx.conflicted] A conflict for this game is waiting.
+ * @param {string[]} [ctx.there] The devices still asking about it, once it is
+ *   answered here.
  * @param {number} [ctx.now]
  * @returns {{state: string, label: string, tone: 'warn'|'busy'|'playing'|'ok'|'muted', refused?: boolean}}
  */
-export function gameStatus(game, { peers = {}, activity, conflicted = false, now = Date.now() } = {}) {
+export function gameStatus(game, { peers = {}, activity, conflicted = false, there = [], now = Date.now() } = {}) {
   // Before anything else: with its folder gone nothing else about it can
   // move — no snapshot, no sync, no decision taken.
   // …unless the whole drive is absent here: the game's saves live on another
@@ -30,6 +32,7 @@ export function gameStatus(game, { peers = {}, activity, conflicted = false, now
   if (game.emptied?.state === 'held') return { state: 'emptied', label: 'Files deleted — needs a decision', tone: 'warn' };
   if (game.emptied?.state === 'fetching') return { state: 'restoring', label: 'Putting files back', tone: 'busy' };
   if (conflicted) return { state: 'conflict', label: 'Needs a decision', tone: 'warn' };
+  if (there.length) return { state: 'conflict', label: 'Needs a decision', tone: 'warn', there };
   // Being played here now (see daemon/sessions.go): what matters most about
   // it while it lasts; its save is kept as the session leaves it. Its own
   // tone, green, and never the spinning "busy" one — nothing is syncing.
@@ -105,7 +108,9 @@ export function librarySummary(rows) {
       tone: 'warn',
       headline:
         conflict.length === 1
-          ? `${conflict[0].game.name} needs a decision`
+          ? conflict[0].status.there
+            ? `${conflict[0].game.name}: choose on ${conflict[0].status.there.length > 1 ? `${conflict[0].status.there.length} other devices` : conflict[0].status.there[0]} too`
+            : `${conflict[0].game.name} needs a decision`
           : `${n(conflict.length, 'game needs', 'games need')} a decision`
     };
   }

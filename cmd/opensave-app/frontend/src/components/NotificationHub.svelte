@@ -192,20 +192,23 @@
         {#if count}
           <h3>{$t('notifications.needsYou')}</h3>
           {#each $needsYou as w, i (w.id)}
+            {@const key = actionKey(w)}
             <div class="item asks" class:leads={leads(w)} style="--i: {i}" role="presentation" on:click={() => leads(w) && deal(w)}>
               <WaitingCover item={w} />
               <div class="text">
                 <div class="t strong" title={w.title}>{w.title}</div>
                 <div class="d" title={w.detail}>{w.detail}</div>
               </div>
-              <div class="acts">
-                {#if canDismiss(w)}
-                  <button class="dismiss" title={$t('common.dismiss')} aria-label="{$t('common.dismiss')}: {w.title}" on:click|stopPropagation={() => putOff(w)}><X size={14} /></button>
-                {/if}
-                <button class="btn small primary" disabled={busy === w.id} aria-label="{$t(actionKey(w))}: {w.title}" on:click|stopPropagation={() => deal(w)}>
-                  {$t(busy === w.id ? 'cloudOffer.bringing' : actionKey(w))}
-                </button>
-              </div>
+              {#if key}
+                <div class="acts">
+                  {#if canDismiss(w)}
+                    <button class="dismiss" title={$t('common.dismiss')} aria-label="{$t('common.dismiss')}: {w.title}" on:click|stopPropagation={() => putOff(w)}><X size={14} /></button>
+                  {/if}
+                  <button class="btn small primary" disabled={busy === w.id} aria-label="{$t(key)}: {w.title}" on:click|stopPropagation={() => deal(w)}>
+                    {$t(busy === w.id ? 'cloudOffer.bringing' : key)}
+                  </button>
+                </div>
+              {/if}
             </div>
           {/each}
         {/if}

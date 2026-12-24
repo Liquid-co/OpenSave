@@ -34,6 +34,27 @@ export function nameList(names, t, most = 3) {
   return all.slice(0, -1).join(t('newGames.listSep')) + t('newGames.listAnd') + all[all.length - 1];
 }
 
+/** The same for devices, which are fewer: up to three, or two and how many
+ *  more. */
+export const deviceList = (names, t) => nameList(names, t, names.length > 3 ? 2 : 3);
+
+/** What waitingThere lists, one entry for each save however many devices still
+ *  have their own version of it: [{gameId, root, devices: [name]}]. */
+export function groupThere(waitingThere = [], unnamed = '') {
+  const by = new Map();
+  for (const w of waitingThere) {
+    const key = `${w.gameId}:${w.root ?? ''}`;
+    if (!by.has(key)) by.set(key, { gameId: w.gameId, root: w.root ?? '', devices: [] });
+    by.get(key).devices.push(w.peer?.name || unnamed);
+  }
+  return [...by.values()];
+}
+
+/** The devices that still ask about a game answered here, by name. */
+export const stillAsking = (waitingThere, gameId, t) => [
+  ...new Set(waitingThere.filter((w) => w.gameId === gameId).map((w) => w.peer?.name || t('notifications.waiting.anotherDevice')))
+];
+
 /** Where a save on offer is kept: "Dropbox", "your backup folder". */
 export const offerPlace = (provider, t) =>
   provider === 'local' || provider === 'webdav'
@@ -48,7 +69,7 @@ export const offerPlace = (provider, t) =>
  * line each; `line` says the same in full, for the card on the Library.
  * @returns {{id: string, kind: string, tone: 'warn'|'info', title: string, detail: string, line: string, go: {view: string, params?: object}, gameId?: string}[]}
  */
-export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [], pairingRequests = [], cloudOffers = [], newGames = [] } = {}, t, ago = () => '') {
+export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [], waitingThere = [], pairingRequests = [], cloudOffers = [], newGames = [] } = {}, t, ago = () => '') {
   const out = [];
   const add = (kind, key, item) => out.push({ id: `${kind}:${key}`, kind, tone: 'warn', ...item });
   const name = (id) => games[id]?.name ?? t('notifications.waiting.aGame');
@@ -72,6 +93,23 @@ export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [
       detail: t('notifications.waiting.locationDetail', { root: c.root, device }),
       line: t('home.needs.line.location', { root: c.root, device }),
       go: { view: 'conflict', params: { gameId: c.gameId, root: c.root } }
+    });
+  }
+  // Answered here, and still asked there. Nothing to press: it goes by itself.
+  for (const w of groupThere(waitingThere, elsewhere())) {
+    const n = w.devices.length;
+    const device = deviceList(w.devices, t);
+    add('there', `${w.gameId}:${w.root}`, {
+      gameId: w.gameId,
+      title: n > 1 ? t('notifications.waiting.thereMany', { game: name(w.gameId), n }) : t('notifications.waiting.there', { game: name(w.gameId), device }),
+      detail:
+        n > 1
+          ? device
+          : w.root
+            ? t('notifications.waiting.thereLocationDetail', { root: w.root })
+            : t('notifications.waiting.thereDetail'),
+      line: t(`home.needs.line.there${w.root ? 'Location' : ''}${n > 1 ? 'Many' : ''}`, { root: w.root, device }),
+      go: page(w.gameId)
     });
   }
   for (const g of Object.values(games)) {

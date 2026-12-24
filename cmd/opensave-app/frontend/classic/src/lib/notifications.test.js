@@ -187,6 +187,7 @@ describe('the bell says what waits on you', () => {
     },
     conflicts: { hades: {} },
     locationConflicts: [{ gameId: 'hades', root: 'Saves' }],
+    waitingThere: [{ gameId: 'celeste', root: '', peer: { id: 'd', name: 'Steam Deck' } }],
     pairingRequests: [{ peerId: 'p', deviceName: 'Steam Deck' }],
     cloudOffers: [{ gameId: 'celeste', snapshotId: 's9', gameName: 'Celeste', deviceName: 'Laptop' }],
     newGames: [{ name: 'Balatro' }],
@@ -207,8 +208,28 @@ describe('the bell says what waits on you', () => {
     expect(said).toHaveLength(listed.length);
     expect(said.map(caseOfSaid)).toEqual(listed.map((x) => x.id.split(':')[0]));
     expect(listed.map((x) => x.id.split(':')[0])).toEqual([
-      'conflict', 'location', 'emptied', 'pair', 'offer', 'relocate', 'missing', 'damaged', 'new', 'update'
+      'conflict', 'location', 'there', 'emptied', 'pair', 'offer', 'relocate', 'missing', 'damaged', 'new', 'update'
     ]);
+  });
+
+  it('says where a choice made here is still asked', () => {
+    const at = { games: everything.games, waitingThere: [everything.waitingThere[0], { gameId: 'hades', root: 'config', peer: { id: 'd', name: 'Steam Deck' } }] };
+    const wanted = [
+      ['Celeste: choose on Steam Deck too', 'It still has its own save'],
+      ['Hades: choose on Steam Deck too', 'It still has its own “config”']
+    ];
+    expect(waitingOnYou(at).filter((x) => x.id.startsWith('there:')).map((x) => [x.title, x.detail])).toEqual(wanted);
+    const said = waitingText(at, t).filter((x) => x.title.key.endsWith('.there'));
+    expect(said.map((x) => [t(x.title.key, x.title.params), t(x.detail.key, x.detail.params)])).toEqual(wanted);
+  });
+
+  it('is one line however many devices still have their own', () => {
+    const waitingThere = ['Steam Deck', 'Laptop'].map((name, i) => ({ gameId: 'hades', root: '', peer: { id: `p${i}`, name } }));
+    const [w] = waitingOnYou({ games: { hades: { id: 'hades', name: 'Hades', branches: {} } }, waitingThere });
+    expect(w).toMatchObject({ title: 'Hades: choose on 2 other devices too', detail: 'Steam Deck, Laptop' });
+    const said = waitingText({ games: everything.games, waitingThere }, t);
+    expect(t(said[0].title.key, said[0].title.params)).toBe(w.title);
+    expect(said[0].detail.text).toBe(w.detail);
   });
 
   it('names every piece with a key the catalog has', () => {

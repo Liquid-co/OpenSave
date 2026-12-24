@@ -464,13 +464,13 @@
     "other": "{device}'s clock is {n} minutes behind this one's, so its times can be off by that much."
   },
   "conflictDialog.notePick": "Pick the save to carry on with. The other one is never deleted.",
-  "conflictDialog.noteLocal": "{peer}'s save isn't deleted. {peer} keeps it in {game}'s History before taking this one.",
+  "conflictDialog.noteLocal": "{peer}'s save isn't deleted. It asks you there before taking this one.",
   "conflictDialog.noteRemote": "This device's save isn't deleted. It's kept in {game}'s History, so you can switch back any time.",
   "conflictDialog.noteRemoteRemoves": {
     "one": "This device's save is kept in {game}'s History first. {n} file only this device has goes with it, and stays in that copy.",
     "other": "This device's save is kept in {game}'s History first. {n} files only this device has go with it, and stay in that copy."
   },
-  "conflictDialog.noteLocationLocal": "A copy of “{root}” is kept here first, and {peer} keeps its own before taking this one.",
+  "conflictDialog.noteLocationLocal": "A copy of “{root}” is kept here first. {peer} asks you there before taking this one.",
   "conflictDialog.noteLocationRemote": "This device's “{root}” is kept in {game}'s History first, so you can switch back any time.",
   "conflictDialog.decideLater": "Decide later",
   "conflictDialog.decideLaterTitle": "Nothing of this game syncs with {peer} until you choose. It waits in Needs you.",
@@ -1240,6 +1240,13 @@
   "notifications.waiting.conflict": "{game}: choose a save",
   "notifications.waiting.conflictDetail": "Different here and on {device}",
   "notifications.waiting.locationDetail": "“{root}” is different here and on {device}",
+  "notifications.waiting.there": "{game}: choose on {device} too",
+  "notifications.waiting.thereMany": {
+    "one": "{game}: choose on {n} other device too",
+    "other": "{game}: choose on {n} other devices too"
+  },
+  "notifications.waiting.thereDetail": "It still has its own save",
+  "notifications.waiting.thereLocationDetail": "It still has its own “{root}”",
   "notifications.waiting.emptied": "{game}: every save file deleted here",
   "notifications.waiting.emptiedDetail": "Your other devices keep theirs for now",
   "notifications.waiting.pair": "{device} wants to pair",
@@ -1382,6 +1389,10 @@
   "home.needs.spaceLabel": "Storage",
   "home.needs.line.conflict": "Its saves here and on {device} are different. Neither one is deleted.",
   "home.needs.line.location": "Its “{root}” location is different here and on {device}. Neither one is deleted.",
+  "home.needs.line.there": "You kept this PC's save. {device} still has its own and is waiting for your answer there.",
+  "home.needs.line.thereMany": "You kept this PC's save. {device} still have their own and are waiting for your answer there.",
+  "home.needs.line.thereLocation": "You kept this PC's copy of “{root}”. {device} still has its own and is waiting for your answer there.",
+  "home.needs.line.thereLocationMany": "You kept this PC's copy of “{root}”. {device} still have their own and are waiting for your answer there.",
   "home.needs.line.missing": "Nothing is backed up or synced for it until the folder is back.",
   "home.needs.line.damaged": {
     "one": "It was found damaged when read back. The save itself isn't affected.",
@@ -1804,6 +1815,8 @@
   "game.hero.playingKept": "Playing now. A snapshot is taken when you stop.",
   "game.hero.syncing": "Syncing, {n}%",
   "game.hero.conflict": "The saves here and on another device are different. Choose which to keep.",
+  "game.hero.there": "{device} still has its own save. Choose there which one to keep.",
+  "game.hero.thereMany": "{device} still have their own save. Choose there which one to keep.",
   "game.hero.stopped": "Not syncing on this device",
   "game.hero.stoppedSince": "Not syncing on this device. Last synced with {device} {when}.",
   "game.hero.failed": "The last sync failed. It will be tried again.",

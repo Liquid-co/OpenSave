@@ -19,7 +19,7 @@
   import Monitor from 'lucide-svelte/icons/monitor';
   import { isHandheld } from '../lib/devices.js';
   import { unfold, pop, rise } from '../lib/motion.js';
-  import { peers, syncActivity, syncPause, settings, gameList, conflicts, locationConflicts, navigate, toast } from '../lib/stores.js';
+  import { peers, syncActivity, syncPause, settings, gameList, conflicts, locationConflicts, waitingThere, navigate, toast } from '../lib/stores.js';
   import { conflictedIds } from '../lib/gamestatus.js';
   import { openBell } from '../lib/notifications.js';
   import { syncState } from '../lib/libraryhome.js';
@@ -45,7 +45,7 @@
   onDestroy(() => clearInterval(tick));
   $: if ($syncPause || $syncPanelOpen) now = Date.now();
 
-  $: state = syncState({ peers: $peers, activity: $syncActivity, paused: $syncPause.paused, undecided: conflictedIds($conflicts, $locationConflicts).size });
+  $: state = syncState({ peers: $peers, activity: $syncActivity, paused: $syncPause.paused, undecided: conflictedIds($conflicts, $locationConflicts, $waitingThere).size });
   const ICONS = { synced: CircleCheck, syncing: RefreshCw, paused: CirclePause, alone: Unplug, offline: CloudOff, choose: TriangleAlert };
 
   // How many are syncing, or are waiting for a save to be chosen.

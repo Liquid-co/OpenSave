@@ -567,7 +567,7 @@
     "one": "Deletes 1 file only this device has",
     "other": "Deletes {n} files only this device has"
   },
-  "conflict.hintAll": "Nothing is lost whichever you pick. {both} (recommended) keeps playing yours — {peer} receives it too — and keeps {peer}'s version here on a branch you can switch to. {mine} makes your version the shared one — {peer} receives it (their old save is snapshotted first). {theirs} adopts {peer}'s version here, snapshotting yours first. Restore anything from the game's Snapshots / Branches tabs.",
+  "conflict.hintAll": "Nothing is lost whichever you pick. {both} (recommended) keeps playing yours — {peer} receives it too — and keeps {peer}'s version here on a branch you can switch to. {mine} makes your version the shared one — {peer} asks you there before taking it, and snapshots its own first. {theirs} adopts {peer}'s version here, snapshotting yours first. Restore anything from the game's Snapshots / Branches tabs.",
   "conflict.keepMineQuoted": "“Keep mine”",
   "conflict.keepTheirsQuoted": "“Keep theirs”",
   "conflict.keepBothQuoted": "“Keep both”",
@@ -1618,6 +1618,13 @@
   "notifications.waiting.conflict": "{game} needs a decision",
   "notifications.waiting.conflictDetail": "Its save is different here and on another device",
   "notifications.waiting.locationDetail": "Its “{root}” location changed on two devices",
+  "notifications.waiting.there": "{game}: choose on {device} too",
+  "notifications.waiting.thereMany": {
+    "one": "{game}: choose on {n} other device too",
+    "other": "{game}: choose on {n} other devices too"
+  },
+  "notifications.waiting.thereDetail": "It still has its own save",
+  "notifications.waiting.thereLocationDetail": "It still has its own “{root}”",
   "notifications.waiting.emptied": "Every save file of {game} was deleted here",
   "notifications.waiting.emptiedDetail": "Your other devices keep theirs until you choose",
   "notifications.waiting.pair": "{device} wants to pair",

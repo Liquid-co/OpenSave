@@ -7,7 +7,7 @@
   import CoverImage from '../../components/CoverImage.svelte';
   import { gameCover } from '../../lib/api.js';
   import { keeps } from '../../lib/place.js';
-  import { games, conflicts, navigate } from '../../lib/stores.js';
+  import { games, conflicts, waitingThere, navigate } from '../../lib/stores.js';
   import { t } from '../../lib/i18n.js';
   import { timeAgoParts } from '../../lib/timeago.js';
   import { playLength } from '../../lib/format.js';
@@ -130,7 +130,7 @@
             {:else}<span class="none">{$t('home.summary.noneYet')}</span>{/if}
           </td>
           <td class="two">
-            {#if $conflicts[r.gameId]}
+            {#if $conflicts[r.gameId] || $waitingThere.some((w) => w.gameId === r.gameId)}
               <span class="main warn" title={$t('activity.games.needsDecision')}>{$t('activity.games.needsDecision')}</span>
               <span class="sub">{ago(r.lastSyncedAt) || '—'}</span>
             {:else if r.lastSyncedAt}

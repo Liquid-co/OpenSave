@@ -2,7 +2,7 @@
   // The top of the Steam Deck layout (DeckHomeV3): the pages as tabs that L1
   // and R1 step through, how syncing stands, and one pill for what needs you,
   // which the Menu button opens. Nothing else lives up here.
-  import { view, navigate, peers, syncActivity, syncPause, conflicts, locationConflicts } from '../../lib/stores.js';
+  import { view, navigate, peers, syncActivity, syncPause, conflicts, locationConflicts, waitingThere } from '../../lib/stores.js';
   import { settingsMenu } from '../../lib/settingsmenu.js';
   import { needsYou } from '../../lib/needsyou.js';
   import { syncState } from '../../lib/libraryhome.js';
@@ -20,7 +20,7 @@
   import logoUrl from '../../assets/logo.png';
 
   $: current = $settingsMenu ? 'settings' : $view.name === 'game' ? 'home' : $view.name;
-  $: state = syncState({ peers: $peers, activity: $syncActivity, paused: $syncPause.paused, undecided: conflictedIds($conflicts, $locationConflicts).size });
+  $: state = syncState({ peers: $peers, activity: $syncActivity, paused: $syncPause.paused, undecided: conflictedIds($conflicts, $locationConflicts, $waitingThere).size });
   $: syncText = $t('shell.sync.button.' + state.kind, { n: state.kind === 'choose' ? state.undecided : state.running });
   // The same marks as the desktop's title bar (SyncPanel).
   const ICONS = { synced: CircleCheck, syncing: RefreshCw, paused: CirclePause, alone: Unplug, offline: CloudOff, choose: TriangleAlert };

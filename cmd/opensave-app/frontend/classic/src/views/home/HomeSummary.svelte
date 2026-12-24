@@ -93,7 +93,11 @@
         : { key: 'home.summaryLine.emptiedMany', params: { count: emptied.length } };
     if (conflict.length > 0)
       return conflict.length === 1
-        ? { key: 'home.summaryLine.conflictOne', params: { name: conflict[0].game.name } }
+        ? conflict[0].status.there
+          ? conflict[0].status.there.length > 1
+            ? { key: 'notifications.waiting.thereMany', params: { game: conflict[0].game.name, n: conflict[0].status.there.length } }
+            : { key: 'notifications.waiting.there', params: { game: conflict[0].game.name, device: conflict[0].status.there[0] } }
+          : { key: 'home.summaryLine.conflictOne', params: { name: conflict[0].game.name } }
         : { key: 'home.summaryLine.conflictMany', params: { count: conflict.length } };
     if (syncing.length > 0)
       return syncing.length === 1

@@ -202,6 +202,12 @@ describe('librarySummary', () => {
       headline: 'Hades needs a decision'
     });
     expect(librarySummary([row('A', 'conflict'), row('B', 'conflict')]).headline).toBe('2 games need a decision');
+    // Answered here, and still asked on the other device.
+    const there = { game: game({ name: 'Hades' }), status: gameStatus(game(), { there: ['Steam Deck'] }) };
+    expect(there.status).toMatchObject({ state: 'conflict', tone: 'warn', there: ['Steam Deck'] });
+    expect(librarySummary([there]).headline).toBe('Hades: choose on Steam Deck too');
+    expect(librarySummary([there, row('B', 'conflict')]).headline).toBe('2 games need a decision');
+    expect(gameStatus(game(), { conflicted: true, there: ['Steam Deck'] }).there).toBeUndefined();
   });
 
   it('then a sync in progress', () => {

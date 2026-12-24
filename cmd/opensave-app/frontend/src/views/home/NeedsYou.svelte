@@ -62,6 +62,7 @@
       <span class="count">{$needsYou.length}</span>
     </header>
     {#each list as item (item.id)}
+      {@const key = actionKey(item)}
       <div transition:collapse>
       <div class="row">
         <WaitingCover {item} />
@@ -69,10 +70,12 @@
           <div class="title">{item.title}</div>
           <div class="line">{item.line}</div>
         </div>
-        <div class="acts">
-          {#if canDismiss(item)}<button class="btn small ghost" disabled={busy === item.id} on:click={() => run(item, putOff)}>{$t('cloudOffer.notNow')}</button>{/if}
-          <button class="btn small primary" disabled={busy === item.id} aria-label="{$t(actionKey(item))}: {item.title}" on:click={() => run(item, act)}>{$t(busy === item.id && item.kind === 'offer' ? 'cloudOffer.bringing' : actionKey(item))}</button>
-        </div>
+        {#if key}
+          <div class="acts">
+            {#if canDismiss(item)}<button class="btn small ghost" disabled={busy === item.id} on:click={() => run(item, putOff)}>{$t('cloudOffer.notNow')}</button>{/if}
+            <button class="btn small primary" disabled={busy === item.id} aria-label="{$t(key)}: {item.title}" on:click={() => run(item, act)}>{$t(busy === item.id && item.kind === 'offer' ? 'cloudOffer.bringing' : key)}</button>
+          </div>
+        {/if}
       </div>
       </div>
     {/each}

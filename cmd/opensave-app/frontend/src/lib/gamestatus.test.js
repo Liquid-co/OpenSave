@@ -76,6 +76,7 @@ describe('conflictedIds', () => {
     const ids = conflictedIds({ a: {} }, [{ gameId: 'b', root: 'config' }, { gameId: 'a', root: 'x' }]);
     expect([...ids].sort()).toEqual(['a', 'b']);
     expect(conflictedIds(null, null).size).toBe(0);
+    expect([...conflictedIds({ a: {} }, [], [{ gameId: 'c', root: '' }])].sort()).toEqual(['a', 'c']);
   });
 });
 

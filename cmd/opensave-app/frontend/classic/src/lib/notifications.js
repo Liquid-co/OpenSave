@@ -25,11 +25,23 @@ export const NOTIFY_DAYS = 14;
 
 const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
+/** What waitingThere lists, one entry for each save however many devices still
+ *  have their own version of it: [{gameId, root, devices: [name]}]. */
+export function groupThere(waitingThere = [], unnamed = '') {
+  const by = new Map();
+  for (const w of waitingThere) {
+    const key = `${w.gameId}:${w.root ?? ''}`;
+    if (!by.has(key)) by.set(key, { gameId: w.gameId, root: w.root ?? '', devices: [] });
+    by.get(key).devices.push(w.peer?.name || unnamed);
+  }
+  return [...by.values()];
+}
+
 /**
  * The things waiting on you, most pressing first.
  * @returns {{id: string, tone: 'warn'|'info', title: string, detail: string, go: {view: string, params?: object}|null, gameId?: string}[]}
  */
-export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [], pairingRequests = [], cloudOffers = [], newGames = [], update = null } = {}) {
+export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [], waitingThere = [], pairingRequests = [], cloudOffers = [], newGames = [], update = null } = {}) {
   const out = [];
   const name = (id) => games[id]?.name ?? 'A game';
   for (const id of Object.keys(conflicts)) {
@@ -37,6 +49,18 @@ export function waitingOnYou({ games = {}, conflicts = {}, locationConflicts = [
   }
   for (const c of locationConflicts) {
     out.push({ id: `location:${c.gameId}:${c.root}`, tone: 'warn', gameId: c.gameId, title: `${name(c.gameId)} needs a decision`, detail: `Its “${c.root}” location changed on two devices`, go: { view: 'game', params: { gameId: c.gameId } } });
+  }
+  // Answered here, and still asked there. It goes by itself.
+  for (const w of groupThere(waitingThere, 'another device')) {
+    const n = w.devices.length;
+    out.push({
+      id: `there:${w.gameId}:${w.root}`,
+      tone: 'warn',
+      gameId: w.gameId,
+      title: `${name(w.gameId)}: choose on ${n > 1 ? `${n} other devices` : w.devices[0]} too`,
+      detail: n > 1 ? w.devices.join(', ') : w.root ? `It still has its own “${w.root}”` : 'It still has its own save',
+      go: { view: 'game', params: { gameId: w.gameId } }
+    });
   }
   for (const g of Object.values(games)) {
     if (g.emptied?.state === 'held') {
@@ -254,7 +278,7 @@ export function exampleEvent(now = Date.now()) {
 // "notifications.waiting.") or {text} for words already in the reader's own
 // — for the bell (components/NotificationHub.svelte) to say.
 // @param t the translate function, for the pieces the catalog alone knows.
-export function waitingText({ games = {}, conflicts = {}, locationConflicts = [], pairingRequests = [], cloudOffers = [], newGames = [], update = null } = {}, t) {
+export function waitingText({ games = {}, conflicts = {}, locationConflicts = [], waitingThere = [], pairingRequests = [], cloudOffers = [], newGames = [], update = null } = {}, t) {
   const out = [];
   const name = (id) => games[id]?.name ?? t('notifications.waiting.aGame');
   for (const id of Object.keys(conflicts)) {
@@ -262,6 +286,21 @@ export function waitingText({ games = {}, conflicts = {}, locationConflicts = []
   }
   for (const c of locationConflicts) {
     out.push({ title: { key: 'notifications.waiting.conflict', params: { game: name(c.gameId) } }, detail: { key: 'notifications.waiting.locationDetail', params: { root: c.root } } });
+  }
+  for (const w of groupThere(waitingThere, t('notifications.waiting.anotherDevice'))) {
+    const n = w.devices.length;
+    out.push({
+      title:
+        n > 1
+          ? { key: 'notifications.waiting.thereMany', params: { game: name(w.gameId), n } }
+          : { key: 'notifications.waiting.there', params: { game: name(w.gameId), device: w.devices[0] } },
+      detail:
+        n > 1
+          ? { text: w.devices.join(', ') }
+          : w.root
+            ? { key: 'notifications.waiting.thereLocationDetail', params: { root: w.root } }
+            : { key: 'notifications.waiting.thereDetail', params: {} }
+    });
   }
   for (const g of Object.values(games)) {
     if (g.emptied?.state === 'held') {

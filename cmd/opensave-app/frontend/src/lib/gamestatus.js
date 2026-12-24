@@ -162,9 +162,11 @@ export function latestSnapshotAt(game) {
   return best;
 }
 
-/** Game ids with a conflict waiting, whole-game or in one of its folders. */
-export function conflictedIds(conflicts, locationConflicts) {
+/** Game ids with a conflict waiting, whole-game or in one of its folders, here
+ *  or on the other device. */
+export function conflictedIds(conflicts, locationConflicts, waitingThere) {
   const ids = new Set(Object.keys(conflicts ?? {}));
+  for (const w of waitingThere ?? []) if (w?.gameId) ids.add(w.gameId);
   for (const c of locationConflicts ?? []) if (c?.gameId) ids.add(c.gameId);
   return ids;
 }

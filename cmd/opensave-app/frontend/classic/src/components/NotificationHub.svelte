@@ -11,7 +11,7 @@
   import CoverImage from './CoverImage.svelte';
   import { unfold } from '../lib/motion.js';
   import { api, gameCover } from '../lib/api.js';
-  import { stateLoaded, games, conflicts, locationConflicts, pairingRequests, cloudOffers, newGames, navigate, activityTick, availableUpdate } from '../lib/stores.js';
+  import { stateLoaded, games, conflicts, locationConflicts, waitingThere, pairingRequests, cloudOffers, newGames, navigate, activityTick, availableUpdate } from '../lib/stores.js';
   import {
     waitingOnYou,
     waitingText,
@@ -125,6 +125,7 @@
     games: $games,
     conflicts: $conflicts,
     locationConflicts: $locationConflicts,
+    waitingThere: $waitingThere,
     pairingRequests: $pairingRequests,
     cloudOffers: $cloudOffers,
     newGames: $newGames,
@@ -148,6 +149,7 @@
       games: $games,
       conflicts: $conflicts,
       locationConflicts: $locationConflicts,
+      waitingThere: $waitingThere,
       pairingRequests: $pairingRequests,
       cloudOffers: $cloudOffers,
       newGames: $newGames,

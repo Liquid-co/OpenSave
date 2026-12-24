@@ -4,7 +4,7 @@
 // it and how many there are. An update on offer is not in it: it waits on
 // nobody.
 import { derived, get, readable, writable } from 'svelte/store';
-import { games, conflicts, locationConflicts, pairingRequests, cloudOffers, newGames, navigate, toast } from './stores.js';
+import { games, conflicts, locationConflicts, waitingThere, pairingRequests, cloudOffers, newGames, navigate, toast } from './stores.js';
 import { notifyPrefs } from './notifyprefs.js';
 import { waitingOnYou, loadCleared, saveCleared, notCleared } from './notifications.js';
 import { timeAgoParts } from './timeago.js';
@@ -27,8 +27,8 @@ const clock = readable(Date.now(), (set) => {
 
 /** All of it, what was put away here included. */
 export const waiting = derived(
-  [games, conflicts, locationConflicts, pairingRequests, cloudOffers, newGames, notifyPrefs, clock, t],
-  ([$games, $conflicts, $locationConflicts, $pairingRequests, $cloudOffers, $newGames, $prefs, $now, $t]) => {
+  [games, conflicts, locationConflicts, waitingThere, pairingRequests, cloudOffers, newGames, notifyPrefs, clock, t],
+  ([$games, $conflicts, $locationConflicts, $waitingThere, $pairingRequests, $cloudOffers, $newGames, $prefs, $now, $t]) => {
     const ago = (at) => {
       const { kind, ...params } = timeAgoParts(at, $now);
       return kind === 'invalid' ? params.text : $t('timeAgo.' + kind, params);
@@ -38,6 +38,7 @@ export const waiting = derived(
         games: $games,
         conflicts: $conflicts,
         locationConflicts: $locationConflicts,
+        waitingThere: $waitingThere,
         pairingRequests: $pairingRequests,
         cloudOffers: $cloudOffers,
         // Turned off in Settings, they are told nowhere; Scan still finds them.
@@ -53,8 +54,10 @@ export const waiting = derived(
  *  number every screen says. */
 export const needsYou = derived([waiting, cleared], ([$waiting, $cleared]) => notCleared($waiting, $cleared));
 
-/** What the button that deals with an item says. */
+/** What the button that deals with an item says, '' where there is nothing to
+ *  press here. */
 export function actionKey(item) {
+  if (item.kind === 'there') return '';
   if (item.kind === 'conflict' || item.kind === 'location') return 'conflictDialog.chooseSave';
   return item.kind === 'offer' ? 'cloudOffer.bring' : 'home.needs.review';
 }

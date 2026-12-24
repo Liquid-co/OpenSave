@@ -1,6 +1,6 @@
 <script>
   import { onDestroy } from 'svelte';
-  import { stateLoaded, gameList, peers, syncActivity, conflicts, locationConflicts, toast, syncPause, activityTick } from '../lib/stores.js';
+  import { stateLoaded, gameList, peers, syncActivity, conflicts, locationConflicts, waitingThere, toast, syncPause, activityTick } from '../lib/stores.js';
   import { api, native } from '../lib/api.js';
   import { gameStatusParts, conflictedIds } from '../lib/gamestatus.js';
   import { timeAgoParts } from '../lib/timeago.js';
@@ -128,7 +128,7 @@
   let now = Date.now();
   const tick = setInterval(() => (now = Date.now()), 30_000);
   onDestroy(() => clearInterval(tick));
-  $: conflicted = conflictedIds($conflicts, $locationConflicts);
+  $: conflicted = conflictedIds($conflicts, $locationConflicts, $waitingThere);
 
   // timeAgo's facts as the catalog words for it.
   function agoLine(at, now, say) {

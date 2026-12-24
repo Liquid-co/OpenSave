@@ -19,7 +19,7 @@
   import { get } from 'svelte/store';
   import { trail, backFrom } from '../../lib/place.js';
   import { PAGE_LABEL_KEYS } from '../../lib/shortcuts.js';
-  import { games, view, goBack, peers, navigate, toast, syncActivity, askConfirm, conflicts, locationConflicts } from '../../lib/stores.js';
+  import { games, view, goBack, peers, navigate, toast, syncActivity, askConfirm, conflicts, locationConflicts, waitingThere } from '../../lib/stores.js';
   import { emptiedWhere } from '../../lib/emptied.js';
   import { whenLabel } from '../../lib/snapshots.js';
   import { api, native, gameCover, isDaemonURL } from '../../lib/api.js';
@@ -53,6 +53,7 @@
   import RectangleHorizontal from 'lucide-svelte/icons/rectangle-horizontal';
   import RectangleVertical from 'lucide-svelte/icons/rectangle-vertical';
   import Trash2 from 'lucide-svelte/icons/trash-2';
+  import { stillAsking } from '../../lib/notifications.js';
 
   export let game;
   // Where the button at the top goes: the page this game was opened from.
@@ -111,7 +112,8 @@
   };
   $: activity = $syncActivity[game.id];
   $: conflict = !!$conflicts[game.id] || $locationConflicts.some((c) => c.gameId === game.id);
-  $: status = heroStatus({ game, peers: $peers, activity, conflict });
+  $: there = stillAsking($waitingThere, game.id, $t);
+  $: status = heroStatus({ game, peers: $peers, activity, conflict, there });
   $: statusText = heroStatusText(status, $t, ago);
 
   $: total = playedTotal(played, game);
@@ -706,7 +708,8 @@
   .choose:hover {
     background: rgba(var(--warn-rgb), 0.22);
   }
-  .s-conflict {
+  .s-conflict,
+  .s-there {
     color: var(--warn);
   }
   .spin {

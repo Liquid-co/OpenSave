@@ -16,6 +16,7 @@
     restoring: RefreshCw,
     stopped: CirclePause,
     conflict: TriangleAlert,
+    there: TriangleAlert,
     playing: Gamepad2,
     syncing: RefreshCw,
     failed: TriangleAlert,
@@ -40,6 +41,7 @@
     color: var(--success);
   }
   .conflict,
+  .there,
   .failed,
   .refused {
     color: var(--warn);

@@ -234,14 +234,18 @@ func cmdConflicts(args []string) int {
 		}
 		return emitJSON(conflicts)
 	}
-	if len(conflicts) == 0 && len(locations) == 0 {
+	waiting := fetchWaitingThere()
+	if len(conflicts) == 0 && len(locations) == 0 && len(waiting) == 0 {
 		section("Conflicts")
 		fmt.Printf("  %s Everything is in sync.\n", symOK())
 		fmt.Println()
 		return 0
 	}
 	if len(conflicts) == 0 {
-		printLocationConflicts(locations)
+		if len(locations) > 0 {
+			printLocationConflicts(locations)
+		}
+		printWaitingThere(waiting)
 		fmt.Println()
 		return 0
 	}
@@ -309,8 +313,49 @@ func cmdConflicts(args []string) int {
 	if len(locations) > 0 {
 		printLocationConflicts(locations)
 	}
+	printWaitingThere(waiting)
 	fmt.Println()
 	return 0
+}
+
+// printWaitingThere lists what was answered here and is still asked on the
+// other device. Nothing on this one settles it, so there is no hint.
+func printWaitingThere(list []waitingThereInfo) {
+	if len(list) == 0 {
+		return
+	}
+	section(fmt.Sprintf("Kept here %s %d to choose on another device too", symDot(), len(list)))
+	t := newTable("game", "folder", "choose on")
+	for _, w := range list {
+		folder := faint("the save")
+		if w.Root != "" {
+			folder = w.Root
+		}
+		t.add(bold(w.GameID), folder, w.Peer.Name)
+	}
+	t.render()
+}
+
+// waitingThereInfo mirrors /api/status's waitingThere.
+type waitingThereInfo struct {
+	GameID string `json:"gameId"`
+	Root   string `json:"root"`
+	Peer   struct {
+		Name string `json:"name"`
+	} `json:"peer"`
+}
+
+// fetchWaitingThere is none from a daemon that doesn't say.
+func fetchWaitingThere() []waitingThereInfo {
+	raw, err := daemonRequest("GET", "/api/status", nil)
+	if err != nil {
+		return nil
+	}
+	var st struct {
+		WaitingThere []waitingThereInfo `json:"waitingThere"`
+	}
+	_ = json.Unmarshal(raw, &st)
+	return st.WaitingThere
 }
 
 // printLocationConflicts lists a game's extra save folders that diverged.

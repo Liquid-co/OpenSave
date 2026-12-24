@@ -47,6 +47,14 @@ interface LocationConflict extends Conflict {
   root: string;
 }
 
+/** Kept here, "Keep this device's", while the other device still has its own
+ *  version and asks there before it is replaced. */
+interface WaitingThere {
+  gameId: string;
+  root: string;
+  peer: { id: string; name: string };
+}
+
 /** A game whose save files were all deleted here, held back until answered. */
 interface EmptiedSave {
   gameId: string;
@@ -71,6 +79,7 @@ interface DaemonStatus {
     conflicts?: Record<string, Conflict>;
     conflictCount?: number;
     locationConflicts?: LocationConflict[];
+    waitingThere?: WaitingThere[];
     emptied?: EmptiedSave[];
     syncPause?: SyncPause;
   };
@@ -361,11 +370,12 @@ function Content() {
   const data = status?.data;
   const conflicts = Object.entries(data?.conflicts ?? {});
   const locations = data?.locationConflicts ?? [];
+  const there = data?.waitingThere ?? [];
   const emptied = data?.emptied ?? [];
   const heldIds = new Set(emptied.map((e) => e.gameId));
   const pause = data?.syncPause;
   const paused = !!pause?.paused;
-  const waiting = conflicts.length + locations.length + emptied.length;
+  const waiting = conflicts.length + locations.length + there.length + emptied.length;
   const nameOf = (id: string) => games[id]?.name ?? id;
   const devices =
     data?.peersOnline !== undefined
@@ -553,6 +563,20 @@ function Content() {
                 </ButtonItem>
               </PanelSectionRow>
             </div>
+          ))}
+
+          {there.map((w) => (
+            <PanelSectionRow key={`there-${w.gameId}/${w.root}/${w.peer.id}`}>
+              <div style={{ fontSize: "0.85em" }}>
+                <div style={{ fontWeight: "bold" }}>
+                  {nameOf(w.gameId)}
+                  {w.root ? ` (${w.root})` : ""}: choose on {w.peer.name} too
+                </div>
+                <div style={{ opacity: 0.75 }}>
+                  You kept this device's save. {w.peer.name} still has its own and is waiting for your answer there.
+                </div>
+              </div>
+            </PanelSectionRow>
           ))}
         </PanelSection>
       )}

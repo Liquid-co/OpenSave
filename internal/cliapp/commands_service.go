@@ -63,9 +63,10 @@ func cmdDaemonStatus(args []string) int {
 	}
 
 	var st struct {
-		GameCount     int `json:"gameCount"`
-		PeerCount     int `json:"peerCount"`
-		ConflictCount int `json:"conflictCount"`
+		GameCount     int        `json:"gameCount"`
+		PeerCount     int        `json:"peerCount"`
+		ConflictCount int        `json:"conflictCount"`
+		WaitingThere  []struct{} `json:"waitingThere"`
 		Settings      struct {
 			DeviceName string `json:"deviceName"`
 		} `json:"settings"`
@@ -82,6 +83,11 @@ func cmdDaemonStatus(args []string) int {
 	field("peers", fmt.Sprintf("%d", st.PeerCount))
 	if st.ConflictCount > 0 {
 		field("conflicts", warnText(fmt.Sprintf("%d waiting on a decision", st.ConflictCount)))
+	}
+	if n := len(st.WaitingThere); n > 0 {
+		field("kept here", warnText(fmt.Sprintf("%d to choose on another device too", n)))
+	}
+	if st.ConflictCount > 0 || len(st.WaitingThere) > 0 {
 		hint("opensave conflicts")
 	}
 	fmt.Println()
