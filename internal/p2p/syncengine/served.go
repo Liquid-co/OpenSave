@@ -102,6 +102,13 @@ func (e *Engine) ForgetServed(gameID string) {
 		}
 	}
 	e.heldMu.Unlock()
+	e.mu.Lock()
+	for key := range e.handed {
+		if strings.HasPrefix(key, prefix) {
+			delete(e.handed, key)
+		}
+	}
+	e.mu.Unlock()
 	e.servedMu.Lock()
 	defer e.servedMu.Unlock()
 	for key := range e.served {

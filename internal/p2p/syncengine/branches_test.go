@@ -4,8 +4,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/store"
 )
 
@@ -64,6 +66,80 @@ func TestBranch_TheLaterChoiceIsFollowed(t *testing.T) {
 				t.Errorf("followed to a switch of %d, noted as %d", c.there, env.store.BranchSince("game1", "speedrun"))
 			}
 		})
+	}
+}
+
+// What there was to say about a save says nothing about the one on the branch
+// switched to, also where that is the same save: a branch made from it.
+func TestBranch_NothingIsKeptOfTheOneLeft(t *testing.T) {
+	const theirs = "the peer's save"
+	for name, before := range map[string]func(t *testing.T, env *engineEnv, theirs delta.Manifest){
+		"served on that branch before": func(t *testing.T, env *engineEnv, theirs delta.Manifest) {
+			write(t, env.localDir, "slot1.sav", "the peer's save")
+			env.follow(t, "copy", 10)
+			env.engine.NoteServed("game1", env.peer.ID, theirs)
+			env.follow(t, "main", 20)
+		},
+		"a question is open": func(t *testing.T, env *engineEnv, theirs delta.Manifest) {
+			write(t, env.localDir, "slot1.sav", "this device's save")
+			env.engine.registerConflict("game1", env.peer, mustManifest(t, env.localDir), ManifestResponse{Manifest: theirs})
+		},
+		"declined": func(t *testing.T, env *engineEnv, theirs delta.Manifest) {
+			write(t, env.localDir, "slot1.sav", "this device's save")
+			if err := env.store.SetPeerNote("game1", env.peer.ID, store.NoteDeclined, theirs.ManifestHash()); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"handed over to be deleted": func(t *testing.T, env *engineEnv, theirs delta.Manifest) {
+			write(t, env.localDir, "slot1.sav", "this device's save")
+			d := Decision{FilesToDeleteOnPeer: []string{"slot1.sav"}}
+			env.engine.handOver("game1", "", env.peer, theirs, ManifestResponse{TakesDeletions: true}, &d)
+			env.follow(t, "another", 10)
+			if told := env.engine.ToDeleteBy("game1", env.peer.ID, theirs); len(told) > 0 {
+				t.Errorf("the peer is told to delete %v", told)
+			}
+		},
+		"emptied and not answered": func(t *testing.T, env *engineEnv, theirs delta.Manifest) {
+			if err := env.store.SetDeletionHold("game1", store.HoldAsking, 1, map[string][]string{"": {"slot1.sav", "slot2.sav"}}); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := setupEngine(t)
+			write(t, env.remoteDir, "slot1.sav", theirs)
+			there := mustManifest(t, env.remoteDir)
+			before(t, env, there)
+			env.transport.remoteBranch, env.transport.branchSince = "copy", since(1000)
+			if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := os.ReadFile(filepath.Join(env.localDir, "slot1.sav")); activeBranch(t, env) != "copy" || string(got) != theirs {
+				t.Errorf("on %q with %q", activeBranch(t, env), got)
+			}
+			if !hasFile(env.remoteDir, "slot1.sav") {
+				t.Error("deleted on the peer")
+			}
+			if len(env.engine.ActiveConflicts()) > 0 {
+				t.Error("still asked which save to keep")
+			}
+			if held, err := env.engine.CheckHold("game1", true); held || err != nil {
+				t.Errorf("held back: %v, %v", held, err)
+			}
+		})
+	}
+}
+
+// follow puts the game on a branch as a sync does that follows another device.
+func (env *engineEnv) follow(t *testing.T, branch string, sinceMs int64) {
+	t.Helper()
+	if _, err := env.engine.Snapshots.CreateBranch("game1", branch, false); err != nil && !strings.Contains(err.Error(), "already exists") {
+		t.Fatal(err)
+	}
+	game, _ := env.store.GetGame("game1")
+	defer env.engine.Writing("game1")()
+	if ok, err := env.engine.followBranch(game, Peer{ID: "another"}, ManifestResponse{ActiveBranch: branch, BranchSince: since(sinceMs)}); err != nil || !ok {
+		t.Fatalf("followed %v, %v", ok, err)
 	}
 }
 

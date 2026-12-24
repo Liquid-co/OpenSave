@@ -2,6 +2,7 @@ package syncengine
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -75,6 +76,7 @@ func (e *Engine) SwitchBranch(gameID, name string) (switched bool, err error) {
 	if err := e.Store.SetBranchSince(gameID, name, max(time.Now().UnixMilli(), was+1)); err != nil {
 		e.Log("warn", err.Error())
 	}
+	e.leftBranch(gameID)
 	e.NoteBranchSwitch(gameID, game.ActiveBranch)
 
 	// A sync under way read the save of the other branch, and records at its
@@ -88,6 +90,27 @@ func (e *Engine) SwitchBranch(gameID, name string) (switched bool, err error) {
 		e.switchedInSync[gameID] = true
 	}
 	return true, nil
+}
+
+// leftBranch drops what is remembered, outside the database, of the save on the
+// branch a game was switched away from (store.SwitchActiveBranch forgets the
+// rest). A branch can be come back to, holding the save it did: what had been
+// served of it then read as agreed on, and the folder just emptied for it as
+// every file deleted here. And a question about the save left is over. Both
+// are in the history, each on its branch. Kept, it was asked of the folder just
+// emptied, and nothing was put into that until somebody had answered.
+func (e *Engine) leftBranch(gameID string) {
+	e.ForgetServed(gameID)
+	prefix := rootConflictKey(gameID, "")
+	e.mu.Lock()
+	for key := range e.rootConflicts {
+		if strings.HasPrefix(key, prefix) {
+			delete(e.rootConflicts, key)
+		}
+	}
+	e.mu.Unlock()
+	e.clearConflict(gameID)
+	e.holdChanged(gameID)
 }
 
 // forgetIfSwitched drops what a sync has recorded about a game that was
@@ -143,6 +166,7 @@ func (e *Engine) followBranch(game store.Game, peer Peer, there ManifestResponse
 	if err := e.Store.SetBranchSince(game.ID, there.ActiveBranch, since); err != nil {
 		e.Log("warn", err.Error())
 	}
+	e.leftBranch(game.ID)
 	// Those that do not say when they switched, and have not heard of this one.
 	if peers, err := e.Store.ListPeers(); err == nil {
 		for _, p := range peers {
