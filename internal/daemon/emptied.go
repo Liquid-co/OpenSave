@@ -184,6 +184,11 @@ func (d *Daemon) AnswerEmptied(gameID, answer string) (EmptiedAnswer, error) {
 			_, err := d.Snapshots.Restore(gameID, snap.ID)
 			if err == nil {
 				d.noteAsItWas(gameID, snap.ID, was)
+				// Known to the watcher at once. Emptied again right after, the
+				// save read as not changed since it was emptied before.
+				if hash, err := d.currentContentHash(game); err == nil {
+					_ = d.Store.SetLastManifestHash(gameID, hash)
+				}
 			}
 			inPlace()
 			if err != nil {

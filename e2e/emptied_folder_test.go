@@ -188,6 +188,19 @@ func TestEmptiedFolder_PutBackTheSaveThatArrived(t *testing.T) {
 	}
 }
 
+// Emptied again right after it was put back, it is asked about again as soon.
+func TestEmptiedFolder_AgainRightAfterItWasPutBack(t *testing.T) {
+	a, b, gameID := emptiedAndHeld(t, "Emptied Twice Game")
+	a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, nil)
+	time.Sleep(500 * time.Millisecond) // for the sync it starts, which would notice
+	testutil.SettleSync(t, gameID, a, b)
+	emptyFolder(t, a.SaveDir)
+	if !testutil.WaitFor(20*time.Second, func() bool { return emptiedState(t, a, gameID) != nil }) {
+		t.Error("nobody was asked about the second time")
+	}
+	stillHasIt(t, b, "the other device")
+}
+
 // spoilNewest marks a device's newest snapshots as unreadable, until the one
 // left on top holds slot1.sav as want.
 func spoilNewest(t *testing.T, d *testutil.TestDaemon, gameID, want string) {
