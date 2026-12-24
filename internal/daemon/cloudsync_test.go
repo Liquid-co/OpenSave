@@ -380,6 +380,47 @@ func TestHeadFilesAreNotSnapshots(t *testing.T) {
 	}
 }
 
+// While the watcher has yet to say what a change was, nothing is decided about
+// the save: no new question is asked, and one already asked is not taken back
+// and put again half a minute later.
+func TestCloudWaitsForTheWatcher(t *testing.T) {
+	again := cloudRecheckDelay
+	cloudRecheckDelay = time.Hour
+	t.Cleanup(func() { cloudRecheckDelay = again })
+	for name, asked := range map[string]bool{"nothing asked yet": false, "already asked": true} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			desktop := newCloudDevice(t, "Desktop", dir)
+			deck := newCloudDevice(t, "Steam Deck", dir)
+			deck.play("deck's own start")
+			desktop.play("act 1")
+			want := 0
+			if asked {
+				want = len(deck.check())
+				if want != 1 {
+					t.Fatalf("setup: %d questions, want one", want)
+				}
+			}
+			told := 0
+			deck.d.OnCloudOffers = func([]CloudOffer) { told++ }
+
+			if err := deck.d.Watcher.Watch(cloudGame, deck.save); err != nil {
+				t.Fatal(err)
+			}
+			deck.write("just played")
+			for end := time.Now().Add(5 * time.Second); !deck.d.Watcher.Settling(cloudGame); {
+				if time.Now().After(end) {
+					t.Fatal("setup: the change was not noticed")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if offers := deck.check(); len(offers) != want || told != 0 {
+				t.Errorf("%d question(s) open and %d notice(s), want %d and none", len(offers), told, want)
+			}
+		})
+	}
+}
+
 func countSnapshotsNewerThan(t *testing.T, dir, snapID string) int {
 	t.Helper()
 	entries, err := os.ReadDir(dir)

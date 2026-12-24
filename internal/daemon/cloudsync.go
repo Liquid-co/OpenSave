@@ -652,6 +652,16 @@ func (d *Daemon) CheckCloud() {
 		if state == saveInUse || d.P2P.Sync.PlayingHere(game.ID) {
 			continue // the game is running; not now, and not a question either
 		}
+		// Nor is one that changed a moment ago. Whether that was the game or a
+		// sync is not recorded yet, and a save just taken from another device
+		// was asked about as progress made here. A question already asked stays.
+		if d.Watcher.Settling(game.ID) {
+			if asked, ok := d.findCloudOffer(game.ID, cand.head.Snapshot); ok {
+				offers = append(offers, asked)
+			}
+			again = true
+			continue
+		}
 		follows := cand.follows
 		if !follows && d.neverHeldFiles(game) {
 			follows, state = true, saveUnchanged

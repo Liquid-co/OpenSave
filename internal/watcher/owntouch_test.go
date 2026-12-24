@@ -220,3 +220,52 @@ func TestMixedChanges_AreSnapshotted(t *testing.T) {
 		t.Fatal("a burst including the game's own change was not snapshotted")
 	}
 }
+
+// Until the watcher has said what a change was, the recorded hash is of the
+// save before it. That is told to whoever compares the save with it, for a
+// change of the game's and for one of OpenSave's own, which is recorded a
+// little later (ownSettle).
+func TestSettling_UntilTheChangeIsRecorded(t *testing.T) {
+	for name, own := range map[string]bool{"the game saved": false, "a sync wrote": true} {
+		t.Run(name, func(t *testing.T) {
+			saveDir := t.TempDir()
+			col := newCollector()
+			cb := col.callbacks()
+			var recorded atomic.Bool
+			set := cb.SetLastManifestHash
+			cb.SetLastManifestHash = func(gameID, hash string) error {
+				err := set(gameID, hash)
+				recorded.Store(true)
+				return err
+			}
+			eng := New(cb)
+			defer eng.Stop()
+			if err := eng.Watch("game1", saveDir); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Second)
+			if eng.Settling("game1") {
+				t.Fatal("settling with nothing changed")
+			}
+			path := filepath.Join(saveDir, "slot1.sav")
+			if own {
+				owntouch.Mark(path)
+			}
+			if err := os.WriteFile(path, []byte("new"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			if !waitFor(t, time.Second, func() bool { return eng.Settling("game1") }) {
+				t.Fatal("not settling right after a change")
+			}
+			for end := time.Now().Add(10 * time.Second); eng.Settling("game1"); {
+				if time.Now().After(end) {
+					t.Fatal("still settling long after the change")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if !recorded.Load() {
+				t.Error("said to have settled before the change was recorded")
+			}
+		})
+	}
+}

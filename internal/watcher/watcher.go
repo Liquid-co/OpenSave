@@ -247,6 +247,9 @@ type gameWatch struct {
 	// foreignInside: a folder that just came under watch holds something that
 	// is not OpenSave's, whoever made the folder (holdsForeign).
 	foreignInside atomic.Bool
+	// settling: something changed, and what it was is not recorded yet
+	// (Engine.Settling).
+	settling atomic.Bool
 
 	// folders carries directories to put under watch to registerFolders. See
 	// there for why the event loop does not register them itself.
@@ -572,6 +575,16 @@ func (e *Engine) Watching(gameID string) (savePath string, ok bool) {
 	return gw.savePath, true
 }
 
+// Settling reports whether a game's save has just changed and the watcher has
+// not said yet what that was. Until then the recorded hash is of the save
+// before, and a save a sync has just put there reads as changed here.
+func (e *Engine) Settling(gameID string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	gw, ok := e.games[gameID]
+	return ok && gw.settling.Load()
+}
+
 // WatchedGames returns the ids currently being watched.
 func (e *Engine) WatchedGames() []string {
 	e.mu.Lock()
@@ -756,6 +769,7 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 	var ownSettled <-chan time.Time
 	resetDebounce := func() {
 		ownSettled = nil
+		gw.settling.Store(true)
 		if debounce == nil {
 			debounce = time.NewTimer(debounceDelay)
 			debounceC = debounce.C
@@ -914,6 +928,8 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 			gw.ownEvents, gw.otherEvents = false, false
 			if ownHash = e.handleChangeFrom(ctx, gw, ownOnly); ownHash != "" {
 				ownSettled = time.After(ownSettle)
+			} else {
+				gw.settling.Store(false)
 			}
 
 		case <-ownSettled:
@@ -921,6 +937,7 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 			if err := e.cb.SetLastManifestHash(gw.gameID, ownHash); err != nil {
 				e.log("warn", fmt.Sprintf("failed to record manifest hash for %q: %v", gw.gameID, err))
 			}
+			gw.settling.Store(false)
 		}
 	}
 }
