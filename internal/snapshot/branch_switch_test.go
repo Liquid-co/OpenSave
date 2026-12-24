@@ -240,3 +240,17 @@ func TestSwitchToPopulatedBranchReplacesTheSave(t *testing.T) {
 		t.Errorf("slot1.sav = %q, want %q", got, "other branch")
 	}
 }
+
+// A branch name is letters, digits, - and _. The words of a longer one stay
+// apart.
+func TestCreateBranch_KeepsWordsApart(t *testing.T) {
+	env := setup(t)
+	for typed, want := range map[string]string{"before boss": "before-boss", "  New  Game+ ": "new-game", "ng_plus-2": "ng_plus-2"} {
+		if got, err := env.mgr.CreateBranch("game1", typed, false); err != nil || got != want {
+			t.Errorf("%q became %q (%v), want %q", typed, got, err, want)
+		}
+	}
+	if got, err := env.mgr.CreateBranch("game1", " + ", false); err == nil {
+		t.Errorf("a name with nothing usable in it became %q", got)
+	}
+}

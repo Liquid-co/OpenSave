@@ -238,8 +238,8 @@ func TestBranchSwitchRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateBranch() error = %v", err)
 	}
-	if cleanName != "ngrun" {
-		t.Errorf("branch name sanitization: got %q, want %q", cleanName, "ngrun")
+	if cleanName != "ng-run" {
+		t.Errorf("branch name sanitization: got %q, want %q", cleanName, "ng-run")
 	}
 
 	if err := env.mgr.SwitchBranch("game1", cleanName); err != nil {

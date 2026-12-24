@@ -140,6 +140,10 @@ func ParseExportEntryName(name string) (gameID, branch, snapID string, ok bool) 
 	return parts[0], parts[1], parts[2], true
 }
 
+// SaveChanged is the comment of the snapshot taken when a save has changed on
+// this device.
+const SaveChanged = "Auto backup"
+
 var branchNameRe = regexp.MustCompile(`[^a-z0-9_-]`)
 
 // CleanBranchName sanitizes a user-supplied branch name the same way the
@@ -318,7 +322,7 @@ func (m *Manager) createOnBranchFrom(gameID, branch, from, comment string, isSys
 
 	if comment == "" {
 		if isSystemAuto {
-			comment = "Auto backup"
+			comment = SaveChanged
 		} else {
 			comment = "Manual snapshot"
 		}
@@ -1026,7 +1030,8 @@ func (m *Manager) CreateBranch(gameID, branchName string, copyCurrentSave bool) 
 	if _, err := m.Store.GetGame(gameID); err != nil {
 		return "", err
 	}
-	clean := CleanBranchName(branchName)
+	// Words stay apart: "before boss" became "beforeboss".
+	clean := CleanBranchName(strings.Join(strings.Fields(branchName), "-"))
 	if clean == "" {
 		return "", errors.New("invalid branch name")
 	}
