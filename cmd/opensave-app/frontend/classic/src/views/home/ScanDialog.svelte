@@ -55,6 +55,7 @@
     scanning = true;
     open = true;
     scanResults = null;
+    justTracked = [];
     selected = new Set();
     selectedCount = 0;
     try {
@@ -117,7 +118,10 @@
     });
   }
 
-  $: trackedPaths = new Set($gameList.map((g) => normPath(g.savePath)));
+  // Tracked from this window: counted at once, before the list of games has
+  // caught up.
+  let justTracked = [];
+  $: trackedPaths = new Set([...$gameList.map((g) => g.savePath), ...justTracked].map(normPath));
   const isTracked = (r) => trackedPaths.has(normPath(r.savePath));
   // Note: reference trackedPaths directly (not via isTracked) so Svelte sees
   // it as a dependency and refreshes the list when tracked-state changes.
@@ -213,11 +217,11 @@
     return { gameId, failed };
   }
 
-  // Drop the rows just tracked. With "Show tracked" on they stay and re-render
-  // as tracked tiles — removing them would make what you just tracked vanish
-  // from a list whose whole point is showing tracked saves.
+  // What was just tracked counts as tracked: hidden, or among the tracked ones
+  // with "Show tracked" on. Taken out of the results instead, the only save
+  // found left a window saying that nothing was detected.
   function consumeRows(ids) {
-    if (scanResults && !showTracked) scanResults = scanResults.filter((r) => !ids.has(r.id));
+    justTracked = [...justTracked, ...(scanResults ?? []).filter((r) => ids.has(r.id)).map((r) => r.savePath)];
     for (const id of ids) selected.delete(id);
     selected = selected;
     selectedCount = selected.size;
@@ -392,7 +396,9 @@
             {/if}
           {:else}
             <div class="empty-grid">
-              {scanCounts.all === 0 ? $t('home.scan.emptyNothingDetected') : $t('home.scan.emptyNoMatches')}
+              {#if scanCounts.all === 0}{$t('home.scan.emptyNothingDetected')}
+              {:else if scanFilter || scanType !== 'all'}{$t('home.scan.emptyNoMatches')}
+              {:else}{$t('home.scan.emptyAllTracked')}{/if}
             </div>
           {/each}
         </div>

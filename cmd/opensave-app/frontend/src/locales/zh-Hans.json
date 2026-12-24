@@ -158,6 +158,7 @@
   "home.scan.alreadyTracked": "已跟踪 ({n})",
   "home.scan.badResponse": "扫描返回的不是存档列表。请重启 OpenSave 后重新扫描。",
   "home.scan.clear": "清除选择",
+  "home.scan.emptyAllTracked": "找到的存档都已在跟踪中。",
   "home.scan.emptyNoMatches": "没有符合此筛选条件的结果。",
   "home.scan.emptyNothingDetected": "未检测到任何存档。你仍可以手动跟踪任意文件夹。",
   "home.scan.exclude": "排除",

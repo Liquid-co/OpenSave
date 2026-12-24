@@ -236,6 +236,7 @@
   "home.scan.alreadyTracked": "Already tracked ({n})",
   "home.scan.badResponse": "The scan's answer was not a list of saves. Restart OpenSave and scan again.",
   "home.scan.clear": "Clear",
+  "home.scan.emptyAllTracked": "You already track everything that was found.",
   "home.scan.emptyNoMatches": "No matches for this filter.",
   "home.scan.emptyNothingDetected": "Nothing detected. You can still track any folder manually.",
   "home.scan.exclude": "Exclude",
