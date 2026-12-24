@@ -104,6 +104,9 @@ func (s *Server) handleRestoreFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Nobody reads the save between the file going and the other one coming.
+	defer s.Daemon.P2P.Sync.Writing(gameID)()
+
 	// The archive before the safety snapshot, whose pruning could take it.
 	archive, done, err := snapshot.OpenArchive(snap.ZipPath)
 	if err != nil {

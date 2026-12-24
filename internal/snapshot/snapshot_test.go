@@ -198,6 +198,38 @@ func TestRestoreOldestAtRetentionLimit(t *testing.T) {
 	}
 }
 
+// A snapshot cleaned up while its archive is being read stays until that is
+// done: putting back one file reads it, and makes a safety copy that can be the
+// one too many (the API's restore-file).
+func TestCleanUpWaitsForWhoeverReadsTheArchive(t *testing.T) {
+	env := setup(t) // maxSnapshots = 3
+	writeSave(t, env.saveDir, "slot1.sav", "old")
+	oldest, err := env.mgr.CreateBeforeReplacing("game1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive, done, err := OpenArchive(oldest.ZipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"1", "2", "3"} {
+		writeSave(t, env.saveDir, "slot1.sav", v)
+		if _, err := env.mgr.CreateBeforeReplacing("game1", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := env.store.GetSnapshot(oldest.ID); err == nil {
+		t.Fatal("setup: the oldest was not cleaned up")
+	}
+	if _, err := ArchiveEntries(archive); err != nil {
+		t.Errorf("the archive went while it was read: %v", err)
+	}
+	done()
+	if _, err := os.Stat(oldest.ZipPath); !os.IsNotExist(err) {
+		t.Errorf("the archive is still there afterwards (%v)", err)
+	}
+}
+
 func TestBranchSwitchRoundTrip(t *testing.T) {
 	env := setup(t)
 	writeSave(t, env.saveDir, "slot1.sav", "main branch save")
