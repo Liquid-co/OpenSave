@@ -76,6 +76,36 @@ func TestCloudReadback_OfferedThenFollowedAcrossDevices(t *testing.T) {
 	}
 }
 
+// Take snapshot is how somebody sends a save to a cloud they have just switched
+// on, or to another one they have changed to. Nothing in the save has changed,
+// so it goes by the snapshot taken before that, which that cloud never got: the
+// copy went up and no other device was told of it.
+func TestCloudReadback_ASaveSentUnchangedIsOffered(t *testing.T) {
+	deck := testutil.NewTestDaemon(t, "UnchangedDeck")
+	desk := testutil.NewTestDaemon(t, "UnchangedDesk")
+	deck.WriteSave("slot1.sav", "the deck's own start")
+	game := deck.TrackGame("Unchanged Game")
+	testutil.WaitFor(20*time.Second, func() bool { return snapshotCount(t, deck, game) == 1 })
+	desk.WriteSave("slot1.sav", "act 1")
+	desk.TrackGame("Unchanged Game")
+	testutil.WaitFor(20*time.Second, func() bool { return snapshotCount(t, desk, game) == 1 })
+
+	for _, cloudFolder := range []string{"the first", "another"} {
+		dir := useLocalCloud(t, desk)
+		desk.API(http.MethodPost, "/api/games/"+game+"/snapshot", map[string]string{"comment": "send it"}, nil)
+		waitForHeads(t, dir, 1)
+
+		deck.API(http.MethodPost, "/api/settings", map[string]any{
+			"cloudSync": map[string]any{"enabled": true, "provider": "local", "url": dir},
+		}, nil)
+		var offers []daemon.CloudOffer
+		deck.API(http.MethodPost, "/api/cloud/check", nil, &offers)
+		if len(offers) != 1 || offers[0].DeviceName == "" {
+			t.Errorf("%s cloud: offers = %+v, want the desktop's save", cloudFolder, offers)
+		}
+	}
+}
+
 // waitForHeads waits until the cloud folder holds announcements from n
 // devices.
 func waitForHeads(t *testing.T, dir string, n int) {

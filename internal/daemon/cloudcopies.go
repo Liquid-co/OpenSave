@@ -91,9 +91,51 @@ func (d *Daemon) runCloudUpload(zipPath, remoteFileName string, log *logging.Log
 		}
 		return
 	}
+	d.sendSaveOf(remoteFileName)
 	if gameID, _, _, ok := snapshot.ParseExportEntryName(remoteFileName); ok {
 		d.TidyCloudCopiesOf(gameID)
 	}
+}
+
+// sendSaveOf sends the snapshot this device's save goes by, where the one that
+// has just gone up is only another of the same files.
+//
+// A snapshot taken with nothing changed does not become the save
+// (noteSnapshotForCloud), and the one that is may never have been sent here:
+// taken before the cloud was switched on, or sent to another one. Other devices
+// would find a copy that nobody says is this device's save, and not offer it.
+func (d *Daemon) sendSaveOf(remoteName string) {
+	gameID, _, snapID, ok := snapshot.ParseExportEntryName(remoteName)
+	if !ok {
+		return
+	}
+	d.cloudRd.heads.Lock()
+	rec, _, err := d.Store.GetCloudHead(gameID)
+	d.cloudRd.heads.Unlock()
+	if err != nil || rec.Snapshot == "" || rec.Snapshot == snapID {
+		return
+	}
+	if same, err := d.Store.SameSnapshotFiles(rec.Snapshot, snapID); err != nil || !same {
+		return
+	}
+	save, err := d.Store.GetSnapshot(rec.Snapshot)
+	if err != nil || save.GameID != gameID {
+		return
+	}
+	cfg, err := d.Store.GetCloudConfig()
+	if err != nil || !cloudListable(cfg.Provider) {
+		return
+	}
+	name := cloudSnapshotName(gameID, save.BranchName, save.ID)
+	files, err := d.Cloud.List()
+	if err != nil {
+		d.noteUploadDue(save.ZipPath, name)
+		return
+	}
+	if d.snapshotListed(files, gameID, save.BranchName, save.ID) {
+		return // announced already, or by the next check
+	}
+	d.queueUpload(save.ZipPath, name)
 }
 
 // SendCopy puts one snapshot in the cloud and writes down that this device did.
