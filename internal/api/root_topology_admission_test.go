@@ -12,7 +12,6 @@ import (
 // Store write, not merely sample an active-writer count.
 func TestRootTopologyRefusesActiveNativeWriter(t *testing.T) {
 	ts := startTestServer(t)
-	ts.server.topologyWaitFor = 25 * time.Millisecond
 	id := trackProbeGame(t, ts)
 	dir := filepath.Join(t.TempDir(), "config")
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -25,6 +24,9 @@ func TestRootTopologyRefusesActiveNativeWriter(t *testing.T) {
 	}
 
 	releaseWriter := ts.daemon.P2P.Sync.Writing(id)
+	// Only for the two that are refused: a game just tracked is busy for a
+	// moment with its first snapshot.
+	ts.server.topologyWaitFor = 25 * time.Millisecond
 	resp, _ = ts.do(t, http.MethodDelete, "/api/games/"+id+"/roots/config", nil)
 	if resp.StatusCode != http.StatusConflict {
 		t.Errorf("RemoveRoot during native write: got HTTP %d, want 409", resp.StatusCode)
@@ -43,6 +45,7 @@ func TestRootTopologyRefusesActiveNativeWriter(t *testing.T) {
 		t.Fatalf("mapping changed during writer: roots=%v err=%v", roots, err)
 	}
 	releaseWriter()
+	ts.server.topologyWaitFor = 0
 
 	resp, body = ts.do(t, http.MethodDelete, "/api/games/"+id+"/roots/config", nil)
 	if resp.StatusCode != http.StatusOK {
