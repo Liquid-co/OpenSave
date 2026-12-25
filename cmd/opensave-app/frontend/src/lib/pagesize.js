@@ -62,6 +62,29 @@ export function hangFrom(control, wants, gap = 12) {
   return hangs({ above: at.top - top - gap, below: bottom - at.bottom - gap, wants });
 }
 
+/**
+ * Where a panel drawn at the top of the page (lib/portal.js) goes when it
+ * opens from a control: under it, lined up with one of its edges; over it
+ * where there is no room under it; and in either case whole inside the
+ * window. `room` is how tall it can be at most.
+ * @param control the control's box, in page pixels (boxOf)
+ * @returns {{left: number, top: number, room: number, up: boolean}}
+ */
+export function placeFrom(control, { width, height }, { align = 'left', gap = 8, edge = 12, page = pageSize() } = {}) {
+  const room = page.height - edge * 2;
+  const tall = Math.min(height, room);
+  const below = page.height - edge - control.bottom - gap;
+  const above = control.top - gap - edge;
+  const up = tall > below && above > below;
+  const within = (at, size, all) => Math.round(Math.max(edge, Math.min(at, all - edge - size)));
+  return {
+    left: within(align === 'right' ? control.right - width : control.left, width, page.width),
+    top: within(up ? control.top - gap - tall : control.bottom + gap, tall, page.height),
+    room,
+    up
+  };
+}
+
 /** What an element scrolls in: its nearest ancestor that does, or the page. */
 export function scrollerOf(el) {
   let n = el.parentElement;

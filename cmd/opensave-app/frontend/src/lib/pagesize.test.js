@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { get } from 'svelte/store';
-import { toPage, pageSize, pageZoom, pageWidth, hangs } from './pagesize.js';
+import { toPage, pageSize, pageZoom, pageWidth, hangs, placeFrom } from './pagesize.js';
 import { appearance } from './appearance.js';
 
 afterEach(() => appearance.update((a) => ({ ...a, scale: 1 })));
@@ -71,5 +71,37 @@ describe('nothing mixes window pixels with the page', () => {
     // unit on both sides, and nothing placed from it.
     const compared = ['lib/pagesize.js', 'lib/spatial.js', 'lib/focusring.js', 'lib/contextmenu.js', 'game/GameHero.svelte', 'home/LibraryBackdrop.svelte', 'settings/AccentWheel.svelte'];
     expect(using(/getBoundingClientRect|\binnerWidth\b|\binnerHeight\b/, compared)).toEqual([]);
+  });
+});
+
+describe('a panel opening from a control', () => {
+  const page = { width: 1280, height: 800 };
+  const at = (left, top, size = 30) => ({ left, top, right: left + size, bottom: top + size });
+  const panel = { width: 424, height: 218 };
+
+  it('opens under it, along either of its edges', () => {
+    expect(placeFrom(at(300, 200), panel, { page })).toMatchObject({ left: 300, top: 238, up: false });
+    expect(placeFrom(at(900, 200), panel, { page, align: 'right' })).toMatchObject({ left: 506, top: 238, up: false });
+  });
+  it('opens over it where there is no room under it', () => {
+    expect(placeFrom(at(300, 700), panel, { page })).toMatchObject({ top: 474, up: true });
+  });
+  it('is whole inside the window wherever its control is', () => {
+    for (const p of [page, { width: 960, height: 600 }, { width: 640, height: 400 }]) {
+      for (const align of ['left', 'right']) {
+        for (let x = 0; x <= p.width - 30; x += 70) {
+          for (let y = 0; y <= p.height - 30; y += 35) {
+            const r = placeFrom(at(x, y), panel, { page: p, align });
+            expect(r.left).toBeGreaterThanOrEqual(12);
+            expect(r.left + panel.width).toBeLessThanOrEqual(p.width - 12);
+            expect(r.top).toBeGreaterThanOrEqual(12);
+            expect(r.top + panel.height).toBeLessThanOrEqual(p.height - 12);
+          }
+        }
+      }
+    }
+  });
+  it('is no taller than the window', () => {
+    expect(placeFrom(at(100, 100), { width: 200, height: 900 }, { page })).toMatchObject({ top: 12, room: 776 });
   });
 });

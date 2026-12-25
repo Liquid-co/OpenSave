@@ -1,16 +1,26 @@
 <script>
-  // A colour wheel for picking any accent: hue around the circle, saturation
-  // out from the centre, brightness on the slider below. Shown in a popover by
-  // the Appearance section and the theme editor. on:pick says what was chosen;
-  // on:close, that it was left instead: Escape, or a press anywhere else.
-  import { createEventDispatcher, onMount, tick } from 'svelte';
+  // A colour picker for any accent: a wheel — hue around it, saturation out
+  // from its centre — and beside it the colour itself, its hex and how bright
+  // it is. Opened by the Appearance section and the theme editor from a button
+  // of theirs. on:pick says what was chosen; on:close, that it was left
+  // instead: Escape, or a press anywhere else.
+  //
+  // Drawn at the top of the page, as the app's lists are (ui/Select), and
+  // wide rather than tall: hung inside the settings, it was given whatever
+  // height the panel had left under its button, and the wheel was squeezed
+  // into it.
+  import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import { hsvToHex, hexToHsv, normalizeHex, onAccent } from '../../lib/appearance.js';
   import { t } from '../../lib/i18n.js';
-  import { boxOf, hangFrom, scrollerOf } from '../../lib/pagesize.js';
+  import { boxOf, pageSize, placeFrom, scrollerOf } from '../../lib/pagesize.js';
   import { pressElsewhere } from '../../lib/elsewhere.js';
+  import { portal } from '../../lib/portal.js';
+  import { holdsLayer } from '../../lib/dialogs.js';
+  import { giveFocusBack } from '../../lib/focusback.js';
+  import { unfold } from '../../lib/motion.js';
 
   export let initial = '#8a63f4';
-  /** Which edge of its button the wheel lines up with. */
+  /** Which edge of its button it lines up with. */
   export let align = 'right';
   /** What choosing says: adding a colour to the accents, or using one. */
   export let confirm = '';
@@ -61,35 +71,103 @@
     if (n) ({ h, s, v } = hexToHsv(n));
   }
 
-  // Up, or scrolled inside, where there is no room under its button.
+  // ── Where it is ──
+  // Beside its button: the control in the element this is written in.
+  let mark;
   let pop;
-  let hang = null;
+  let at = null;
+  let side = align;
+  let placedBy = '';
+  let stopPresses;
+  let view;
+  let opener;
+  let gone = false;
+  const spot = () => {
+    const c = boxOf(mark.parentElement);
+    const { width, height } = pageSize();
+    return [c.left, c.top, width, height].join(' ');
+  };
+  function put() {
+    placedBy = spot();
+    const control = boxOf(mark.parentElement);
+    const size = { width: pop.offsetWidth, height: pop.offsetHeight };
+    // Its button can have wrapped to the start of a line, where a panel lined
+    // up with its right edge reaches out over whatever is beside the page.
+    const over = control.right - size.width < boxOf(scrollerOf(mark)).left;
+    side = align === 'right' && !over ? 'right' : 'left';
+    at = placeFrom(control, size, { align: side });
+  }
+  // It keeps to its button while the page glides to a stop or the window is
+  // resized, and goes once the button has gone from view.
+  function follow() {
+    if (gone || !mark?.isConnected) return;
+    if (spot() !== placedBy) put();
+    requestAnimationFrame(follow);
+  }
   onMount(async () => {
-    hang = hangFrom(pop.parentElement, pop.offsetHeight, 16);
-    // Its button can have wrapped to the start of a line, where a wheel lined
-    // up with its right edge reaches out of the page on the left.
-    if (align === 'right' && boxOf(pop).left < boxOf(scrollerOf(pop)).left) align = 'left';
+    opener = document.activeElement;
+    const control = mark.parentElement;
+    stopPresses = pressElsewhere(pop, { close: () => dispatch('close'), control });
+    put();
+    let seen = false;
+    view = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) seen = true;
+      else if (seen) dispatch('close');
+    });
+    view.observe(control);
+    follow();
     // Once it is where it goes: focused before that, the page scrolls to
     // where it was.
     await tick();
     wheel?.focus({ preventScroll: true });
   });
-  // Closes the wheel alone: the window it is open in closes on Escape too.
+  onDestroy(() => {
+    gone = true;
+    stopPresses?.destroy();
+    view?.disconnect();
+    giveFocusBack(opener, pop);
+  });
+
   function popKey(e) {
-    if (e.key !== 'Escape') return;
-    e.preventDefault();
-    e.stopPropagation();
-    dispatch('close');
+    // Closes this alone: the window it is open in closes on Escape too.
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      dispatch('close');
+    } else if (e.key === 'Tab') {
+      // Round and round in here: it is drawn after everything else on the
+      // page, so there is nothing to go on to.
+      const all = [...pop.querySelectorAll('[tabindex="0"], input, button')];
+      const end = e.shiftKey ? all[0] : all.at(-1);
+      if (document.activeElement !== end) return;
+      e.preventDefault();
+      (e.shiftKey ? all.at(-1) : all[0]).focus();
+    }
   }
 </script>
 
-<div class="wheel-pop align-{align}" use:pressElsewhere={() => dispatch('close')} class:up={hang?.up} style:max-height={hang ? `${hang.room}px` : null} bind:this={pop} role="dialog" tabindex="-1" aria-label={$t('colourWheel.aria')} on:keydown={popKey}>
+<span hidden bind:this={mark}></span>
+<div
+  class="wheel-pop"
+  use:portal
+  use:holdsLayer
+  bind:this={pop}
+  style:left={at ? `${at.left}px` : null}
+  style:top={at ? `${at.top}px` : null}
+  style:max-height={at ? `${at.room}px` : null}
+  role="dialog"
+  tabindex="-1"
+  aria-label={$t('colourWheel.aria')}
+  on:keydown={popKey}
+  in:unfold|global={{ origin: `top ${side}`, duration: 140, y: -4 }}
+  out:unfold|global={{ origin: `${at?.up ? 'bottom' : 'top'} ${side}`, duration: 110, y: at?.up ? 4 : -4 }}
+>
   <div
     class="wheel"
     bind:this={wheel}
     role="slider"
     tabindex="0"
-    aria-label="Hue and saturation"
+    aria-label={$t('colourWheel.wheel')}
     aria-valuetext={hex}
     aria-valuenow={Math.round(h)}
     aria-valuemin="0"
@@ -104,23 +182,11 @@
     <span class="marker" style="left: {markerX}%; top: {markerY}%; background: {hex}"></span>
   </div>
 
-  <label class="value">
-    <span>Brightness</span>
-    <input
-      type="range"
-      min="0"
-      max="1"
-      step="0.01"
-      bind:value={v}
-      style="--full: {hsvToHex(h, s, 1)}"
-    />
-  </label>
-
-  <div class="row">
-    <span class="preview" style="background: {hex}; color: {onAccent(hex)}">Aa</span>
+  <div class="side">
+    <span class="preview" style="background: {hex}; color: {onAccent(hex)}" aria-hidden="true">Aa</span>
     <input
       class="hex"
-      aria-label="Colour as hex"
+      aria-label={$t('colourWheel.hex')}
       spellcheck="false"
       maxlength="7"
       bind:value={hexText}
@@ -129,56 +195,60 @@
       on:blur={() => ((hexFocused = false), (hexText = hex))}
       on:keydown={(e) => e.key === 'Enter' && dispatch('pick', hex)}
     />
-  </div>
-
-  <div class="actions">
-    <button class="btn small ghost" on:click={() => dispatch('close')}>{$t('common.cancel')}</button>
-    <button class="btn small primary" on:click={() => dispatch('pick', hex)}>{confirm || $t('colourWheel.add')}</button>
+    <label class="value">
+      <span class="what">{$t('colourWheel.brightness')}<span class="much">{Math.round(v * 100)}%</span></span>
+      <input type="range" min="0" max="1" step="0.01" bind:value={v} style="--full: {hsvToHex(h, s, 1)}" />
+    </label>
+    <div class="actions">
+      <button type="button" class="btn small ghost" on:click={() => dispatch('close')}>{$t('common.cancel')}</button>
+      <button type="button" class="btn small primary" on:click={() => dispatch('pick', hex)}>{confirm || $t('colourWheel.add')}</button>
+    </div>
   </div>
 </div>
 
 <style>
+  /* As the app's own lists and menus are drawn (ui/Select). */
   .wheel-pop {
-    position: absolute;
-    z-index: 30;
-    top: calc(100% + 8px);
-    right: 0;
-    width: 220px;
-    padding: 14px;
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 140;
+    box-sizing: border-box;
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    gap: 18px;
+    padding: 16px;
     background: var(--bg-raised);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-lg, calc(12px * var(--round, 1)));
-    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5);
+    border-radius: calc(14px * var(--round, 1));
+    box-shadow: var(--shadow);
     overflow-y: auto;
+    overscroll-behavior: contain;
     outline: none;
-  }
-  .wheel-pop.up {
-    top: auto;
-    bottom: calc(100% + 8px);
   }
   .wheel {
     position: relative;
-    width: 192px;
-    height: 192px;
+    /* A circle whatever room there is. */
+    flex: none;
+    width: 184px;
+    height: 184px;
     border-radius: 50%;
     cursor: crosshair;
     touch-action: none;
     /* White at the centre fading out to the full hue at the rim, darkened
-       as a whole by the brightness below. */
+       as a whole by the brightness beside it. */
     background:
       radial-gradient(closest-side, #fff, rgba(255, 255, 255, 0)),
       conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+    forced-color-adjust: none;
   }
   .wheel::after {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background: #000;
-    opacity: var(--dim);
+    background: rgba(0, 0, 0, var(--dim));
+    /* A soft edge, so the rim reads against a dark panel and a light one. */
+    box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.35);
     pointer-events: none;
   }
   .wheel:focus-visible {
@@ -188,72 +258,98 @@
   .marker {
     position: absolute;
     z-index: 1;
-    width: 16px;
-    height: 16px;
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     transform: translate(-50%, -50%);
-    border: 2px solid #fff;
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.4);
+    border: 3px solid #fff;
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.3),
+      0 2px 6px rgba(0, 0, 0, 0.4);
     pointer-events: none;
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 188px;
+    min-width: 0;
+  }
+  /* What the colour looks like with words on it, as a button would be. */
+  .preview {
+    flex: none;
+    display: grid;
+    place-items: center;
+    height: 40px;
+    border-radius: calc(9px * var(--round, 1));
+    box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.25);
+    font-size: var(--text-md);
+    font-weight: 600;
+    forced-color-adjust: none;
+  }
+  .hex {
+    flex: none;
+    box-sizing: border-box;
+    width: 100%;
+    height: 36px;
+    padding: 0 12px;
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    border-radius: calc(9px * var(--round, 1));
+    color: var(--text);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: var(--text-md);
   }
   .value {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    font-size: var(--text-xs);
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .what {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--text-sm);
     color: var(--text-dim);
   }
+  .much {
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+  }
+  /* As the theme editor's sliders, its track running from black to the
+     colour at its brightest. */
   .value input {
-    width: 100%;
-    accent-color: var(--full);
-    height: 10px;
-    border-radius: calc(5px * var(--round, 1));
     appearance: none;
-    background: linear-gradient(to right, #000, var(--full));
+    -webkit-appearance: none;
+    width: 100%;
+    height: 6px;
+    margin: 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #000, var(--full));
+    box-shadow: 0 0 0 1px rgba(127, 127, 127, 0.25);
+    cursor: pointer;
+    forced-color-adjust: none;
   }
   .value input::-webkit-slider-thumb {
-    appearance: none;
-    width: 16px;
-    height: 16px;
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
     background: #fff;
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
-    cursor: pointer;
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.25),
+      0 2px 6px rgba(0, 0, 0, 0.35);
+    transition: transform 0.15s;
   }
-  .row {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-  .preview {
-    width: 34px;
-    height: 34px;
-    border-radius: calc(8px * var(--round, 1));
-    display: grid;
-    place-items: center;
-    font-size: var(--text-xs);
-    font-weight: 700;
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
-    flex-shrink: 0;
-  }
-  .hex {
-    flex: 1;
-    min-width: 0;
-    padding: 7px 9px;
-    background: var(--bg);
-    border: 1px solid var(--border-strong);
-    border-radius: calc(8px * var(--round, 1));
-    color: var(--text);
-    font-family: ui-monospace, monospace;
-    font-size: var(--text-sm);
+  .value input:active::-webkit-slider-thumb {
+    transform: scale(1.15);
   }
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-  }
-  .wheel-pop.align-left {
-    left: 0;
-    right: auto;
+    gap: 6px;
+    margin-top: auto;
   }
 </style>
