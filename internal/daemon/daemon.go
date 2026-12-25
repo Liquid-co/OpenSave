@@ -756,15 +756,24 @@ func isDuplicateGameID(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: games.id")
 }
 
+// topologyWait is how long withRootTopology waits its turn. Less than the 30 s
+// a paired device waits for an answer, since tracking a game can be part of one.
+const topologyWait = 10 * time.Second
+
 // withRootTopology holds this process's mapping reservation across a path write.
 // A second process cannot see the reservation; the CLI must use the running
 // daemon's HTTP API instead of opening its own store.
+//
+// It waits its turn: a save location refused here is one nobody adds later, and
+// the game is busy for a moment after every snapshot and sync.
 func (d *Daemon) withRootTopology(gameID string, fn func() error) error {
 	if d.P2P == nil || d.P2P.Sync == nil {
 		return fmt.Errorf("root topology admission unavailable")
 	}
-	done, ok := d.P2P.Sync.TryTopologyMutation(gameID)
-	if !ok {
+	ctx, cancel := context.WithTimeout(context.Background(), topologyWait)
+	defer cancel()
+	done, err := d.P2P.Sync.WaitTopologyMutation(ctx, gameID, 0)
+	if err != nil {
 		return fmt.Errorf("cannot change save locations while a sync is active")
 	}
 	defer done()
@@ -1253,25 +1262,12 @@ func (d *Daemon) LinkGames(canonicalID, aliasID string) error {
 		// A name the canonical game already uses is left alone: it has its own
 		// folder for that name here, and the merged entry's path is no more
 		// authoritative than the one already chosen.
-		if mergedRoots, rootsErr := d.Store.ListGameRoots(aliasID); rootsErr == nil {
-			existing, _ := d.Store.GameRootPaths(canonicalID)
-			for _, root := range mergedRoots {
-				if _, taken := existing[root.Name]; taken {
-					continue
-				}
-				var addErr error
-				if root.Mapped() {
-					addErr = d.withRootTopology(canonicalID, func() error {
-						return d.Store.AddGameRoot(canonicalID, root.Name, root.Path)
-					})
-				} else {
-					addErr = d.Store.NoteGameRoot(canonicalID, root.Name)
-				}
-				if addErr != nil {
-					d.Log.Log("warn", fmt.Sprintf(
-						"linking %q: could not carry over its %q save location: %v", aliasID, root.Name, addErr))
-				}
-			}
+		//
+		// Read here and added once the entry is gone: a folder belongs to one
+		// game, and until then it is that entry's.
+		mergedRoots, err := d.Store.ListGameRoots(aliasID)
+		if err != nil {
+			return fmt.Errorf("read %q's save locations: %w", aliasID, err)
 		}
 
 		// Its history comes too, onto branches named after it: deleting the
@@ -1293,6 +1289,24 @@ func (d *Daemon) LinkGames(canonicalID, aliasID string) error {
 		d.Watcher.Unwatch(aliasID)
 		if err := d.Store.DeleteGame(aliasID); err != nil {
 			return err
+		}
+		existing, _ := d.Store.GameRootPaths(canonicalID)
+		for _, root := range mergedRoots {
+			if _, taken := existing[root.Name]; taken {
+				continue
+			}
+			var addErr error
+			if root.Mapped() {
+				addErr = d.withRootTopology(canonicalID, func() error {
+					return d.Store.AddGameRoot(canonicalID, root.Name, root.Path)
+				})
+			} else {
+				addErr = d.Store.NoteGameRoot(canonicalID, root.Name)
+			}
+			if addErr != nil {
+				d.Log.Log("warn", fmt.Sprintf(
+					"linking %q: could not carry over its %q save location: %v", aliasID, root.Name, addErr))
+			}
 		}
 		// The canonical game may have gained locations just now; its watch was
 		// set up before they existed.
