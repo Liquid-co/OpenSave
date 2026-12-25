@@ -780,11 +780,12 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// conflict resolution taking the other side's files, say (settle.go).
 	// Straight from disk after a switch above: this sync is the one writing
 	// it, and waiting on itself would never end.
+	ignoreRules := e.rulesFor(gameID)
 	var localManifest delta.Manifest
 	if aligned {
 		localManifest, err = delta.BuildManifest(game.SavePath)
 	} else {
-		localManifest, err = e.ReadManifest(ctx, gameID, game.SavePath)
+		localManifest, err = e.readHeld(ctx, gameID, delta.PrimaryRoot, game.SavePath, ignoreRules) // behind.go
 	}
 	if err != nil {
 		return Result{}, fmt.Errorf("build local manifest: %w", err)
@@ -795,16 +796,12 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// not exist: it cannot be pulled, pushed, deleted, or counted into a merge
 	// base. See ignore.go for why filtering the manifest at build time instead
 	// would propagate a deletion of the very file being protected.
-	ignoreRules := e.rulesFor(gameID)
 	unfilteredLocal, unfilteredRemote := localManifest, remoteData.Manifest
 	// Filtered always, not only with rules: launcher files (delta.NeverSynced)
 	// are left out the same way.
 	localManifest = filterManifest(localManifest, ignoreRules)
 	remoteData.unfiltered = unfilteredRemote
 	remoteData.Manifest = filterManifest(remoteData.Manifest, ignoreRules)
-	if !aligned {
-		e.noteHeld(gameID, delta.PrimaryRoot, localManifest) // behind.go
-	}
 
 	// 3. Existing unresolved conflict blocks further syncing — while there is
 	// still something to decide. The two can come to hold the same save by
@@ -1340,9 +1337,8 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	// remote file and resurrect it, instead of propagating the deletion.
 	//
 	// And with what this sync pulled: see withPulled.
-	freshManifest, freshErr := e.ReadManifest(ctx, gameID, game.SavePath)
+	freshManifest, freshErr := e.readHeld(ctx, gameID, delta.PrimaryRoot, game.SavePath, ignoreRules)
 	if freshErr == nil {
-		e.noteHeld(gameID, delta.PrimaryRoot, filterManifest(freshManifest, ignoreRules))
 		e.persistLineage(gameID, peer.ID,
 			withPulled(mergeManifestPaths(freshManifest, localManifest), remoteData.Manifest, decision.FilesToPull, decision.DirsToPull),
 			remoteLeft)
@@ -1768,7 +1764,8 @@ func (e *Engine) ConfirmInSync(ctx context.Context, gameID string, peer Peer, cl
 	}
 	// What is recorded here is what both devices hold, so it is read from a
 	// save no sync is writing (settle.go).
-	local, err := e.ReadManifest(ctx, gameID, game.SavePath)
+	rules := e.rulesFor(gameID)
+	local, err := e.readHeld(ctx, gameID, delta.PrimaryRoot, game.SavePath, rules)
 	if err != nil {
 		return
 	}
@@ -1780,10 +1777,7 @@ func (e *Engine) ConfirmInSync(ctx context.Context, gameID string, peer Peer, cl
 	// Less what never syncs, here and below: a file of Steam's own beside the
 	// save, or one excluded, is another on each device, and the two never read
 	// as agreed.
-	local = filterManifest(local, e.rulesFor(gameID))
-	if !e.inPlace(ctx, gameID, at, func() { e.noteHeld(gameID, delta.PrimaryRoot, local) }) {
-		return // about a save that is not the game's any more
-	}
+	local = filterManifest(local, rules)
 	paths, _ := e.Store.GameRootPaths(gameID)
 	if claimedHash != "" && local.ManifestHash() == claimedHash && len(paths) == 0 {
 		if e.inPlace(ctx, gameID, at, func() {
@@ -1836,15 +1830,14 @@ func (e *Engine) RefreshLineage(ctx context.Context, gameID string, peer Peer) {
 	}
 	// The lineage is what both sides hold, so neither side may be mid-write:
 	// theirs is seen to by the manifest they served, ours by this (settle.go).
-	local, err := e.ReadManifest(ctx, gameID, game.SavePath)
+	rules := e.rulesFor(gameID) // as in ConfirmInSync
+	local, err := e.readHeld(ctx, gameID, delta.PrimaryRoot, game.SavePath, rules)
 	if err != nil {
 		return
 	}
-	rules := e.rulesFor(gameID) // as in ConfirmInSync
 	local, remoteData.Manifest = filterManifest(local, rules), filterManifest(remoteData.Manifest, rules)
 	same := local.ManifestHash() == remoteData.Manifest.ManifestHash()
 	if !e.inPlace(ctx, gameID, at, func() {
-		e.noteHeld(gameID, delta.PrimaryRoot, local)
 		// Two saves never synced share no file by having one of the same
 		// name each. Written down as shared, it made them two that had been
 		// synced (HasSynced), and one then replaced the other unasked.
@@ -1903,7 +1896,8 @@ func (e *Engine) notifySyncConfirmed(gameID string) {
 func (e *Engine) refreshRootLineage(ctx context.Context, gameID string, at saveAt, remoteData ManifestResponse, peer Peer, expected map[string]int64) bool {
 	agree := true
 	for _, sr := range e.sharedRoots(gameID, remoteData) {
-		local, err := e.ReadManifest(ctx, gameID, sr.root.Path)
+		rules := e.rulesFor(gameID) // as in ConfirmInSync
+		local, err := e.readHeld(ctx, gameID, sr.root.Name, sr.root.Path, rules)
 		if err != nil {
 			agree = false
 			continue
@@ -1912,11 +1906,7 @@ func (e *Engine) refreshRootLineage(ctx context.Context, gameID string, at saveA
 		// without a timestamp. The conditional Store write distinguishes these
 		// atomically using the current root row and generation (zero for legacy).
 		version := expected[sr.root.Name]
-		rules := e.rulesFor(gameID) // as in ConfirmInSync
 		local, sr.remote = filterManifest(local, rules), filterManifest(sr.remote, rules)
-		if !e.inPlace(ctx, gameID, at, func() { e.noteHeld(gameID, sr.root.Name, local) }) {
-			return false
-		}
 		files, dirs := e.rootLineagePaths(gameID, peer.ID, sr.root.Name, local, sr.remote)
 		hash := ""
 		if local.RootHash(delta.PrimaryRoot) == sr.remote.RootHash(delta.PrimaryRoot) {

@@ -117,7 +117,8 @@ func (e *Engine) syncExtraRoots(ctx context.Context, gameID string, game store.G
 // syncOneRoot reports whether the location is the same on both devices now.
 func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game, peer Peer, sr sharedRoot, remoteData ManifestResponse) (same bool, err error) {
 	// Not read part-way through a write (settle.go).
-	local, err := e.ReadManifest(ctx, gameID, sr.root.Path)
+	rules := e.rulesFor(gameID)
+	local, err := e.readHeld(ctx, gameID, sr.root.Name, sr.root.Path, rules) // behind.go
 	if err != nil {
 		return false, fmt.Errorf("read %s: %w", sr.root.Path, err)
 	}
@@ -131,12 +132,10 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	// synced. The asymmetry was visible from contentHashOf, which has always
 	// filtered every location: the guard hash left an excluded file out while
 	// the sync carried it across anyway.
-	rules := e.rulesFor(gameID)
 	remote := sr.remote
 	unfilteredLocal, unfilteredRemote := local, sr.unfiltered
 	local = filterManifest(local, rules)
 	remote = filterManifest(remote, rules)
-	e.noteHeld(gameID, sr.root.Name, local) // behind.go
 
 	// One file here and a folder holding other files there, or the other way
 	// round: nothing is written, and it is said (shape.go).
@@ -387,9 +386,8 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 		e.Transport.TriggerPeerPull(peer, gameID)
 	}
 
-	fresh, freshErr := e.ReadManifest(ctx, gameID, sr.root.Path)
+	fresh, freshErr := e.readHeld(ctx, gameID, sr.root.Name, sr.root.Path, rules)
 	if freshErr == nil {
-		e.noteHeld(gameID, sr.root.Name, filterManifest(fresh, rules))
 		// fresh is unfiltered, and does not need to be: persistRootLineage
 		// intersects the two sides, and the remote side passed here has the
 		// excluded paths removed — so they cannot reach the lineage from

@@ -1,6 +1,7 @@
 package syncengine
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -57,16 +58,20 @@ func (e *Engine) PuttingBack(gameID string) (done func()) {
 // made while no other device was around. restoring says the caller holds
 // Writing.
 func (e *Engine) NoteSave(gameID string, restoring bool) {
-	if !restoring && e.WritingNow(gameID) {
-		return // half-way between two saves, and noted by whoever is writing it
+	if !restoring {
+		// Without waiting: whoever is replacing the save may be waiting for the
+		// snapshot this is called for.
+		now, cancel := context.WithCancel(context.Background())
+		cancel()
+		done, err := e.Reading(now, gameID)
+		if err != nil {
+			return // half-way between two saves, and noted by whoever is writing it
+		}
+		defer done()
 	}
-	at := e.whereSaveIs(gameID)
 	saves, err := e.savesHere(gameID)
 	if err != nil {
 		return // no save to speak of
-	}
-	if e.whereSaveIs(gameID) != at {
-		return // not inPlace: whoever is replacing the save may be waiting for this snapshot
 	}
 	for root, m := range saves {
 		if len(m.Files) > 0 {

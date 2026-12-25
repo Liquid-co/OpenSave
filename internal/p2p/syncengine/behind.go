@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/opensave/opensave/internal/delta"
+	"github.com/opensave/opensave/internal/ignore"
 	"github.com/opensave/opensave/internal/store"
 )
 
@@ -147,13 +148,47 @@ func (e *Engine) noteHeld(gameID, root string, filtered delta.Manifest) {
 	e.noteHeldHash(gameID, root, now.hash)
 }
 
+// readHeld reads a save location and notes that this device holds it, both
+// before anything can replace the save. Noted a moment later, a save read just
+// before a restore came after the one restored, and read as the later of the two.
+//
+// path is where the caller has the location. With the game in another folder by
+// now it is not read: the save there is not one held in this one, and an old copy
+// here had gone on from it and replaced the later save of the others.
+//
+// The manifest is all of the location, what rules leave out included.
+func (e *Engine) readHeld(ctx context.Context, gameID, root, path string, rules ignore.Rules) (delta.Manifest, error) {
+	done, err := e.Reading(ctx, gameID)
+	if err != nil {
+		return delta.Manifest{}, err
+	}
+	defer done()
+	if now, err := e.folderOf(gameID, root); err != nil || now != path {
+		return delta.Manifest{}, errSaveMoved
+	}
+	m, err := delta.BuildManifest(path)
+	if err == nil {
+		e.noteHeld(gameID, root, filterManifest(m, rules))
+	}
+	return m, err
+}
+
+// folderOf is where a save location of a game is.
+func (e *Engine) folderOf(gameID, root string) (string, error) {
+	if root != delta.PrimaryRoot {
+		extra, err := e.Store.GameRootPaths(gameID)
+		return extra[root], err
+	}
+	game, err := e.Store.GetGame(gameID)
+	return game.SavePath, err
+}
+
 // NoteHeldNow records what the save of a game is under a list of files that
 // shouldn't sync that was just changed. A game that saves right after it, before
 // a sync has read the save, left nothing to know that state by. A device that
 // was off, with another version of a file that no longer syncs, is at it when it
 // comes back, and was taken for one that had changed its save as well.
 func (e *Engine) NoteHeldNow(ctx context.Context, gameID string) {
-	at := e.whereSaveIs(gameID)
 	game, err := e.Store.GetGame(gameID)
 	if err != nil {
 		return
@@ -164,9 +199,7 @@ func (e *Engine) NoteHeldNow(ctx context.Context, gameID string) {
 	}
 	rules := e.rulesFor(gameID)
 	for root, path := range folders {
-		if m, err := e.ReadManifest(ctx, gameID, path); err == nil {
-			e.inPlace(ctx, gameID, at, func() { e.noteHeld(gameID, root, filterManifest(m, rules)) })
-		}
+		_, _ = e.readHeld(ctx, gameID, root, path, rules)
 	}
 }
 

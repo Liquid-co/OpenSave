@@ -2,8 +2,9 @@ package syncengine
 
 import (
 	"context"
-	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/store"
@@ -47,7 +48,8 @@ func TestNewFolder_AComparisonOfTheOldFolderIsNotWrittenDown(t *testing.T) {
 // A save read just before the game was given another folder, or switched to
 // another branch, is not one this device has held where it is now. Noted all the
 // same, the old copy in the new folder had gone on from the save that the other
-// device has, and replaced it.
+// device has, and replaced it. Nor is the one before a restore noted after the
+// one restored, which was then not the last one here.
 func TestNewFolder_ASaveReadBeforeIsNotOneHeldThere(t *testing.T) {
 	ctx := context.Background()
 	readers := map[string]func(env *engineEnv, m delta.Manifest){
@@ -60,7 +62,6 @@ func TestNewFolder_ASaveReadBeforeIsNotOneHeldThere(t *testing.T) {
 			since, _ := env.store.GameRootsMappedSince("game1")
 			env.engine.refreshRootLineage(ctx, "game1", at, remoteWithRoots(ProtoMultiRoot, map[string]delta.RootManifest{"config": {Files: m.Files}}), env.peer, since)
 		},
-		"a snapshot":                           func(env *engineEnv, _ delta.Manifest) { env.engine.NoteSave("game1", false) },
 		"a change of what shouldn't be synced": func(env *engineEnv, _ delta.Manifest) { env.engine.NoteHeldNow(ctx, "game1") },
 	}
 	moves := map[string]func(env *engineEnv){
@@ -75,6 +76,17 @@ func TestNewFolder_ASaveReadBeforeIsNotOneHeldThere(t *testing.T) {
 				t.Error(err)
 			}
 		},
+	}
+	moves["a save restored"] = func(env *engineEnv) {
+		defer env.engine.Writing("game1")()
+		config, err := env.engine.folderOf("game1", "config")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, dir := range []string{env.localDir, config} {
+			write(t, dir, "save.dat", "the one restored")
+		}
+		env.engine.NoteSave("game1", true)
 	}
 	for move, moved := range moves {
 		for name, read := range readers {
@@ -94,9 +106,12 @@ func TestNewFolder_ASaveReadBeforeIsNotOneHeldThere(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				var once sync.Once
+				done := false
 				env.engine.DeviceSettingsFor = func(store.Game) []string { // asked for as the save is read
-					once.Do(func() { moved(env) })
+					if !done {
+						done = true
+						moved(env)
+					}
 					return nil
 				}
 				read(env, m)
@@ -109,6 +124,44 @@ func TestNewFolder_ASaveReadBeforeIsNotOneHeldThere(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A snapshot of a save and a restore at the same moment: the save restored is
+// the last one here, and not the one the snapshot was of.
+func TestNoteSave_IsNotLateForARestore(t *testing.T) {
+	env := setupEngine(t)
+	write(t, env.localDir, "save.dat", "at first")
+	env.engine.NoteSave("game1", false)
+	first, err := delta.BuildManifest(env.localDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.store.SetAgreedHash("game1", env.peer.ID, first.RootHash(delta.PrimaryRoot)); err != nil {
+		t.Fatal(err)
+	}
+	write(t, env.localDir, "save.dat", "played on")
+
+	restored := make(chan string, 1)
+	var asked atomic.Bool
+	env.engine.DeviceSettingsFor = func(store.Game) []string { // asked for once the save was read
+		if asked.Swap(true) {
+			return nil
+		}
+		go func() {
+			defer env.engine.Writing("game1")()
+			write(t, env.localDir, "save.dat", "the one restored")
+			env.engine.NoteSave("game1", true)
+			m, _ := delta.BuildManifest(env.localDir)
+			restored <- m.RootHash(delta.PrimaryRoot)
+		}()
+		time.Sleep(300 * time.Millisecond) // long enough for all of it, unless it is kept waiting
+		return nil
+	}
+	env.engine.NoteSave("game1", false)
+	want := <-restored
+	if since := env.store.AgreementWith("game1", env.peer.ID, delta.PrimaryRoot).Since; len(since) != 2 || since[1] != want {
+		t.Errorf("held since: %v; want the save played on, and then the one restored, %s", since, want)
 	}
 }
 
