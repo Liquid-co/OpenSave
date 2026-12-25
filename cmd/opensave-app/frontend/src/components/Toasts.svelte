@@ -1,15 +1,18 @@
 <script>
   // Feedback toasts (lib/toasts.js keeps the rules).
   //
-  // Where: bottom centre of the page, just above the status bar, never over
-  // the sidebar. With a dialog open they move to the top of the window,
-  // clear of the dialog's buttons.
+  // Where: bottom centre of the whole window, just above the status bar. While
+  // something is open over the page (Settings, a dialog) they go to the top of
+  // the window, below the title bar, and come back when it closes
+  // (lib/dialogs.js).
   //
   // A stack: the newest in front, each older one a step behind it — smaller,
   // further back, darker, only its edge showing (lib/toaststack.js). A new
   // one pushes the rest back; one that goes lets the rest come forward.
   // Pointing at the stack, focusing into it, or tapping it on a touch screen
-  // opens it into a column, and holds every toast in it.
+  // opens it into a column, and holds every toast in it. At the top, over
+  // something else, the newest few stand in a column anyway, each of them
+  // readable, as far as there is room above a dialog.
   //
   // What: about a game, its art, with a small badge for what happened;
   // otherwise a tinted icon. The colour of the kind is only there and in the
@@ -29,8 +32,8 @@
   // Screen readers hear each toast once, when it arrives (errors at once);
   // a toast whose bar moves is not read again for it.
   import { toasts, games } from '../lib/stores.js';
-  import { stackPlaces, STACK } from '../lib/toaststack.js';
-  import { openDialogs } from '../lib/dialogs.js';
+  import { stackPlaces, columnFor, STACK } from '../lib/toaststack.js';
+  import { openDialogs, toastRoom, pairingRoom } from '../lib/dialogs.js';
   import { createHold } from '../lib/toasthold.js';
   import { get } from 'svelte/store';
   import { gameCover, isDaemonURL } from '../lib/api.js';
@@ -52,20 +55,40 @@
   import Undo2 from 'lucide-svelte/icons/undo-2';
   import { deckOn } from '../lib/decklayout.js';
 
-  /** Before the app has a page to sit in: over the whole window. */
-  export let floating = false;
-
   const ICON = { success: Check, received: ArrowDownToLine, info: Info, warning: TriangleAlert, error: CircleAlert, progress: LoaderCircle };
 
   // On the Steam Deck always at the top (DeckNotifyV3), never over the games.
-  $: top = $openDialogs > 0 || $deckOn;
+  $: top = $toastRoom != null || $deckOn;
+  // Below the title bar, or the Steam Deck's tabs, and the pairing card.
+  $: from = ($deckOn ? 70 : 54) + $pairingRoom;
+  // From the one place to the other they go at once, arriving there as new
+  // ones do: gliding between the two, the cards behind the front one crossed
+  // over it on the way.
+  let place = 'bottom';
+  let moving = false;
+  $: nowAt = top ? 'top' : 'bottom';
+  $: if (nowAt !== place) {
+    place = nowAt;
+    moving = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => (moving = false)));
+  }
   $: list = $toasts;
+  // One taken away while it was being dragged gets no letting go: the one
+  // behind stayed where the drag had brought it, lower and larger than the
+  // front one's place.
+  $: if (drag && !list.some((t) => t.id === drag.id)) {
+    settleBack(drag.next);
+    drag = null;
+  }
   // Newest first: the front of the stack.
   $: order = list.slice().reverse();
 
   let holding = false;
+  let drag = null; // the toast under the pointer, being thrown
   $: open = holding && order.length > 1;
-  $: stack = stackPlaces(order, {}, { open });
+  // How many stand one under the other; the rest are behind the last.
+  $: column = open ? order.length : $toastRoom == null ? 1 : columnFor(order.length, $toastRoom - from - 10);
+  $: stack = stackPlaces(order, {}, { column });
   // Away from the edge they sit on: up from the bottom, down from the top.
   $: away = top ? 1 : -1;
 
@@ -117,18 +140,17 @@
   }
 
   // ── Throwing one away ──
-  // The front one, or any of them while the stack is open. It follows the
+  // The front one, or any that stands in a column. It follows the
   // pointer, tilting the way it goes and fading with distance — and the one
   // behind it comes forward as it goes, its words showing through, so it is
   // already arriving when this one leaves. Let go past a third of its width,
   // or thrown, it flies off that side; otherwise both spring back. A tap on a
   // closed stack (on a touch screen, where nothing hovers) opens it instead.
   const thrown = new Set();
-  let drag = null;
   function grab(e, t, i) {
     if (e.button !== 0 || e.target.closest('button')) return;
-    if (!open && i > 0) return;
-    const next = !open && i === 0 ? e.currentTarget.parentElement.nextElementSibling?.querySelector('.toast') : null;
+    if (i >= column) return;
+    const next = column === 1 ? e.currentTarget.parentElement.nextElementSibling?.querySelector('.toast') : null;
     drag = { id: t.id, el: e.currentTarget, next, x0: e.clientX, dx: 0, vx: 0, at: performance.now(), moved: false, touch: e.pointerType !== 'mouse' };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -172,7 +194,7 @@
     const { id, el, next, dx, vx, at, moved, touch } = drag;
     drag = null;
     if (!moved) {
-      if (touch && !open && list.length > 1) pinOpen();
+      if (touch && column < list.length) pinOpen();
       return;
     }
     const w = el.offsetWidth || 1;
@@ -298,9 +320,10 @@
 <div
   class="toasts"
   class:top
-  class:floating
+  class:lit={$openDialogs > 0 && !top}
   class:open
-  style="height: {stack.height}px"
+  class:moving
+  style="height: {stack.height}px;{top ? ` top: ${from}px;` : ''}"
   bind:this={box}
   data-holding={holding}
   on:pointerenter={pointerEnter}
@@ -384,10 +407,10 @@
     --toast-h: 60px;
     /* One curve for the stack moving: quick, settling with a touch of give. */
     --settle: cubic-bezier(0.2, 1.12, 0.32, 1);
-    position: absolute;
+    position: fixed;
     left: 50%;
-    bottom: 16px;
-    z-index: 100;
+    bottom: calc(var(--statusbar-h) + 16px);
+    z-index: 120;
     width: min(400px, calc(100% - 32px));
     transform: translateX(-50%);
     pointer-events: none;
@@ -403,16 +426,19 @@
     --toast-rim: rgba(20, 20, 40, 0.14);
     --dusk: rgba(60, 60, 80, 0.16);
   }
-  .toasts.floating {
-    position: fixed;
-    bottom: calc(var(--statusbar-h) + 16px);
-  }
-  /* A dialog is open: the top of the window, the stack hanging down. */
+  /* Something is open over the page: the top of the window (how far down is
+     above, `from`), the stack hanging down. */
   .toasts.top {
-    position: fixed;
-    top: 14px;
     bottom: auto;
-    z-index: 120;
+  }
+  /* The search is open over the page and they stay where they are: above its
+     dimming, not under it. */
+  .toasts.lit {
+    z-index: 151;
+  }
+  .toasts.moving,
+  .toasts.moving .slot {
+    transition: none;
   }
 
   /* Each card's place in the stack, from lib/toaststack.js. */
@@ -748,7 +774,4 @@
     white-space: nowrap;
   }
   /* On the Steam Deck: under its tabs, never over them or the games. */
-  :global([data-deck='on']) .toasts.top {
-    top: 70px;
-  }
 </style>

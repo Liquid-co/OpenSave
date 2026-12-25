@@ -292,8 +292,6 @@
       </div>
     {:else if ready}
       {#if !deck}<Sidebar />{/if}
-      <!-- The page and its toasts: they sit at the bottom centre of the page,
-           above the status bar and never over the sidebar. -->
       <div class="page">
       <main bind:this={mainEl} style="--notices: {noticesSpace}px">
         <!-- At the top of the page rather than floating over it: floating, they
@@ -321,7 +319,6 @@
           {/key}
         </div>
       </main>
-      <Toasts />
       </div>
     {:else}
       <div class="boot-loading">
@@ -332,7 +329,7 @@
   </div>
   {#if deck}<DeckHints view={$view.name} layer={$needsYouOpen ? 'needs' : $openDialogs > 0 || $openLayers > 0 ? 'dialog' : $settingsMenu ? 'settings' : ''} textField={$typing} />{:else}<StatusBar />{/if}
   {#if ready && deck && $needsYouOpen}<DeckNeedsYou />{/if}
-  {#if !ready || bootError}<Toasts floating />{/if}
+  <Toasts />
   {#if ready}<ConflictDialog />{/if}
   <ConfirmDialog />
   <ContextMenu />

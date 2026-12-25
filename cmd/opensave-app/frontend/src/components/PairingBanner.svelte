@@ -1,4 +1,5 @@
 <script>
+  import { onDestroy } from 'svelte';
   import { fly as flyIn } from 'svelte/transition';
   import { gated } from '../lib/motion.js';
   // Instant with animations off; see lib/motion.js.
@@ -14,6 +15,7 @@
   import { get } from 'svelte/store';
   import { deckOn } from '../lib/decklayout.js';
   import { giveFocusBack } from '../lib/focusback.js';
+  import { pairingRoom } from '../lib/dialogs.js';
   // On the Steam Deck the request takes the focus as it arrives, so A answers
   // it once the numbers match; nothing else on screen is reachable as fast.
   // Answered, it gives the focus back to where you were.
@@ -58,12 +60,17 @@
     }
   }
   const who = (req) => req.deviceName ?? $t('pairing.aDevice');
+
+  // Toasts that are at the top too hang below it (lib/dialogs.js).
+  let height = 0;
+  $: pairingRoom.set($pairingRequests.length > 0 && height ? height + 8 : 0);
+  onDestroy(() => pairingRoom.set(0));
 </script>
 
 {#if $pairingRequests.length > 0}
   <!-- In: down from the top, there from its first frame. Out: back up,
        fading as it goes. -->
-  <div class="pair-wrap" in:fly={{ y: -90, duration: 320, opacity: 1 }} out:fly={{ y: -90, duration: 220 }}>
+  <div class="pair-wrap" bind:offsetHeight={height} in:fly={{ y: -90, duration: 320, opacity: 1 }} out:fly={{ y: -90, duration: 220 }}>
     {#each $pairingRequests as req (req.peerId)}
       <div class="pair-card" role="alertdialog" aria-labelledby="pair-{req.peerId}" in:fly={{ y: -20, duration: 200, opacity: 1 }} out:fly={{ y: -20, duration: 180 }}>
         <div class="pair-main">

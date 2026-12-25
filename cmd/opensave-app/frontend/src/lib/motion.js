@@ -62,6 +62,7 @@ export const dialogOut = gated((node, { duration = 140 } = {}) => {
     tick: (t) => {
       node.style.opacity = String(t);
       node.style.pointerEvents = t < 1 ? 'none' : '';
+      if (t === 1) node.dispatchEvent?.(new CustomEvent('dialogback')); // lib/dialogs.js
       if (panel) panel.style.transform = t < 1 ? `translateY(${(1 - t) * 8}px) scale(${0.985 + 0.015 * t})` : '';
     }
   };

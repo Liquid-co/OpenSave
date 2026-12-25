@@ -107,6 +107,15 @@ const windowWidth = readable(globalThis.innerWidth ?? 1440, (set) => {
   return () => globalThis.removeEventListener('resize', read);
 });
 
+/** Where an element's top is, in page pixels, by the layout alone: its box on
+ *  screen, measured while a dialog is arriving, is a little small and a little
+ *  low. */
+export function topOf(node) {
+  let top = 0;
+  for (let n = node; n; n = n.offsetParent) top += n.offsetTop + (n === node ? 0 : n.clientTop);
+  return top;
+}
+
 /** The window's width in page pixels, as it changes with the window and with
  *  the size the page is drawn at. */
 export const pageWidth = derived([windowWidth, appearance], ([w, a]) => w / (a.scale || 1));

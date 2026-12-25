@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { get } from 'svelte/store';
-import { toPage, pageSize, pageZoom, pageWidth, hangs, placeFrom } from './pagesize.js';
+import { toPage, pageSize, pageZoom, pageWidth, hangs, placeFrom, topOf } from './pagesize.js';
 import { appearance } from './appearance.js';
 
 afterEach(() => appearance.update((a) => ({ ...a, scale: 1 })));
@@ -12,6 +12,13 @@ describe('measuring a zoomed page', () => {
     const r = { left: 1140, top: 260, width: 100, height: 45 };
     expect(toPage(r, 1)).toEqual({ left: 1140, top: 260, width: 100, height: 45, right: 1240, bottom: 305 });
     expect(toPage(r, 1.25)).toEqual({ left: 912, top: 208, width: 80, height: 36, right: 992, bottom: 244 });
+  });
+
+  it('finds where an element is by the layout alone', () => {
+    const overlay = { offsetTop: 0, clientTop: 0, offsetParent: null };
+    const panel = { offsetTop: 41, clientTop: 1, offsetParent: overlay };
+    expect(topOf(panel)).toBe(41);
+    expect(topOf({ offsetTop: 10, clientTop: 5, offsetParent: panel })).toBe(52); // the panel's border, not its own
   });
 
   it('knows how much room there is', () => {

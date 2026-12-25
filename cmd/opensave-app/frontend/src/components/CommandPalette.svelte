@@ -193,7 +193,7 @@
 </script>
 
 <div class="scrim" role="presentation" on:mousedown|self={close}>
-  <div class="palette" bind:this={panel} role="dialog" aria-modal="true" use:holdsDialog aria-label={$t('palette.ariaLabel')}>
+  <div class="palette" bind:this={panel} role="dialog" aria-modal="true" use:holdsDialog={{ atTop: true }} aria-label={$t('palette.ariaLabel')}>
     <div class="input-row">
       <Search size={18} />
       <input

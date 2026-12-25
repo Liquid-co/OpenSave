@@ -59,7 +59,7 @@
    *  leaves Settings; L2 and R2 step between sections; Y searches. */
   export let page = false;
   // Only a menu over the app holds the dialog count (lib/dialogs.js).
-  const holdIf = (node, on) => (on ? holdsDialog(node) : undefined);
+  const holdIf = (node, on) => (on ? holdsDialog(node, { fills: true }) : undefined);
 
   const ICONS = {
     general: SlidersHorizontal,
