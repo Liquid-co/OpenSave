@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // NullString wraps sql.NullString so it serializes on the wire as a plain
@@ -307,13 +309,7 @@ const gameIsOnBranch = `EXISTS (SELECT 1 FROM games WHERE id = ? AND active_bran
 // GetAgreedHash returns the last-convergence manifest hash for a
 // game+peer ("" if never converged).
 func (s *Store) GetAgreedHash(gameID, peerID string) string {
-	var hash string
-	if err := s.db.Get(&hash,
-		`SELECT agreed_hash FROM game_peer_sync_state WHERE game_id = ? AND peer_id = ?`,
-		gameID, peerID); err != nil {
-		return ""
-	}
-	return hash
+	return s.GetAgreedHashForRoot(gameID, peerID, "")
 }
 
 // SetAgreedHash records the manifest hash both sides verifiably held.
@@ -329,8 +325,8 @@ func (s *Store) SetAgreedHash(gameID, peerID, hash string) error {
 	return s.SetAgreedHashForRoot(gameID, peerID, "", hash)
 }
 
-func (s *Store) setMainAgreed(gameID, peerID, hash string) error {
-	_, err := s.db.Exec(`
+func setMainAgreed(tx *sqlx.Tx, gameID, peerID, hash string) error {
+	_, err := tx.Exec(`
 		INSERT INTO game_peer_sync_state (game_id, peer_id, last_synced_files, last_synced_dirs, agreed_hash)
 		SELECT ?, ?, '[]', '[]', ? WHERE `+gameIsTracked+`
 		ON CONFLICT(game_id, peer_id) DO UPDATE SET

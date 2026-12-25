@@ -68,14 +68,6 @@ func (s *Store) SettleNewFolder(gameID, peerID, root string) {
 	}
 }
 
-// settleAgreed is SettleNewFolder for whatever records an agreement.
-func (s *Store) settleAgreed(gameID, peerID, root, agreed string) {
-	if agreed != "" {
-		s.SettleNewFolder(gameID, peerID, root)
-		s.noteAgreed(gameID, peerID, root, agreed)
-	}
-}
-
 // HasSynced reports whether a location of the game has ever been synced with
 // the peer, in the folder it is in now. When the two devices last synced is
 // kept per device, and so says nothing about a game added since.

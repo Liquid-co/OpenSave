@@ -38,11 +38,35 @@ func (s *Store) NoteHeld(gameID, root, hash string) error {
 	return err
 }
 
+// agree records what a save location was agreed on with a peer to be, by record,
+// and where this device was then, in one step. With only the first of the two
+// written, it read as an agreement from before states were recorded. A peer that
+// asked in between was told no states, did not see that this save carries on
+// from its own, and its user was asked to choose between the two.
+//
+// ok is what record returns: whether there was anything to record it for.
+func (s *Store) agree(gameID, peerID, root, hash string, record func(tx *sqlx.Tx) (ok bool, err error)) (ok bool, err error) {
+	tx, err := s.db.Beginx()
+	if err != nil {
+		return false, fmt.Errorf("record what %s was agreed on to be: %w", gameID, err)
+	}
+	defer tx.Rollback()
+	if ok, err := record(tx); err != nil || !ok {
+		return false, err
+	}
+	if hash != "" {
+		if err := noteAgreed(tx, gameID, peerID, root, hash); err != nil {
+			return false, fmt.Errorf("record what %s was agreed on to be: %w", gameID, err)
+		}
+	}
+	return true, tx.Commit()
+}
+
 // noteAgreed records where this device was when it agreed on hash with a peer:
 // at that state, if it is known to have held it, and otherwise after all it
 // has held so far. Of the same state it is the same agreement, seen again.
-func (s *Store) noteAgreed(gameID, peerID, root, hash string) {
-	_, _ = s.db.Exec(`
+func noteAgreed(tx *sqlx.Tx, gameID, peerID, root, hash string) error {
+	_, err := tx.Exec(`
 		INSERT INTO agreed_states (game_id, peer_id, root, hash, count, seq)
 		SELECT ?, ?, ?, ?, 1, COALESCE(
 			(SELECT MAX(seq) FROM held_states WHERE game_id = ? AND root = ? AND hash = ?),
@@ -53,6 +77,7 @@ func (s *Store) noteAgreed(gameID, peerID, root, hash string) {
 			hash  = excluded.hash,
 			seq   = excluded.seq`,
 		gameID, peerID, root, hash, gameID, root, hash, gameID)
+	return err
 }
 
 // Agreement is what a device last agreed on with a peer about a save location.
@@ -74,22 +99,26 @@ const sinceSent = 40
 // AgreementWith returns what this device last agreed on with a peer about a
 // save location, and the states it has held since. Of an agreement from before
 // states were recorded, the hash alone.
-func (s *Store) AgreementWith(gameID, peerID, root string) Agreement {
-	a := Agreement{Hash: s.GetAgreedHashForRoot(gameID, peerID, root)}
-	if a.Hash == "" {
+func (s *Store) AgreementWith(gameID, peerID, root string) (a Agreement) {
+	tx, err := s.db.Beginx() // all of one moment (agree)
+	if err != nil {
 		return a
 	}
-	if err := s.db.QueryRow(`SELECT count, seq FROM agreed_states WHERE game_id = ? AND peer_id = ? AND root = ? AND hash = ?`,
+	defer tx.Rollback()
+	if a.Hash = readAgreedHash(tx, gameID, peerID, root); a.Hash == "" {
+		return a
+	}
+	if err := tx.QueryRow(`SELECT count, seq FROM agreed_states WHERE game_id = ? AND peer_id = ? AND root = ? AND hash = ?`,
 		gameID, peerID, root, a.Hash).Scan(&a.Count, &a.seq); err != nil {
 		return a
 	}
-	a.Since = s.heldSince(gameID, root, a.Hash, a.seq)
+	a.Since = heldSince(tx, gameID, root, a.Hash, a.seq)
 	return a
 }
 
 // heldSince returns the states of a save location held after hash was at seq.
-func (s *Store) heldSince(gameID, root, hash string, seq int64) (held []string) {
-	_ = s.db.Select(&held, `SELECT hash FROM (SELECT seq, hash FROM held_states
+func heldSince(q sqlx.Queryer, gameID, root, hash string, seq int64) (held []string) {
+	_ = sqlx.Select(q, &held, `SELECT hash FROM (SELECT seq, hash FROM held_states
 		WHERE game_id = ? AND root = ? AND (seq > ? OR seq = ? AND hash != ?) ORDER BY seq DESC LIMIT ?) ORDER BY seq`,
 		gameID, root, seq, seq, hash, sinceSent)
 	return held
@@ -110,7 +139,7 @@ func (s *Store) AgreementAsOf(gameID, peerID, root string, theirs Agreement) (a 
 		a.Count = theirs.Count
 	default:
 		if at := s.lastHeld(gameID, root, theirs.Hash); at >= a.seq {
-			return Agreement{Hash: theirs.Hash, Count: theirs.Count, seq: at, Since: s.heldSince(gameID, root, theirs.Hash, at)}, true
+			return Agreement{Hash: theirs.Hash, Count: theirs.Count, seq: at, Since: heldSince(s.db, gameID, root, theirs.Hash, at)}, true
 		}
 	}
 	return a, false

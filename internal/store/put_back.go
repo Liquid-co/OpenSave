@@ -147,11 +147,7 @@ func (s *Store) StartFrom(gameID, peerID, root, hash string) error {
 	if !s.WithheldPutBack(gameID, peerID) {
 		return s.SetAgreedHashForRoot(gameID, peerID, root, hash)
 	}
-	if err := s.setAgreed(gameID, peerID, root, hash); err != nil {
-		return err
-	}
-	s.noteAgreed(gameID, peerID, root, hash)
-	return nil
+	return s.setAgreed(gameID, peerID, root, hash)
 }
 
 // PutBackIsOver drops the notes about a location once this device has gone on

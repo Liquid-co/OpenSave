@@ -1,7 +1,9 @@
 package store
 
 import (
+	"fmt"
 	"slices"
+	"sync/atomic"
 	"testing"
 )
 
@@ -72,6 +74,68 @@ func TestAgreementWith(t *testing.T) {
 	}
 	f.agree("y")
 	want("on another branch", "y", 1)
+}
+
+// A peer asks while the two are agreeing on another state. It is told one of the
+// two agreements, whole: without the states held since, it could not tell that
+// the save here carries on from its own.
+func TestAgreementWith_WhileAgreeing(t *testing.T) {
+	rootAt := func(s *Store) int64 { at, _ := s.GameRootsMappedSince("g"); return at["config"] }
+	ways := map[string]struct {
+		root  string
+		agree func(s *Store, hash string) error
+	}{
+		"the main folder":   {"", func(s *Store, h string) error { return s.SetAgreedHash("g", "p", h) }},
+		"another location":  {"config", func(s *Store, h string) error { return s.SetAgreedHashForRoot("g", "p", "config", h) }},
+		"a state both held": {"", func(s *Store, h string) error { return s.StartFrom("g", "p", "", h) }},
+		"a comparison": {"config", func(s *Store, h string) error {
+			ok, err := s.CommitRefreshedRootLineage("g", "p", "config", rootAt(s), nil, nil, h)
+			if err == nil && !ok {
+				err = fmt.Errorf("not recorded")
+			}
+			return err
+		}},
+		"a choice": {"config", func(s *Store, h string) error {
+			return s.SetResolvedRootSyncState("g", "p", "config", h, nil, nil)
+		}},
+	}
+	for name, way := range ways {
+		t.Run(name, func(t *testing.T) {
+			f := newHeldFixture(t)
+			if err := f.s.AddGameRoot("g", "config", t.TempDir()); err != nil {
+				t.Fatal(err)
+			}
+			for _, h := range []string{"one", "two", "played on"} {
+				if err := f.s.NoteHeld("g", way.root, h); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := way.agree(f.s, "one"); err != nil {
+				t.Fatal(err)
+			}
+			var over atomic.Bool
+			asked := make(chan string)
+			go func() {
+				wrong := ""
+				for !over.Load() {
+					if a := f.s.AgreementWith("g", "p", way.root); a.Count == 0 || len(a.Since) == 0 || a.Since[len(a.Since)-1] != "played on" {
+						wrong = fmt.Sprintf("agreed %d times, on %q, and held %q since", a.Count, a.Hash, a.Since)
+					}
+				}
+				asked <- wrong
+			}()
+			for i := range 200 {
+				if err := way.agree(f.s, []string{"two", "one"}[i%2]); err != nil {
+					t.Error(err)
+					break
+				}
+			}
+			over.Store(true)
+			if wrong := <-asked; wrong != "" {
+				t.Errorf("a peer that asks in between is told: %s", wrong)
+			}
+		})
+	}
 }
 
 // Two devices' records of what they last agreed on can differ, and the later

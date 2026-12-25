@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // Merge-base lineage, per save location.
@@ -20,13 +22,15 @@ import (
 
 // GetAgreedHashForRoot returns the last-convergence hash for one location.
 func (s *Store) GetAgreedHashForRoot(gameID, peerID, root string) string {
-	if root == "" {
-		return s.GetAgreedHash(gameID, peerID)
+	return readAgreedHash(s.db, gameID, peerID, root)
+}
+
+func readAgreedHash(q sqlx.Queryer, gameID, peerID, root string) (hash string) {
+	query, args := `SELECT agreed_hash FROM game_peer_sync_state WHERE game_id = ? AND peer_id = ?`, []any{gameID, peerID}
+	if root != "" {
+		query, args = `SELECT agreed_hash FROM game_root_sync_state WHERE game_id = ? AND peer_id = ? AND root = ?`, append(args, root)
 	}
-	var hash string
-	if err := s.db.Get(&hash,
-		`SELECT agreed_hash FROM game_root_sync_state WHERE game_id = ? AND peer_id = ? AND root = ?`,
-		gameID, peerID, root); err != nil {
+	if err := sqlx.Get(q, &hash, query, args...); err != nil {
 		return ""
 	}
 	return hash
@@ -38,15 +42,24 @@ func (s *Store) SetAgreedHashForRoot(gameID, peerID, root, hash string) error {
 	if err := s.setAgreed(gameID, peerID, root, hash); err != nil {
 		return err
 	}
-	s.settleAgreed(gameID, peerID, root, hash)
+	if hash != "" {
+		s.SettleNewFolder(gameID, peerID, root)
+	}
 	return nil
 }
 
 func (s *Store) setAgreed(gameID, peerID, root, hash string) error {
-	if root == "" {
-		return s.setMainAgreed(gameID, peerID, hash)
-	}
-	_, err := s.db.Exec(`
+	_, err := s.agree(gameID, peerID, root, hash, func(tx *sqlx.Tx) (bool, error) {
+		if root == "" {
+			return true, setMainAgreed(tx, gameID, peerID, hash)
+		}
+		return true, setRootAgreed(tx, gameID, peerID, root, hash)
+	})
+	return err
+}
+
+func setRootAgreed(tx *sqlx.Tx, gameID, peerID, root, hash string) error {
+	_, err := tx.Exec(`
 		INSERT INTO game_root_sync_state (game_id, peer_id, root, agreed_hash)
 		SELECT ?, ?, ?, ? WHERE `+gameIsTracked+`
 		ON CONFLICT(game_id, peer_id, root) DO UPDATE SET
@@ -235,7 +248,8 @@ func (s *Store) CommitRefreshedRootLineage(gameID, peerID, root string, mappedMs
 	if err != nil {
 		return false, err
 	}
-	result, err := s.db.Exec(`
+	ok, err := s.agree(gameID, peerID, root, agreedHash, func(tx *sqlx.Tx) (bool, error) {
+		return changed(tx.Exec(`
 		INSERT INTO game_root_sync_state
 		(game_id, peer_id, root, last_synced_files, last_synced_dirs, agreed_hash)
 		SELECT ?, ?, ?, ?, ?, ?
@@ -251,19 +265,25 @@ func (s *Store) CommitRefreshedRootLineage(gameID, peerID, root string, mappedMs
 				THEN excluded.agreed_hash ELSE game_root_sync_state.agreed_hash END,
 			pushed_hash = CASE WHEN excluded.agreed_hash != ''
 				THEN '' ELSE game_root_sync_state.pushed_hash END`,
-		gameID, peerID, root, string(filesJSON), string(dirsJSON), agreedHash,
-		gameID, gameID, root, mappedMs)
+			gameID, peerID, root, string(filesJSON), string(dirsJSON), agreedHash,
+			gameID, gameID, root, mappedMs))
+	})
 	if err != nil {
 		return false, fmt.Errorf("refresh named-root lineage: %w", err)
 	}
-	n, err := result.RowsAffected()
+	if ok && agreedHash != "" {
+		s.SettleNewFolder(gameID, peerID, root)
+	}
+	return ok, nil
+}
+
+// changed reports whether a statement changed anything.
+func changed(result sql.Result, err error) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if n > 0 {
-		s.settleAgreed(gameID, peerID, root, agreedHash)
-	}
-	return n > 0, nil
+	n, err := result.RowsAffected()
+	return n > 0, err
 }
 
 // SetResolvedRootSyncState atomically records verified remote-root adoption.
@@ -286,7 +306,8 @@ func (s *Store) SetResolvedRootSyncState(gameID, peerID, root, agreed string, fi
 	if err != nil {
 		return err
 	}
-	result, err := s.db.Exec(`
+	ok, err := s.agree(gameID, peerID, root, agreed, func(tx *sqlx.Tx) (bool, error) {
+		return changed(tx.Exec(`
 		INSERT INTO game_root_sync_state
 		  (game_id, peer_id, root, agreed_hash, pushed_hash, last_synced_files, last_synced_dirs)
 		SELECT ?, ?, ?, ?, '', ?, ? WHERE `+gameIsTracked+`
@@ -295,17 +316,16 @@ func (s *Store) SetResolvedRootSyncState(gameID, peerID, root, agreed string, fi
 		  pushed_hash = '',
 		  last_synced_files = excluded.last_synced_files,
 		  last_synced_dirs = excluded.last_synced_dirs`,
-		gameID, peerID, root, agreed, string(f), string(d), gameID)
+			gameID, peerID, root, agreed, string(f), string(d), gameID))
+	})
 	if err != nil {
 		return fmt.Errorf("persist resolved root %s/%s/%s: %w", gameID, peerID, root, err)
 	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
+	if !ok {
 		return fmt.Errorf("game %q is no longer tracked", gameID)
 	}
-	s.settleAgreed(gameID, peerID, root, agreed)
+	if agreed != "" {
+		s.SettleNewFolder(gameID, peerID, root)
+	}
 	return nil
 }
