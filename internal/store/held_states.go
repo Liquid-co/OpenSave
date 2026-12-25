@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jmoiron/sqlx"
 )
@@ -128,10 +129,16 @@ func heldSince(q sqlx.Queryer, gameID, root, hash string, seq int64) (held []str
 // on, in theirs. A report that was lost or is late leaves the two records
 // different, and the later one holds, if this device knows the state: later is
 // whether that is the peer's.
+//
+// The later one is the one with the higher count. The counts are the same where
+// one of the two devices had missed another agreement before. Then the peer's is
+// the later one if the peer has not held the state agreed on here since: it held
+// that one before its own.
 func (s *Store) AgreementAsOf(gameID, peerID, root string, theirs Agreement) (a Agreement, later bool) {
 	a = s.AgreementWith(gameID, peerID, root)
 	switch {
-	case a.Count == 0 || theirs.Count <= a.Count:
+	case a.Count == 0 || theirs.Count < a.Count:
+	case theirs.Hash != a.Hash && theirs.Count == a.Count && (slices.Contains(theirs.Since, a.Hash) || len(theirs.Since) >= sinceSent):
 	case theirs.Hash == a.Hash:
 		// The same, reached here in fewer steps.
 		_, _ = s.db.Exec(`UPDATE agreed_states SET count = ? WHERE game_id = ? AND peer_id = ? AND root = ? AND hash = ? AND count < ?`,

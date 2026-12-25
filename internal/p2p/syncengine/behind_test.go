@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/opensave/opensave/internal/delta"
@@ -298,6 +299,42 @@ func TestSync_InSyncTakesOverHowThePeerCameToTheSave(t *testing.T) {
 	}
 	if got := env.store.AgreementWith("game1", env.peer.ID, "").Since; len(got) != 0 {
 		t.Errorf("since the agreement with the peer, just made: %q", got)
+	}
+}
+
+// Both took a save from a third device. The peer has recorded it as agreed on,
+// this device has not yet, and both have counted as many agreements. The peer
+// is played on: it carries on from the save here. Unless it has held the save
+// agreed on here since its own: then this device can have gone back to it.
+func TestSync_AsManyAgreementsOnTwoStates(t *testing.T) {
+	for _, c := range []struct {
+		held, want string
+	}{{"three", "updated"}, {"one three", "conflict"}} {
+		t.Run(c.held, func(t *testing.T) {
+			env := setupEngine(t)
+			hash := map[string]string{}
+			for _, save := range []string{"three", "one", "two"} {
+				write(t, env.remoteDir, "a.sav", save)
+				hash[save] = manifestIn(t, env.remoteDir).ManifestHash()
+			}
+			for _, dir := range []string{env.localDir, env.remoteDir} {
+				write(t, dir, "a.sav", "one")
+			}
+			if res, err := env.engine.SyncWithPeer(t.Context(), "game1", env.peer); err != nil || res.Status != "in_sync" {
+				t.Fatalf("setup: %+v, %v", res, err)
+			}
+			agreed := env.store.AgreementWith("game1", env.peer.ID, "")
+			write(t, env.localDir, "a.sav", "two")
+			write(t, env.remoteDir, "a.sav", "three")
+			var since []string
+			for _, save := range strings.Fields(c.held) {
+				since = append(since, hash[save])
+			}
+			env.transport.agreed = map[string]Agreed{"": {Agreement: store.Agreement{Hash: hash["two"], Count: agreed.Count, Since: since}}}
+			if res, err := env.engine.SyncWithPeer(t.Context(), "game1", env.peer); err != nil || res.Status != c.want {
+				t.Errorf("got %+v, %v, want %s", res, err, c.want)
+			}
+		})
 	}
 }
 

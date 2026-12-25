@@ -157,9 +157,14 @@ func TestAgreementAsOf(t *testing.T) {
 	f.hold("x1") // put back
 	want("theirs is from before", Agreement{Hash: "x1", Count: 1}, "x2", false, "x1")
 	want("theirs is from after", Agreement{Hash: "x1", Count: 3}, "x1", true)
+	want("as many, and the peer held ours before its own", Agreement{Hash: "x1", Count: 2, Since: []string{"x3"}}, "x1", true)
+	want("as many, and the peer is at its own", Agreement{Hash: "x1", Count: 2}, "x1", true)
+	want("as many, and the peer has held ours since", Agreement{Hash: "x1", Count: 2, Since: []string{"x2", "x3"}}, "x2", false, "x1")
+	want("as many, and the peer has held more than it tells", Agreement{Hash: "x1", Count: 2, Since: slices.Repeat([]string{"y", "z"}, sinceSent/2)}, "x2", false, "x1")
 	f.hold("x3")
 	want("theirs is from after, and gone on", Agreement{Hash: "x1", Count: 3}, "x1", true, "x3")
 	want("theirs is of a state never held here", Agreement{Hash: "never", Count: 9}, "x2", false, "x1", "x3")
+	want("as many, of a state never held here", Agreement{Hash: "never", Count: 2}, "x2", false, "x1", "x3")
 	want("the peer keeps no count", Agreement{Hash: "x1"}, "x2", false, "x1", "x3")
 	want("the same, reached there in more steps", Agreement{Hash: "x2", Count: 7}, "x2", false, "x1", "x3")
 	if a := f.s.AgreementWith("g", "p", ""); a.Count != 7 {
