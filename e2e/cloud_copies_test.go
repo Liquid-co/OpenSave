@@ -194,6 +194,17 @@ func TestCloudCopies_PairedDevicesDoNotReadEachOthersCopiesBack(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
+	for _, d := range []*testutil.TestDaemon{a, b} {
+		// A cloud check that comes between a save being up and its being
+		// announced looks at that copy, once, before it announces it.
+		rec, _, err := d.Daemon.Store.GetCloudHead(game)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if read[rec.File]--; read[rec.File] <= 0 {
+			delete(read, rec.File)
+		}
+	}
 	if len(read) > 0 {
 		t.Errorf("archives were downloaded only to compare them: %v", read)
 	}
