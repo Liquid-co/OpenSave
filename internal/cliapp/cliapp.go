@@ -892,7 +892,7 @@ func cmdRollback(d *daemon.Daemon, args []string) int {
 	// What the restore leaves alone, counted before: afterwards the files kept
 	// are as they were, and the missing ones still missing.
 	report, reportErr := d.Snapshots.KeptByRestore(args[0], args[1])
-	snap, err := d.Snapshots.Restore(args[0], args[1])
+	snap, err := d.GoBackTo(args[0], args[1])
 	if err != nil {
 		if asJSON {
 			return fail(asJSON, err)

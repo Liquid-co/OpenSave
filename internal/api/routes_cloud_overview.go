@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -76,6 +77,7 @@ func (s *Server) handleCloudOverview(w http.ResponseWriter, r *http.Request) {
 	byID := map[string]*cloudGame{}
 	order := []string{}
 	local := map[string]map[string]store.Snapshot{} // game → snapshot id → record
+	announced := map[string]string{}                // game → what its save goes by in the cloud, where that is another id
 	for _, g := range games {
 		cg := &cloudGame{GameID: g.ID, GameName: g.Name, AppID: g.AppID, Tracked: true, Copies: []cloudCopy{}}
 		snaps := map[string]store.Snapshot{}
@@ -111,8 +113,17 @@ func (s *Server) handleCloudOverview(w http.ResponseWriter, r *http.Request) {
 		cg.Current = newest.ID
 		if head, ok, err := s.Daemon.Store.GetCloudHead(g.ID); err == nil && ok && head.Snapshot != "" {
 			cg.Current = head.Snapshot
+			// One somebody went back to goes by a name of its own in the
+			// cloud (daemon.GoBackTo).
+			if _, _, id, ok := snapshot.ParseExportEntryName(head.File); ok && id != head.Snapshot {
+				if sn, here := snaps[head.Snapshot]; here {
+					snaps[id] = sn
+					announced[g.ID] = id
+				}
+			}
 			if newestSync.ID != "" && stampMs(newestSync.Timestamp) > stampMs(head.Since) {
 				cg.Current = newestSync.ID
+				delete(announced, g.ID)
 			}
 		}
 		local[g.ID] = snaps
@@ -167,6 +178,10 @@ func (s *Server) handleCloudOverview(w http.ResponseWriter, r *http.Request) {
 	out := make([]*cloudGame, 0, len(order))
 	for _, id := range order {
 		cg := byID[id]
+		// Under its own id it can have been cleaned up there since.
+		if as := announced[id]; as != "" && !cg.CurrentUploaded && slices.ContainsFunc(cg.Copies, func(c cloudCopy) bool { return c.SnapshotID == as }) {
+			cg.Current, cg.CurrentUploaded = as, true
+		}
 		// Newest first.
 		sort.SliceStable(cg.Copies, func(i, j int) bool {
 			return copyMoment(cg.Copies[i]) > copyMoment(cg.Copies[j])

@@ -355,7 +355,7 @@ func (s *Server) handleCloudRestore(w http.ResponseWriter, r *http.Request) {
 
 	// A cloud copy may be another device's: this device's excluded files
 	// stay its own, as in every restore (snapshot.Keep).
-	if _, err := s.Daemon.Snapshots.Restore(gameID, snapID); err != nil {
+	if err := s.Daemon.RestoreCloudCopy(gameID, branch, snapID); err != nil {
 		writeError(w, http.StatusInternalServerError, fmt.Sprintf("downloaded but restore failed: %v", err))
 		return
 	}

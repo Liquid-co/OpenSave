@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -203,6 +204,8 @@ func (d *Daemon) noteSnapshotForCloud(snap store.Snapshot, current bool) {
 // The chain starts again from it. Whatever this device did before the
 // restore is not what its save carries on from any more — whether the
 // snapshot came from another device or from this one's own past.
+//
+// One somebody went back to (GoBackTo) is announced under a name of today.
 func (d *Daemon) noteRestoreForCloud(snap store.Snapshot) {
 	game, err := d.Store.GetGame(snap.GameID)
 	if err != nil {
@@ -221,10 +224,22 @@ func (d *Daemon) noteRestoreForCloud(snap store.Snapshot) {
 	d.cloudRd.heads.Lock()
 	rec, _, err := d.Store.GetCloudHead(game.ID)
 	if err == nil {
+		name := snap.ID
+		if rec.Snapshot == snap.ID {
+			name = announcedAs(rec) // the save it was at already
+		} else if _, back := d.goingBack.Load(game.ID); back {
+			name = fmt.Sprintf("snap_%d", time.Now().UnixMilli())
+			if settings, err := d.Store.GetSettings(); err == nil {
+				if rec.Makers == nil {
+					rec.Makers = map[string]string{}
+				}
+				rec.Makers[name] = store.MakerTag(settings.NodeID)
+			}
+		}
 		rec.Snapshot = snap.ID
 		rec.Since = nowStamp()
-		rec.File = cloudSnapshotName(game.ID, snap.BranchName, snap.ID)
-		rec.Chain = []string{snap.ID}
+		rec.File = cloudSnapshotName(game.ID, snap.BranchName, name)
+		rec.Chain = joinChains(snap.ID, []string{name})
 		rec.PutBack = true
 		err = d.Store.SetCloudHead(rec)
 	}
@@ -236,20 +251,82 @@ func (d *Daemon) noteRestoreForCloud(snap store.Snapshot) {
 	d.uploads.Add()
 	go func() {
 		defer d.uploads.Done()
-		d.announceRestored(snap)
+		d.announceRestored(snap, announcedAs(rec))
 	}()
+}
+
+// GoBackTo restores a snapshot somebody chose from the history.
+//
+// Other devices go by the date in a snapshot's name, and leave alone what is
+// older than the save they have. Going back is newer than that, whatever the
+// date of the snapshot, so the cloud gets a copy of it under a name of now:
+// the device that is only reached through the cloud was otherwise never told.
+// The history here keeps the snapshot as it is, and so does a direct sync.
+func (d *Daemon) GoBackTo(gameID, snapID string) (store.Snapshot, error) {
+	if cfg, err := d.Store.GetCloudConfig(); err == nil && cloud.Ready(cfg) && cloudListable(cfg.Provider) {
+		d.goingBack.Store(gameID, true)
+		defer d.goingBack.Delete(gameID)
+	}
+	return d.Snapshots.Restore(gameID, snapID)
+}
+
+// RestoreCloudCopy restores a snapshot just downloaded from the cloud. It is
+// going back as well (GoBackTo) where there is a later save, here or there. The
+// newest one is only brought here, and needs no second copy.
+func (d *Daemon) RestoreCloudCopy(gameID, branch, snapID string) error {
+	if snap, err := d.Store.GetSnapshot(snapID); err == nil {
+		// Else the watcher, finding the files it holds, takes them for a new
+		// save and sends them up again.
+		d.recordImportedFiles(snapID, snap.ZipPath)
+	}
+	restore := d.Snapshots.Restore
+	if d.laterThan(gameID, branch, snapID) {
+		restore = d.GoBackTo
+	}
+	_, err := restore(gameID, snapID)
+	return err
+}
+
+func (d *Daemon) laterThan(gameID, branch, snapID string) bool {
+	at := snapMillis(snapID)
+	d.cloudRd.heads.Lock()
+	rec, _, err := d.Store.GetCloudHead(gameID)
+	d.cloudRd.heads.Unlock()
+	if err == nil && rec.Snapshot != "" && stampMillis(rec.Since) > at {
+		return true
+	}
+	files, err := d.Cloud.List()
+	if err != nil {
+		return true
+	}
+	ids := d.linkedTo(gameID)
+	for _, f := range files {
+		if id, b, other, ok := snapshot.ParseExportEntryName(f.Name); ok && b == branch && slices.Contains(ids, id) && snapMillis(other) > at {
+			return true
+		}
+	}
+	return false
+}
+
+// announcedAs is the snapshot id a device's save goes by in the cloud: its own,
+// or the name of now it was given when somebody went back to it (GoBackTo).
+func announcedAs(rec store.CloudHead) string {
+	if _, _, id, ok := snapshot.ParseExportEntryName(rec.File); ok {
+		return id
+	}
+	return rec.Snapshot
 }
 
 // announceRestored announces a save that was put back, sending its snapshot
 // again first when the cloud has no copy of it any more. Where fewer are kept
 // there than here, an older one's has been deleted, and other devices would be
-// told of a save they cannot get.
-func (d *Daemon) announceRestored(snap store.Snapshot) {
+// told of a save they cannot get. id is what the save goes by there.
+func (d *Daemon) announceRestored(snap store.Snapshot, id string) {
 	cfg, err := d.Store.GetCloudConfig()
 	if err != nil || !cloud.Ready(cfg) || !cloudListable(cfg.Provider) {
 		return
 	}
-	name := cloudSnapshotName(snap.GameID, snap.BranchName, snap.ID)
+	name := cloudSnapshotName(snap.GameID, snap.BranchName, id)
 	files, err := d.Cloud.List()
 	if err != nil {
 		// Out of reach: owed, and the next check that gets through finds out
@@ -257,7 +334,7 @@ func (d *Daemon) announceRestored(snap store.Snapshot) {
 		d.noteUploadDue(snap.ZipPath, name)
 		return
 	}
-	if d.snapshotListed(files, snap.GameID, snap.BranchName, snap.ID) {
+	if d.snapshotListed(files, snap.GameID, snap.BranchName, id) {
 		_ = d.publishHead(snap.GameID)
 		return
 	}
@@ -284,8 +361,8 @@ func (d *Daemon) publishHead(gameID string) error {
 	if err != nil {
 		return err
 	}
-	savedAt := ""
-	if ms := snapMillis(rec.Snapshot); ms > 0 {
+	savedAt, id := "", announcedAs(rec)
+	if ms := snapMillis(id); ms > 0 {
 		savedAt = time.UnixMilli(ms).UTC().Format(time.RFC3339)
 	}
 	head := cloud.Head{
@@ -294,7 +371,7 @@ func (d *Daemon) publishHead(gameID string) error {
 		DeviceName: settings.DeviceName,
 		GameID:     game.ID,
 		Branch:     game.ActiveBranch,
-		Snapshot:   rec.Snapshot,
+		Snapshot:   id,
 		File:       rec.File,
 		Chain:      rec.Chain,
 		SavedAt:    savedAt,
@@ -496,7 +573,7 @@ func (d *Daemon) verifyWebDAVHeadBootstrap(game store.Game, rec store.CloudHead,
 	}
 	snap, err := d.Store.GetSnapshot(rec.Snapshot)
 	if err != nil || snap.GameID != game.ID || snap.BranchName != game.ActiveBranch ||
-		rec.File != cloudSnapshotName(game.ID, snap.BranchName, snap.ID) {
+		rec.File != cloudSnapshotName(game.ID, snap.BranchName, announcedAs(rec)) {
 		d.Log.Log("warn", "cloud: cannot verify the unpublished WebDAV snapshot's local source")
 		return false
 	}
@@ -611,7 +688,7 @@ func (d *Daemon) CheckCloud() {
 		// Announce this device's save if the cloud does not know it yet: a
 		// device upgraded from a version without heads, or an announcement
 		// that failed.
-		if rec.Snapshot != "" && rec.Published != rec.Snapshot && fileFor(rec.Snapshot) != "" {
+		if id := announcedAs(rec); rec.Snapshot != "" && rec.Published != id && fileFor(id) != "" {
 			// WebDAV cannot equate a listed filename with verified bytes.
 			if cfg.Provider != "webdav" || d.verifyWebDAVHeadBootstrap(game, rec, cfg.URL) {
 				_ = d.publishHead(game.ID)

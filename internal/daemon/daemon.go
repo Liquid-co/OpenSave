@@ -124,6 +124,10 @@ type Daemon struct {
 	// cloudcopies.go.
 	tidyMu sync.Mutex
 
+	// goingBack holds the games somebody is putting an older save back in, for
+	// as long as that takes (GoBackTo).
+	goingBack sync.Map
+
 	// held are the cloud copies of snapshots taken while syncing was paused,
 	// sent when it resumes. See pause.go.
 	heldMu sync.Mutex

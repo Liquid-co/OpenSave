@@ -758,7 +758,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	snap, err := s.Daemon.Snapshots.Restore(gameID, body.SnapshotID)
+	snap, err := s.Daemon.GoBackTo(gameID, body.SnapshotID)
 	if err != nil {
 		writeError(w, notFoundToStatus(err), err.Error())
 		return

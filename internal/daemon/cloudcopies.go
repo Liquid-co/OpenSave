@@ -126,13 +126,13 @@ func (d *Daemon) sendSaveOf(remoteName string) {
 	if err != nil || !cloudListable(cfg.Provider) {
 		return
 	}
-	name := cloudSnapshotName(gameID, save.BranchName, save.ID)
+	name := cloudSnapshotName(gameID, save.BranchName, announcedAs(rec))
 	files, err := d.Cloud.List()
 	if err != nil {
 		d.noteUploadDue(save.ZipPath, name)
 		return
 	}
-	if d.snapshotListed(files, gameID, save.BranchName, save.ID) {
+	if d.snapshotListed(files, gameID, save.BranchName, announcedAs(rec)) {
 		return // announced already, or by the next check
 	}
 	d.queueUpload(save.ZipPath, name)
@@ -197,7 +197,7 @@ func (d *Daemon) copyIsUp(remoteName string) {
 	d.cloudRd.heads.Lock()
 	rec, _, err := d.Store.GetCloudHead(gameID)
 	d.cloudRd.heads.Unlock()
-	if err == nil && rec.Snapshot == snapID {
+	if err == nil && announcedAs(rec) == snapID {
 		_ = d.publishHead(gameID)
 	}
 }
@@ -615,7 +615,7 @@ func (d *Daemon) savesInUse(game store.Game, heads map[string]headFile) (map[str
 	}
 	// Published too: until the newest save is up, it is the one other devices
 	// are told of.
-	inUse := map[string]bool{rec.Snapshot: true, rec.Published: true}
+	inUse := map[string]bool{rec.Snapshot: true, announcedAs(rec): true, rec.Published: true}
 	for dev, h := range heads {
 		if dev == cloud.DeviceKey(settings.NodeID) {
 			continue
