@@ -123,20 +123,17 @@ func (w *WanClient) handleMessage(ctx context.Context, msg RelayMessage) {
 		}
 
 	case "sync-event":
-		// Unseal before anything reads the payload. Every branch below uses
-		// msg.Data, so decrypting in place here keeps them all unchanged
-		// rather than leaving one of them reading ciphertext.
-		if len(msg.SealedData) > 0 {
-			plain, err := w.engine.openFromPeer(msg.From, msg.SealedData)
-			if err != nil {
-				w.engine.Log("warn", fmt.Sprintf(
-					"could not decrypt a sync update from %s: %v", msg.From, err))
-				return
-			}
-			msg.Data = plain
+		if msg.From == localID {
+			return
 		}
+		report, err := w.engine.openSyncEvent(msg)
+		if err != nil {
+			w.engine.Log("warn", fmt.Sprintf("refused a sync update claiming to be from %s: %v", msg.From, err))
+			return
+		}
+		sp := syncengine.Peer{ID: report.peer.ID, Name: report.peer.Name, Address: "relay", Port: report.peer.Port, IsWan: true}
 		var ev syncengine.ProgressEvent
-		_ = json.Unmarshal(msg.Data, &ev)
+		_ = json.Unmarshal(report.data, &ev)
 		switch msg.EventType {
 		case "sync-start":
 			if w.engine.Sync.Progress.OnSyncStart != nil {
@@ -153,28 +150,28 @@ func (w *WanClient) handleMessage(ctx context.Context, msg RelayMessage) {
 			// Peer finished pulling from us over the relay. Handled exactly as
 			// on the LAN; recording the files now matters more here, since the
 			// manifest round trip it saves is slower over the relay.
-			if peer, err := w.engine.Store.GetPeer(msg.From); err == nil {
-				sp := syncengine.Peer{ID: peer.ID, Name: peer.Name, Address: "relay", Port: peer.Port, IsWan: true}
-				var raw map[string]any
-				_ = json.Unmarshal(msg.Data, &raw)
-				w.engine.peerFinishedPulling(msg.GameID, sp, raw)
-			}
+			var raw map[string]any
+			_ = json.Unmarshal(report.data, &raw)
+			w.engine.peerFinishedPulling(msg.GameID, sp, raw, report.signed)
 		case "in-sync":
 			// Peer verified both sides match: confirm on our side (hash
 			// re-check) before recording lineage + last-synced.
 			var payload struct {
 				ManifestHash string `json:"manifestHash"`
 			}
-			_ = json.Unmarshal(msg.Data, &payload)
+			_ = json.Unmarshal(report.data, &payload)
 			claimedHash := payload.ManifestHash
-			if peer, err := w.engine.Store.GetPeer(msg.From); err == nil {
-				sp := syncengine.Peer{ID: peer.ID, Name: peer.Name, Address: "relay", Port: peer.Port, IsWan: true}
-				go func() {
-					refreshCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-					defer cancel()
-					w.engine.Sync.ConfirmInSync(refreshCtx, msg.GameID, sp, claimedHash)
-				}()
+			if !report.signed {
+				// It may be an old one: the save this device has gone back to
+				// then matches it, and would be recorded as the one the peer
+				// has now. Without the claim the peer is asked instead.
+				claimedHash = ""
 			}
+			go func() {
+				refreshCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				defer cancel()
+				w.engine.Sync.ConfirmInSync(refreshCtx, msg.GameID, sp, claimedHash)
+			}()
 		case "sync-error":
 			if w.engine.Sync.Progress.OnSyncError != nil {
 				w.engine.Sync.Progress.OnSyncError(msg.GameID, ev)

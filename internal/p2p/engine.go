@@ -118,6 +118,13 @@ type Engine struct {
 	nonceOnce  sync.Once
 	nonceCache *nonceCache
 
+	// signsReports holds the devices that have sent a signed sync report since
+	// OpenSave started, by ID, with the key they signed it with: an unsigned
+	// one in their name is refused from then on (openSyncEvent). Not kept
+	// across a restart, or a device that went back to an older version could
+	// not report again until the two were paired anew.
+	signsReports sync.Map
+
 	// Goodbyes still owed to devices this one unpaired; see farewell.go.
 	farewellMu sync.Mutex
 	farewells  map[string]*farewell

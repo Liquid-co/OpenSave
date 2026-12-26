@@ -120,23 +120,15 @@ func (t *wanTransport) TriggerPeerPull(peer syncengine.Peer, gameID string) {
 // room — no base64, no compression, one flat list of paths per sync, next to
 // the game id and the device name.
 //
-// It travels as a bare send rather than through Request, which is exactly how
-// it kept its plaintext while every routed payload was being sealed around it.
+// And signed like any other request (buildSyncEvent). It used to be a bare send
+// of its own, which is how it first kept its plaintext, and then went without
+// a signature, while every routed payload was sealed and signed around it.
 func (t *wanTransport) ReportSyncEvent(peer syncengine.Peer, gameID, eventType string, data map[string]any) {
 	raw, err := json.Marshal(data)
 	if err != nil {
 		return
 	}
-	msg := RelayMessage{
-		Type: "sync-event", To: peer.ID, From: t.wan.localPeerID(),
-		GameID: gameID, EventType: eventType,
-	}
-	if sealed, ok := t.wan.engine.sealForPeer(peer.ID, raw); ok {
-		msg.SealedData = sealed
-	} else {
-		msg.Data = raw
-	}
-	t.wan.send(msg)
+	t.wan.send(t.wan.buildSyncEvent(peer.ID, gameID, eventType, raw))
 }
 
 // routingTransport picks LAN or WAN per peer.

@@ -620,6 +620,20 @@ func (w *WanClient) buildRequest(peerID, msgID, route, method string, rawBody js
 	return msg
 }
 
+// buildSyncEvent assembles a report of how a sync goes: built as the request
+// for syncEventRoute, so it is sealed and signed as one, and then put in the
+// frame every build knows reports by. A build before 2.5.1 reads it as it
+// always did and passes over the signature.
+func (w *WanClient) buildSyncEvent(peerID, gameID, eventType string, raw json.RawMessage) RelayMessage {
+	req := w.buildRequest(peerID, "", syncEventRoute+gameID, eventType, raw, nil)
+	return RelayMessage{
+		Type: "sync-event", To: req.To, From: req.From,
+		GameID: gameID, EventType: eventType,
+		SealedData: req.SealedBody, Data: req.Body,
+		Nonce: req.Nonce, AuthMs: req.AuthMs, Auth: req.Auth,
+	}
+}
+
 // Notify sends a request that expects no reply.
 //
 // Same frame as Request builds, minus the MsgID that a response would be

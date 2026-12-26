@@ -101,6 +101,7 @@ type raceFixture struct {
 	e      *Engine
 	s      *store.Store
 	a      *deviceA
+	aE     *Engine // device A itself, for the reports it sends (relay_reports_test.go)
 	bDir   string
 	peer   syncengine.Peer
 	gameID string
@@ -115,7 +116,8 @@ func newRaceFixture(t *testing.T, withExtra bool) *raceFixture {
 	e, s := newMatchTestEngine(t)
 	root := t.TempDir()
 	f := &raceFixture{e: e, s: s, a: &deviceA{dir: filepath.Join(root, "a")}, bDir: filepath.Join(root, "b"), gameID: "race-game"}
-	f.peer = syncengine.Peer{ID: "node_a", Name: "Device A", Address: "192.0.2.10", Port: 1}
+	f.aE, _ = newMatchTestEngine(t)
+	f.peer = syncengine.Peer{ID: f.aE.localNodeID(), Name: "Device A", Address: "192.0.2.10", Port: 1}
 	if err := s.CreateGame(store.Game{ID: f.gameID, Name: "Race Game", SavePath: f.bDir, ActiveBranch: "main", AutoSync: true, MaxSnapshots: 20}); err != nil {
 		t.Fatal(err)
 	}

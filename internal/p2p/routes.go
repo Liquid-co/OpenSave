@@ -1177,7 +1177,7 @@ func (e *Engine) handleSyncEvent(w http.ResponseWriter, r *http.Request) {
 		answerNow(w)
 		e.reports.once(body.Data, func() {
 			if peer, ok := e.requestPeer(r); ok {
-				e.peerFinishedPulling(gameID, peer, body.Data)
+				e.peerFinishedPulling(gameID, peer, body.Data, true)
 			}
 		})
 		return
@@ -1355,7 +1355,11 @@ func SetServedProto(v int) int {
 // both sides, so the shared lineage is brought up to date. Until it is,
 // freshly-pushed files deliberately stay out of it (see persistLineage), so
 // deleting one here would pull it back instead of propagating the delete.
-func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data map[string]any) {
+//
+// proven says that the report is known to be the peer's, and of now. One that
+// is not has the two saves compared, and the files it names are not recorded
+// (openSyncEvent).
+func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data map[string]any, proven bool) {
 	// Recorded first, and synchronously: the peer said exactly which files it
 	// wrote, so the lineage can be updated now rather than after a manifest
 	// round trip. That round trip is what left a window in which deleting a
@@ -1366,6 +1370,10 @@ func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data m
 	took := stringsFromEventData(data, "pulledFiles")
 	if len(took) > 0 {
 		e.Sync.RecordActivity(store.ActivityEvent{GameID: e.localGameID(gameID), Kind: store.ActivitySent, Device: peer.Name, Files: len(took)})
+	}
+	if !proven {
+		refreshAfterPull(e, gameID, peer)
+		return
 	}
 	root, _ := data["root"].(string)
 	branch, _ := data["branch"].(string)
