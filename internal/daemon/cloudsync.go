@@ -449,10 +449,17 @@ func chooseCloudCandidate(rec store.CloudHead, activeBranch string, heads []clou
 		if at <= since {
 			continue
 		}
+		// One somebody went back to is in the past of every save made since.
+		// What carries on from going back to it has the name it was announced
+		// under then (GoBackTo).
+		ours := rec.Snapshot
+		if rec.PutBack {
+			ours = announcedAs(rec)
+		}
 		follows := false
-		if rec.Snapshot != "" {
+		if ours != "" {
 			for _, id := range h.Chain {
-				if id == rec.Snapshot {
+				if id == ours {
 					follows = true
 					break
 				}

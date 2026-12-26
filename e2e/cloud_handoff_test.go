@@ -267,6 +267,64 @@ func TestCloudHandoff_ASavePutBackOnPurposeIsNotTakenForAnOldOne(t *testing.T) {
 	}
 }
 
+// The same with the other device's save in the cloud by the time this one
+// looks. It carries on from the save gone back to, as that one was before
+// this device had left it; it is not what comes after going back.
+func TestCloudHandoff_ASavePutBackIsNotReplacedFromTheCloud(t *testing.T) {
+	h := newHandoff(t, "HandoffBackCloud")
+	h.play(h.a, "v2", true)
+	h.reaches(h.b, "v2")
+	old, _, _ := h.a.Daemon.Store.GetCloudHead(h.game)
+	h.play(h.a, "v3", true)
+	h.reaches(h.b, "v3")
+
+	h.off(h.b)
+	h.b.API(http.MethodPost, "/api/games/"+h.game+"/rollback", map[string]any{"snapshotId": old.Snapshot}, nil)
+	if got := h.b.ReadSave("slot1.sav"); got != "v2" {
+		t.Fatalf("setup: going back to %s gave %q, want v2", old.Snapshot, got)
+	}
+	h.play(h.a, "v4", true)
+	h.off(h.a) // so that only the cloud can bring it
+	h.on(h.b)
+	var offers []daemon.CloudOffer
+	testutil.WaitFor(15*time.Second, func() bool {
+		offers = h.check(h.b)
+		return len(offers) != 0 || h.b.ReadSave("slot1.sav") != "v2"
+	})
+	if got := h.b.ReadSave("slot1.sav"); got != "v2" {
+		t.Errorf("the save put back was replaced from the cloud without asking: %q", got)
+	} else if len(offers) != 1 || !offers[0].Diverged {
+		t.Errorf("the other device's later save was not asked about: %+v", offers)
+	}
+}
+
+// Once the other device has the save gone back to, what it makes from there
+// does carry on from it, and is taken without a question.
+func TestCloudHandoff_PlayingOnFromASavePutBackIsTaken(t *testing.T) {
+	h := newHandoff(t, "HandoffBackOn")
+	h.play(h.a, "v2", true)
+	h.reaches(h.b, "v2")
+	old, _, _ := h.a.Daemon.Store.GetCloudHead(h.game)
+	h.play(h.a, "v3", true)
+	h.reaches(h.b, "v3")
+
+	h.b.API(http.MethodPost, "/api/games/"+h.game+"/rollback", map[string]any{"snapshotId": old.Snapshot}, nil)
+	syncToEventually(h.b, h.game, h.a.NodeID())
+	h.reaches(h.a, "v2")
+	h.off(h.b)
+	h.play(h.a, "v4", true)
+	h.off(h.a)
+	h.on(h.b)
+	var offers []daemon.CloudOffer
+	testutil.WaitFor(20*time.Second, func() bool {
+		offers = h.check(h.b)
+		return len(offers) != 0 || h.b.ReadSave("slot1.sav") == "v4"
+	})
+	if got := h.b.ReadSave("slot1.sav"); got != "v4" || len(offers) != 0 {
+		t.Errorf("the save the other device carried on with was not taken: %q, asked %+v", got, offers)
+	}
+}
+
 // Over the relay the two devices exchange the same records.
 func TestCloudHandoff_OverTheRelay(t *testing.T) {
 	relayURL := startRelay(t)
