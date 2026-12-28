@@ -788,8 +788,6 @@
   "game.manage.linkedCopies": "Linked copies",
   "game.manage.linkedDesc": "If this game is tracked under a different name or drive on another PC (e.g. a Steam copy vs. a portable copy), link the copies so their saves sync across devices. Linking merges another tracked game here into this one: its save files stay where they are, and its snapshots move here, onto a branch named after it.",
   "game.manage.unlink": "Unlink",
-  "game.manage.linkThis": "Link {name}",
-  "game.manage.chooseToLink": "Choose a game above to link",
   "game.manage.checkingPeers": "Checking paired devices…",
   "game.manage.nothingToLink": "Nothing to link to. Track the other copy on this device, or pair the device that has it and make sure it's online — its games appear here once it answers.",
   "game.manage.linkRemoteMsg": "Link \"{name}\" on {peer} to \"{game}\"? The two will be treated as the same game when these devices sync. Nothing on either device is removed.",

@@ -698,8 +698,6 @@
   "game.manage.linkedCopies": "關聯副本",
   "game.manage.linkedDesc": "如果這個遊戲在另一臺電腦上以不同的名稱或磁碟機代號被追蹤（例如 Steam 版與便攜版），可以把這些副本關聯起來，讓它們的存檔跨裝置同步。關聯會把另一個已追蹤的遊戲合併到這裡：它的存檔檔案留在原處，它的快照則移到這裡，放到一個以它命名的分支上。",
   "game.manage.unlink": "取消關聯",
-  "game.manage.linkThis": "關聯 {name}",
-  "game.manage.chooseToLink": "在上方選擇要關聯的遊戲",
   "game.manage.checkingPeers": "正在檢查已配對的裝置…",
   "game.manage.nothingToLink": "沒有可關聯的物件。在這臺裝置上追蹤另一個副本，或配對擁有它的裝置並確保其線上——一旦它響應，它的遊戲就會出現在這裡。",
   "game.manage.linkRemoteMsg": "把 {peer} 上的「{name}」關聯到「{game}」？這些裝置同步時，兩者會被視為同一個遊戲。任何一臺裝置上都不會移除任何內容。",

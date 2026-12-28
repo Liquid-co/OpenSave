@@ -3,7 +3,7 @@
   // the ones on your other devices, as the library shows them. A name alone
   // was a long list of look-alikes — the same title tracked twice reads the
   // same until you see where each one lives.
-  import Check from 'lucide-svelte/icons/check';
+  import { createEventDispatcher } from 'svelte';
   import Search from 'lucide-svelte/icons/search';
   import CoverImage from '../../components/CoverImage.svelte';
   import { gameCover } from '../../lib/api.js';
@@ -13,9 +13,9 @@
   export let localGames = [];
   /** Games on paired devices: {id, name, appId, peerName}. */
   export let peerGames = [];
-  /** The chosen game's id. */
-  export let selected = '';
+  export let disabled = false;
 
+  const dispatch = createEventDispatcher();
   let query = '';
   const initials = (name = '') => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const matches = (g) => !query || g.name.toLowerCase().includes(query.toLowerCase());
@@ -39,20 +39,19 @@
     <div class="group-head">
       <span class="title">{$t(titleKey)}</span><span class="note">{$t(noteKey)}</span>
     </div>
-    <div class="grid" role="radiogroup" aria-label={$t(titleKey)}>
+    <div class="grid" role="group" aria-label={$t(titleKey)}>
       {#each list as g (g.id + (g.peerName ?? ''))}
         <button
           class="card-pick"
-          role="radio"
-          aria-checked={selected === g.id}
-          class:on={selected === g.id}
+          type="button"
+          aria-haspopup="dialog"
+          {disabled}
           title={onPeer ? $t('game.link.onPeerTitle', { name: g.name, peer: g.peerName }) : $t('game.link.localTitle', { name: g.name, path: g.savePath })}
-          on:click={() => (selected = selected === g.id ? '' : g.id)}
+          on:click={(click) => dispatch('choose', { target: g, onPeer, click })}
         >
           <span class="cover">
             <span class="initials">{initials(g.name)}</span>
             <CoverImage src={gameCover(g, true)} alt="" />
-            {#if selected === g.id}<span class="tick"><Check size={14} strokeWidth={3} /></span>{/if}
           </span>
           <span class="name">{g.name}</span>
           <span class="where">{onPeer ? g.peerName : g.savePath}</span>
@@ -121,6 +120,9 @@
     cursor: pointer;
     min-width: 0;
   }
+  .card-pick:disabled {
+    cursor: default;
+  }
   .cover {
     position: relative;
     aspect-ratio: 2 / 3;
@@ -129,15 +131,10 @@
     background: var(--bg-hover);
     display: grid;
     place-items: center;
-    outline: 2px solid transparent;
-    outline-offset: 2px;
-    transition: outline-color 0.12s, transform 0.12s;
+    transition: transform 0.12s;
   }
-  .card-pick:hover .cover {
+  .card-pick:not(:disabled):hover .cover {
     transform: translateY(-2px);
-  }
-  .card-pick.on .cover {
-    outline-color: var(--accent);
   }
   .cover :global(img) {
     position: absolute;
@@ -150,18 +147,6 @@
     font-size: 1.1rem;
     font-weight: 700;
     color: var(--text-faint);
-  }
-  .tick {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: var(--accent);
-    color: var(--on-accent);
   }
   .name {
     font-size: 0.8rem;
