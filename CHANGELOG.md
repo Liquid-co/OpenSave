@@ -7,6 +7,12 @@ All notable changes to OpenSave are documented here. This project adheres to
 
 ### Security
 
+- **A device's word that it has synced is checked.** Over the internet, anyone in
+  your sync room could send that message in another device's name. OpenSave
+  believed it, and a save could be deleted, or one you had restored could be
+  replaced. These messages are now signed by the device that sends them, and
+  refused if they are not. Update every device: one on 2.5.0 or older is not
+  protected until you do.
 - **A web page can no longer read from OpenSave.** While OpenSave was running, a
   web page open in a browser on the same computer could make its own address
   point at that computer, and read OpenSave's settings that way: the password
