@@ -517,3 +517,5 @@ Issues and pull requests are welcome. Please run `go test ./... -timeout 2700s` 
 ## License
 
 [MIT](LICENSE) — retains the original author's copyright and credits the Go rewrite.
+
+OpenSave was created by Siva Prakash ([@sivadaboi](https://github.com/sivadaboi)) and Omar VF ([@Omar-VF](https://github.com/Omar-VF)).

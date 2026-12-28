@@ -175,7 +175,7 @@ const FALLBACK_INFO = {
   version: 'dev',
   tagline: 'Peer-to-peer game save sync',
   license: 'MIT',
-  copyright: '© 2026 Siva Prakash & OpenSave contributors',
+  copyright: '© 2026 Siva Prakash, Omar VF & OpenSave contributors',
   tech: 'Go + Wails'
 };
 

@@ -1,6 +1,6 @@
 {
   "name": "OpenSave",
-  "author": "Siva Prakash",
+  "author": "Siva Prakash and Omar VF",
   "description": "Peer-to-peer game save sync. Syncs your saves around gameplay, without leaving Game Mode.",
   "version": "2.5.0",
   "api_version": 1,
