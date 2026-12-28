@@ -13,9 +13,11 @@ import (
 	"time"
 )
 
-// redirectURI matches the registered OAuth apps (the auth popup intercepts
-// navigation to it and extracts ?code=).
-const redirectURI = "http://localhost/callback"
+// DefaultRedirectURI is the address people register with their own OAuth app.
+// The built-in Google and Dropbox apps take http://localhost on any port as
+// well, so signing in with those uses a free one: port 80 needs root on Linux,
+// and on any system another program may have it (GitHub #39).
+const DefaultRedirectURI = "http://localhost/callback"
 
 // Built-in public client IDs (overridable per-provider in settings).
 var defaultClientIDs = map[string]string{
@@ -54,6 +56,16 @@ func (s *Service) clientID(provider string) (string, error) {
 		return builtin, nil
 	}
 	return "", fmt.Errorf("no OAuth Client ID available for %q — configure one under Settings > Cloud Backup", provider)
+}
+
+// UsesBuiltInApp reports whether signing in to provider goes through
+// OpenSave's own OAuth app rather than one the user registered.
+func (s *Service) UsesBuiltInApp(provider string) (bool, error) {
+	cfg, err := s.Store.GetCloudConfig()
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(cfg.CustomClientIDs[provider]) == "" && defaultClientIDs[provider] != "", nil
 }
 
 // tokenCreds gathers the credentials for a token request and decides whether
@@ -101,8 +113,9 @@ func (s *Service) tokenCreds(provider string) (clientID, secret string, viaProxy
 	return builtin, "", provider == "google_drive", nil
 }
 
-// AuthURL builds the provider's authorization page URL for the PKCE flow.
-func (s *Service) AuthURL(provider, codeChallenge string) (string, error) {
+// AuthURL builds the provider's authorization page URL for the PKCE flow. The
+// browser comes back to redirectURI.
+func (s *Service) AuthURL(provider, codeChallenge, redirectURI string) (string, error) {
 	clientID, err := s.clientID(provider)
 	if err != nil {
 		return "", err
@@ -141,8 +154,9 @@ type tokenResponse struct {
 }
 
 // ExchangeAuthCode swaps an authorization code for tokens and persists
-// them (with the account email) to the cloud config.
-func (s *Service) ExchangeAuthCode(provider, code, codeVerifier string) error {
+// them (with the account email) to the cloud config. redirectURI has to be the
+// one AuthURL was given: the provider compares them.
+func (s *Service) ExchangeAuthCode(provider, code, codeVerifier, redirectURI string) error {
 	clientID, secret, viaProxy, err := s.tokenCreds(provider)
 	if err != nil {
 		return err
