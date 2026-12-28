@@ -150,7 +150,7 @@ jobs:
               --set-version-string "ProductName" "OpenSave" \
               --set-version-string "CompanyName" "OpenSave" \
               --set-version-string "FileDescription" "OpenSave — peer-to-peer game save sync" \
-              --set-version-string "LegalCopyright" "Copyright (c) 2026 Siva Prakash & OpenSave contributors" \
+              --set-version-string "LegalCopyright" "Copyright (c) 2026 Siva Prakash, Omar VF & OpenSave contributors" \
               --set-file-version "$FV" \
               --set-product-version "$V" \
               --set-icon "cmd/opensave-app/build/windows/icon.ico"
