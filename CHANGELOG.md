@@ -3,7 +3,18 @@
 All notable changes to OpenSave are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.5.1] — 2026-12-29
+
+OpenSave opens with a new interface; the one you know is a press away in
+Settings. Syncing is safer in many small ways: a save is whole again after a
+crash, a restored file stays, and a full disk no longer costs a save or a
+backup. Signing in to Google Drive and Dropbox works on Linux and the Steam
+Deck without pasting anything.
+
+Three of the fixes are security issues, so please update, and update every
+device.
+
+If you need to go back, 2.5.0 still reads what 2.5.1 writes.
 
 ### Security
 
@@ -133,6 +144,14 @@ All notable changes to OpenSave are documented here. This project adheres to
 
 ### Fixed
 
+- **Signing in to Google Drive or Dropbox no longer ends on an error page.**
+  After you approved, the browser was sent back to an address that Linux and the
+  Steam Deck do not let an app listen on, and that another program can hold on
+  any system, so the only way on was to paste the address by hand. OpenSave now
+  uses any free port. An OAuth app of your own, OneDrive included, keeps the
+  address you registered it with. (#39)
+- **`opensave cloud connect --code` finishes the sign-in.** It started a new one
+  first, and the provider then refused the code.
 - **A window filling the screen stays that way.** On Windows, closing it to
   the tray and opening it again, or starting OpenSave a second time, made it
   small.
