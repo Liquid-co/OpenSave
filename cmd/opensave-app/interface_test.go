@@ -23,11 +23,11 @@ func builtInterfaces() map[string]fs.FS {
 	}
 }
 
-func TestEveryoneStartsOnTheClassicInterface(t *testing.T) {
+func TestEveryoneStartsOnTheNewInterface(t *testing.T) {
 	file := filepath.Join(t.TempDir(), interfaceFileName)
 	ui := newInterfaces(file, builtInterfaces())
-	if got := ui.Current(); got != interfaceClassic {
-		t.Fatalf("with no choice made, the window shows %q, want the classic interface", got)
+	if got := ui.Current(); got != interfaceNew {
+		t.Fatalf("with no choice made, the window shows %q, want the new interface", got)
 	}
 	if got := ui.Available(); strings.Join(got, ",") != "classic,new" {
 		t.Fatalf("available = %v, want both", got)
@@ -40,37 +40,37 @@ func TestEveryoneStartsOnTheClassicInterface(t *testing.T) {
 func TestAChoiceOutlastsTheApp(t *testing.T) {
 	file := filepath.Join(t.TempDir(), interfaceFileName)
 	ui := newInterfaces(file, builtInterfaces())
-	if err := ui.Use(interfaceNew); err != nil {
-		t.Fatal(err)
-	}
-	if got := newInterfaces(file, builtInterfaces()).Current(); got != interfaceNew {
-		t.Fatalf("after choosing the new interface, the next launch shows %q", got)
-	}
 	if err := ui.Use(interfaceClassic); err != nil {
 		t.Fatal(err)
 	}
 	if got := newInterfaces(file, builtInterfaces()).Current(); got != interfaceClassic {
+		t.Fatalf("after choosing the classic interface, the next launch shows %q", got)
+	}
+	if err := ui.Use(interfaceNew); err != nil {
+		t.Fatal(err)
+	}
+	if got := newInterfaces(file, builtInterfaces()).Current(); got != interfaceNew {
 		t.Fatalf("after going back, the next launch shows %q", got)
 	}
 }
 
-func TestAnUnreadableChoiceIsTheClassicInterface(t *testing.T) {
-	for _, held := range []string{"", "modern", "NEW", "new interface", "\x00"} {
+func TestAnUnreadableChoiceIsTheNewInterface(t *testing.T) {
+	for _, held := range []string{"", "modern", "CLASSIC", "classic interface", "\x00"} {
 		file := filepath.Join(t.TempDir(), interfaceFileName)
 		if err := os.WriteFile(file, []byte(held), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := newInterfaces(file, builtInterfaces()).Current(); got != interfaceClassic {
-			t.Errorf("file holding %q: shows %q, want the classic interface", held, got)
+		if got := newInterfaces(file, builtInterfaces()).Current(); got != interfaceNew {
+			t.Errorf("file holding %q: shows %q, want the new interface", held, got)
 		}
 	}
 	// Written by hand, with the line end an editor adds: still read.
 	file := filepath.Join(t.TempDir(), interfaceFileName)
-	if err := os.WriteFile(file, []byte(" new\r\n"), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(" classic\r\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := newInterfaces(file, builtInterfaces()).Current(); got != interfaceNew {
-		t.Errorf("file holding \"new\" and a line end: shows %q", got)
+	if got := newInterfaces(file, builtInterfaces()).Current(); got != interfaceClassic {
+		t.Errorf("file holding \"classic\" and a line end: shows %q", got)
 	}
 }
 
@@ -82,7 +82,7 @@ func TestSwitchingRefusesWhatIsNotThere(t *testing.T) {
 			t.Errorf("Use(%q) was accepted", name)
 		}
 	}
-	if ui.Current() != interfaceClassic {
+	if ui.Current() != interfaceNew {
 		t.Fatalf("a refused switch changed the interface to %q", ui.Current())
 	}
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
@@ -110,16 +110,16 @@ func TestAChoiceThatCannotBeKeptChangesNothing(t *testing.T) {
 	// rather than showing an interface the next launch would not.
 	file := filepath.Join(t.TempDir(), "gone", interfaceFileName)
 	ui := newInterfaces(file, builtInterfaces())
-	if err := ui.Use(interfaceNew); err == nil {
+	if err := ui.Use(interfaceClassic); err == nil {
 		t.Fatal("a choice that could not be written was reported kept")
 	}
-	if ui.Current() != interfaceClassic {
+	if ui.Current() != interfaceNew {
 		t.Fatalf("the window moved to %q though the choice was not kept", ui.Current())
 	}
 
 	// No folder found at all: the choice lasts until the app closes.
 	mem := newInterfaces("", builtInterfaces())
-	if err := mem.Use(interfaceNew); err != nil || mem.Current() != interfaceNew {
+	if err := mem.Use(interfaceClassic); err != nil || mem.Current() != interfaceClassic {
 		t.Fatalf("without a folder: err %v, current %q", err, mem.Current())
 	}
 }

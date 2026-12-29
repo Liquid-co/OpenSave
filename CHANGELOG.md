@@ -74,14 +74,14 @@ All notable changes to OpenSave are documented here. This project adheres to
 
 ### Added
 
-- **A redesigned interface to try.** OpenSave comes with a second interface,
-  still being finished, and starts on the one you know. "Try it" under
-  Settings → General → Appearance opens the new one, and its own Settings lead
-  back. Both show the same games, saves and settings. The new one has a page
-  for every game with a timeline of its last two weeks, new Library, Activity,
-  Devices and Backups pages, themes you can make yourself, a layout for the
-  Steam Deck, and an About page that shows your own games in motion, or a game
-  of bricks: a different one each time you open it.
+- **A new interface.** OpenSave opens with a redesigned interface, with the
+  same games, saves and settings as before. It has a page for every game with a
+  timeline of its last two weeks, new Library, Activity, Devices and Backups
+  pages, themes you can make yourself, a layout for the Steam Deck, and an
+  About page that shows your own games in motion, or a game of bricks: a
+  different one each time you open it. The one you know is still there: "Use
+  classic" under Settings → Appearance brings it back, and OpenSave remembers
+  which you chose.
 - **Closing the window can quit OpenSave.** A switch under Settings → General
   says whether OpenSave stays in the system tray and goes on syncing when its
   window is closed. It is on, as before; turned off, closing the window quits.
