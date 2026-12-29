@@ -1,10 +1,13 @@
 package daemon
 
 import (
+	"math"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/opensave/opensave/internal/p2p/syncengine"
+	"github.com/opensave/opensave/internal/snapshot"
 	"github.com/opensave/opensave/internal/store"
 )
 
@@ -54,6 +57,20 @@ type GameActivity struct {
 	// Played here, in all.
 	PlaytimeMs int64 `json:"playtimeMs,omitempty"`
 	Sessions   int   `json:"sessions,omitempty"`
+	// Time played on each device, this one first, as each recorded it: this
+	// device's own sessions and those its paired devices told it of
+	// (p2p/playsessions.go). A device that has told nothing is absent, which
+	// is not the same as not having played.
+	Devices []DevicePlay `json:"devices,omitempty"`
+}
+
+// DevicePlay is one game's play on one device.
+type DevicePlay struct {
+	Device       string `json:"device"`
+	Here         bool   `json:"here,omitempty"`
+	PlaytimeMs   int64  `json:"playtimeMs"`
+	Sessions     int    `json:"sessions"`
+	LastPlayedAt int64  `json:"lastPlayedAt"`
 }
 
 // ActivityReport is the activity page's data.
@@ -67,7 +84,7 @@ type ActivityReport struct {
 
 // mirrorPrefix starts the comment of a snapshot kept of another device's
 // save when it arrived (syncengine recordMirrorSnapshot).
-const mirrorPrefix = "Synced from peer: "
+const mirrorPrefix = syncengine.MirrorCommentPrefix
 
 // mirrorDevice is the device a mirrored snapshot came from, if it is one.
 func mirrorDevice(comment string) (string, bool) {
@@ -75,8 +92,35 @@ func mirrorDevice(comment string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	name, _, _ := strings.Cut(rest, " (")
+	name := beforeLastBrackets(rest)
 	return name, name != ""
+}
+
+// beforeLastBrackets is s without the brackets it ends in and the space before
+// them: the comment the snapshot had on the other device. A device can have
+// brackets in its name too, as "Steam Deck (docked)" does, and those stay.
+// Where they do not pair up, as in a note ending in a sad face, it is all
+// before the first.
+func beforeLastBrackets(s string) string {
+	if strings.HasSuffix(s, ")") {
+		depth := 0
+		for i := len(s) - 1; i > 0; i-- {
+			switch s[i] {
+			case ')':
+				depth++
+			case '(':
+				depth--
+			}
+			if depth == 0 {
+				if s[i-1] == ' ' {
+					return s[:i-1]
+				}
+				break
+			}
+		}
+	}
+	name, _, _ := strings.Cut(s, " (")
+	return name
 }
 
 func isoMs(ts string) int64 {
@@ -148,13 +192,31 @@ func (d *Daemon) Activity(beforeMs int64, gameID string, limit int) (ActivityRep
 		}
 	}
 
+	// Sessions on the devices paired with this one, as they told it.
+	peerSessions, err := d.Store.RecentPeerPlaySessions(beforeMs, (limit+1)*4)
+	if err != nil {
+		return report, err
+	}
+	names := d.peerNames()
+	n = 0
+	for _, s := range peerSessions {
+		if gameID != "" && s.GameID != gameID {
+			continue
+		}
+		report.Items = append(report.Items, ActivityItem{AtMs: s.EndedMs, GameID: s.GameID, Kind: "played",
+			Device: names[s.PeerID], DurationMs: s.EndedMs - s.StartedMs})
+		if n++; n > limit {
+			break
+		}
+	}
+
 	sort.SliceStable(report.Items, func(i, j int) bool { return report.Items[i].AtMs > report.Items[j].AtMs })
 	if len(report.Items) > limit {
 		report.Items = report.Items[:limit]
 		report.More = true
 	}
 
-	games, err := d.gameActivity(gameID)
+	games, err := d.gameActivity(gameID, report.Device)
 	if err != nil {
 		return report, err
 	}
@@ -162,19 +224,32 @@ func (d *Daemon) Activity(beforeMs int64, gameID string, limit int) (ActivityRep
 	return report, nil
 }
 
-// gameActivity is where each game stands.
-func (d *Daemon) gameActivity(only string) ([]GameActivity, error) {
+// passedOnWithin is how long before a save arrived it can have been made for
+// the copy kept of it to be taken for that save's. With three devices one often
+// passes on what it has just received, and was named as where the game was
+// played.
+const passedOnWithin = 5 * time.Minute
+
+// peerNames is each paired device's name, by id.
+func (d *Daemon) peerNames() map[string]string {
+	peers, _ := d.Store.ListPeers()
+	names := make(map[string]string, len(peers))
+	for _, p := range peers {
+		names[p.ID] = p.Name
+	}
+	return names
+}
+
+// gameActivity is where each game stands. here is this device's name.
+func (d *Daemon) gameActivity(only, here string) ([]GameActivity, error) {
 	games, err := d.Store.ListGames()
 	if err != nil {
 		return nil, err
 	}
 	play, _ := d.Store.PlayStatsByGame()
+	peerPlay, _ := d.Store.PeerPlayStatsByGame()
 	arrived, _ := d.Store.LatestActivity(store.ActivityReceived, store.ActivityCloudPulled)
-	peers, _ := d.Store.ListPeers()
-	names := map[string]string{}
-	for _, p := range peers {
-		names[p.ID] = p.Name
-	}
+	names := d.peerNames()
 
 	out := []GameActivity{}
 	for _, g := range games {
@@ -185,13 +260,42 @@ func (d *Daemon) gameActivity(only string) ([]GameActivity, error) {
 		if st, ok := play[g.ID]; ok {
 			ga.PlaytimeMs, ga.Sessions = st.PlaytimeMs, st.Sessions
 			ga.LastPlayedAt = st.LastPlayedMs
+			ga.Devices = append(ga.Devices, DevicePlay{Device: here, Here: true,
+				PlaytimeMs: st.PlaytimeMs, Sessions: st.Sessions, LastPlayedAt: st.LastPlayedMs})
 		}
+		// What each paired device played, as it told this one: real
+		// sessions, so when one ended later than anything here, that device
+		// is where the game was last played.
+		var others []DevicePlay
+		for peerID, st := range peerPlay[g.ID] {
+			name, ok := names[peerID]
+			if !ok {
+				continue
+			}
+			others = append(others, DevicePlay{Device: name, PlaytimeMs: st.PlaytimeMs,
+				Sessions: st.Sessions, LastPlayedAt: st.LastPlayedMs})
+			if st.LastPlayedMs > ga.LastPlayedAt {
+				ga.LastPlayedAt, ga.LastPlayedOn = st.LastPlayedMs, name
+			}
+		}
+		sort.Slice(others, func(i, j int) bool {
+			if others[i].PlaytimeMs != others[j].PlaytimeMs {
+				return others[i].PlaytimeMs > others[j].PlaytimeMs
+			}
+			return others[i].Device < others[j].Device
+		})
+		ga.Devices = append(ga.Devices, others...)
 		// A save that came from another device later than the last session
 		// here was made there.
+		passedOnSince := int64(math.MaxInt64)
 		if ev, ok := arrived[g.ID]; ok && ev.AtMs > ga.LastPlayedAt {
 			ga.LastPlayedAt, ga.LastPlayedOn = ev.AtMs, ev.Device
+			if ev.Kind == store.ActivityReceived {
+				passedOnSince = ev.AtMs - passedOnWithin.Milliseconds()
+			}
 		}
 
+		changedHere := int64(0)
 		branches, _ := d.Store.ListBranches(g.ID)
 		for _, b := range branches {
 			snaps, _ := d.Store.ListSnapshots(g.ID, b) // newest first
@@ -208,10 +312,24 @@ func (d *Daemon) gameActivity(only string) ([]GameActivity, error) {
 				if dev, ok := mirrorDevice(m.Comment); ok {
 					if at := isoMs(m.Timestamp); at > ga.LastPlayedAt {
 						ga.LastPlayedAt, ga.LastPlayedOn = at, dev
+					} else if at > passedOnSince {
+						ga.LastPlayedOn = dev // and passed on by the one it came from
 					}
 					break
 				}
 			}
+			for _, s := range snaps {
+				if s.IsSystemAuto && !s.Safety && s.Comment == snapshot.SaveChanged {
+					changedHere = max(changedHere, isoMs(s.Timestamp))
+					break
+				}
+			}
+		}
+		// So was a save that changed on this one. Without a program OpenSave
+		// knows there are no sessions here, and the game was said to be last
+		// played on another device whatever happened on this one.
+		if changedHere > ga.LastPlayedAt {
+			ga.LastPlayedAt, ga.LastPlayedOn = changedHere, ""
 		}
 
 		synced, _ := d.Store.GameLastSynced(g.ID)
@@ -224,3 +342,12 @@ func (d *Daemon) gameActivity(only string) ([]GameActivity, error) {
 	}
 	return out, nil
 }
+
+// How soon after start the paired devices are first asked for their play
+// sessions, and how often after (p2p/playsessions.go). Each ask is one small
+// request per device online; a session shows on the other devices within
+// this long of ending. Variables so tests can drive them.
+var (
+	playSessionsFirstPull    = 45 * time.Second
+	playSessionsPullInterval = 5 * time.Minute
+)

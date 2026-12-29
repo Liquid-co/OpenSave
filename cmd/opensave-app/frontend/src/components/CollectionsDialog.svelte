@@ -53,7 +53,7 @@
 </script>
 
 {#if game}
-  <Modal title={$t('collections.title')} icon={Tags} onClose={close} width={460} height="auto" maxHeight="min(78vh, 620px)">
+  <Modal title={$t('collections.title')} icon={Tags} onClose={close} width={460} height="auto" maxHeight="min(78 * var(--vh), 620px)">
     <svelte:fragment slot="sub">{game.name}</svelte:fragment>
     <div class="body">
       <ul>
@@ -132,7 +132,7 @@
     color: var(--warn);
   }
   .count {
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .rename,
@@ -141,10 +141,10 @@
     padding: 7px 10px;
     background: var(--bg);
     border: 1px solid var(--border-strong);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round, 1));
     color: var(--text);
     font: inherit;
-    font-size: 0.88rem;
+    font-size: var(--text-sm);
     outline: none;
   }
   .rename:focus,

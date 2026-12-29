@@ -10,12 +10,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/opensave/opensave/internal/delta"
+	"github.com/opensave/opensave/internal/e2ee"
 	"github.com/opensave/opensave/internal/logging"
 	"github.com/opensave/opensave/internal/owntouch"
 	"github.com/opensave/opensave/internal/p2p/pairing"
@@ -31,6 +33,7 @@ import (
 func (e *Engine) RegisterRoutes(r chi.Router) {
 	r.Get("/api/p2p/ping", e.handlePing)
 	r.Post("/api/p2p/handshake", e.handleHandshake)
+	r.Post("/api/p2p/handshake-check", e.handleHandshakeCheck)
 	r.Post("/api/p2p/approve-confirm", e.handleApproveConfirm)
 
 	r.Group(func(r chi.Router) {
@@ -38,9 +41,13 @@ func (e *Engine) RegisterRoutes(r chi.Router) {
 		r.Post("/api/p2p/unpair", e.handleUnpair)
 		r.Post("/api/p2p/untrack", e.handlePeerUntrack)
 		r.Post("/api/p2p/retrack", e.handlePeerRetrack)
+		r.Post("/api/p2p"+autoSyncRoute, e.handlePeerAutoSync)
+		r.Post("/api/p2p"+syncListRoute, e.handlePeerSyncList)
 		r.Get("/api/p2p/games", e.handlePeerGameList)
+		r.Post("/api/p2p/play-sessions", e.handlePlaySessions)
 		r.Post("/api/p2p/sync-event/{gameId}", e.handleSyncEvent)
 		r.Get("/api/p2p/app-binary", e.handleAppBinary)
+		r.Post("/api/p2p/look", e.handleLook)
 
 		// What moves save data, or starts a sync: refused while paused.
 		r.Group(func(r chi.Router) {
@@ -242,24 +249,62 @@ func (e *Engine) handleHandshake(w http.ResponseWriter, r *http.Request) {
 		DeviceType string `json:"deviceType"`
 		Port       int    `json:"port"`
 		PublicKey  string `json:"publicKey"`
+		// CheckCommit is the asking device's commitment to its nonce, sent
+		// by a version that shows the four-digit check (pairing/check.go).
+		CheckCommit string `json:"checkCommit"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.PeerID == "" {
 		jsonError(w, http.StatusBadRequest, "peerId is required")
 		return
 	}
 
-	e.Pairing.RecordIncoming(pairing.IncomingRequest{
+	req := pairing.IncomingRequest{
 		PeerID:     body.PeerID,
 		DeviceName: body.DeviceName,
 		DeviceType: orDefault(body.DeviceType, "desktop"),
 		Address:    clientIP(r),
 		Port:       body.Port,
 		PublicKey:  body.PublicKey,
-	})
+	}
+	reply := map[string]any{"status": "pending", "message": "Pairing request received. Waiting for host approval."}
+	// Our key goes back so the asking device can pin it and check the
+	// approve-confirm carries the same one. It is a public key; anyone we
+	// pair with gets it anyway.
+	if id, err := e.Store.DeviceIdentity(); err == nil {
+		own := e2ee.EncodeKey(id.Public)
+		reply["publicKey"] = own
+		if body.CheckCommit != "" && body.PublicKey != "" {
+			if nonce, err := pairing.NewNonce(); err == nil {
+				req.Checks, req.Commit, req.Nonce, req.OwnKey = true, body.CheckCommit, nonce, own
+				reply["checkNonce"] = nonce
+			}
+		}
+	}
+	e.Pairing.RecordIncoming(req)
 	e.Log("info", fmt.Sprintf("pairing request from %q (%s) — awaiting approval", body.DeviceName, clientIP(r)))
 	e.notifyPeerUpdate()
 
-	jsonOK(w, map[string]any{"status": "pending", "message": "Pairing request received. Waiting for host approval."})
+	jsonOK(w, reply)
+}
+
+// handleHandshakeCheck takes the asking device's nonce, sent once it has our
+// answer, and works out the four digits the pairing banner shows.
+func (e *Engine) handleHandshakeCheck(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		PeerID string `json:"peerId"`
+		Nonce  string `json:"nonce"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.PeerID == "" {
+		jsonError(w, http.StatusBadRequest, "peerId is required")
+		return
+	}
+	if _, ok := e.Pairing.Reveal(body.PeerID, clientIP(r), body.Nonce); !ok {
+		e.Log("warn", fmt.Sprintf("refused a pairing check from %s (peer %s): it does not match the handshake", clientIP(r), body.PeerID))
+		jsonError(w, http.StatusBadRequest, "No matching pairing request.")
+		return
+	}
+	e.notifyPeerUpdate()
+	jsonOK(w, map[string]any{"status": "ok"})
 }
 
 func (e *Engine) handleApproveConfirm(w http.ResponseWriter, r *http.Request) {
@@ -278,6 +323,15 @@ func (e *Engine) handleApproveConfirm(w http.ResponseWriter, r *http.Request) {
 
 	existing, err := e.Store.GetPeer(body.PeerID)
 	alreadyPaired := err == nil
+
+	// The device we asked answered our handshake with a key, and the code
+	// the user compared came from it. A confirm with another key is not
+	// from the device they checked.
+	if e.Pairing.KeyMismatch(body.PeerID, ip, body.Port, body.PublicKey) {
+		e.Log("warn", fmt.Sprintf("refused a pairing confirmation from %s (peer %s): its key is not the one it answered our request with", ip, body.PeerID))
+		jsonError(w, http.StatusBadRequest, "Pairing confirmation rejected: the key does not match the handshake.")
+		return
+	}
 
 	if !e.Pairing.ValidateConfirm(body.PeerID, ip, body.Port, false) {
 		if !alreadyPaired {
@@ -465,9 +519,14 @@ type manifestGameQuery struct {
 	IsFile   bool
 	// Held asks whether this device has held the asker's save (syncengine/heldstate.go).
 	Held string
+	// NewFolders is syncengine.ManifestQuery.NewFolders.
+	NewFolders []string
+	// AutoSync is syncengine.ManifestQuery.AutoSync, nil from a version that
+	// does not send it.
+	AutoSync *store.AutoSync
 }
 
-func manifestQueryFromURL(q interface{ Get(string) string }) manifestGameQuery {
+func manifestQueryFromURL(q url.Values) manifestGameQuery {
 	return manifestGameQuery{
 		Name:     q.Get("name"),
 		SavePath: q.Get("savePath"),
@@ -475,6 +534,9 @@ func manifestQueryFromURL(q interface{ Get(string) string }) manifestGameQuery {
 		CoverURL: q.Get("coverUrl"),
 		IsFile:   q.Get("isFile") == "true",
 		Held:     q.Get("held"),
+
+		NewFolders: q["newFolder"],
+		AutoSync:   autoSyncFromQuery(q),
 	}
 }
 
@@ -633,14 +695,14 @@ func (e *Engine) ensureManifestGame(gameID string, q manifestGameQuery, peerID, 
 		if !e.alreadyOffered(gameID, peerID) {
 			e.Log("warn", fmt.Sprintf(
 				"a paired device asked to sync %q at %s, which this device does not know as a save folder — "+
-					"it is offered on Home instead, for you to place", q.Name, logging.Quote(localPath)))
+					"it is offered in the app instead, for you to place", q.Name, logging.Quote(localPath)))
 		}
 		return e.offerGame(gameID, peerID, q)
 	}
 
 	game := store.Game{
 		ID: gameID, Name: q.Name, SavePath: localPath, ActiveBranch: "main",
-		AutoSync: true, MaxSnapshots: 5,
+		AutoSync: true,
 		// Carry the cover art from the requesting peer so the game
 		// doesn't show as a blank tile on this device.
 		AppID:    q.AppID,
@@ -735,8 +797,16 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusNotFound, err.Error())
 		return
 	}
+	e.Sync.TakeAutoSync(game.ID, provenPeer, query.AutoSync) // autosync.go
 	if e.holdingBack(game) {
+		e.settleNewFolder(game.ID) // files put back can be on this very device
 		jsonError(w, http.StatusNotFound, syncengine.HeldMessage)
+		return
+	}
+	// In another folder than the one the asker knows (syncengine/newfolder.go).
+	if why := e.Sync.WithholdFrom(game.ID, askingPeer, query.NewFolders); why != "" {
+		e.settleNewFolder(game.ID)
+		jsonError(w, http.StatusNotFound, why)
 		return
 	}
 	// Being played here: synced when the session ends (syncengine/playing.go).
@@ -755,6 +825,13 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer readDone()
+	// A switch of branch may have been what was waited for: then the save read
+	// from here on is that branch's, and must not go by the name of the one
+	// before.
+	if now, err := e.Store.GetGame(game.ID); err == nil {
+		game = now
+	}
+	branchSince := e.Store.BranchSince(game.ID, game.ActiveBranch)
 
 	// Extra save locations are included when this game has any; a game with
 	// none produces exactly the manifest it always did, down to the absent
@@ -773,6 +850,19 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 	for name, failure := range failures {
 		e.Log("warn", fmt.Sprintf("could not read the %q location of %q: %v — it is left out of this sync", name, game.Name, failure))
 	}
+	manifest, settled := e.Sync.WithoutNewFolders(game.ID, askingPeer, query.NewFolders, manifest)
+	if !settled {
+		e.settleNewFolder(game.ID)
+	}
+	// A device whose save is one file, asking for it where it is a folder
+	// holding other files here: it would write every one of them over its
+	// file. A device that predates this check would; one that does not refuses
+	// on its own too (syncengine/shape.go).
+	if why := e.Sync.ShapeClashForAsker(game.ID, game.SavePath, manifest, query.IsFile, query.SavePath); why != "" {
+		e.Log("warn", fmt.Sprintf("did not describe %q to a device that holds it as one file: %s", game.Name, why))
+		jsonError(w, http.StatusConflict, syncengine.ShapeMismatchMessage+" ("+why+")")
+		return
+	}
 	// Remembered, so the asker found holding exactly this later is known to
 	// hold a state this device had (syncengine/served.go).
 	e.Sync.NoteServed(game.ID, lanPeerID(r), manifest)
@@ -788,14 +878,36 @@ func (e *Engine) handleManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := syncengine.ManifestResponse{
 		RootMappedMs:      rootGenerations,
+		NewFolders:        e.Sync.GivenNewFolders(game.ID, askingPeer),
 		Manifest:          manifest,
 		ActiveBranch:      game.ActiveBranch,
+		BranchSince:       &branchSince,
 		Proto:             ServedProto(),
 		DeletionConfirmed: e.Sync.DeletionConfirmed(game.ID),
+		Shape:             syncengine.LocalShape(game.SavePath),
+		AutoSync:          e.Sync.AutoSyncOf(game.ID),
+		SyncList:          e.Sync.SyncListOf(game.ID),
+		Undecided:         e.Sync.UndecidedAbout(game.ID, askingPeer),
+		UndecidedCopies:   e.Sync.UndecidedCopies(game.ID, askingPeer),
+	}
+	for name, path := range extra {
+		if _, listed := manifest.Extra[name]; !listed {
+			continue
+		}
+		if shape := syncengine.LocalShape(path); shape != "" {
+			if resp.ExtraShapes == nil {
+				resp.ExtraShapes = map[string]string{}
+			}
+			resp.ExtraShapes[name] = shape
+		}
 	}
 	if query.Held != "" {
 		resp.HeldYours = e.Sync.HeldState(game.ID, query.Held)
 	}
+	resp.Agreed = e.Sync.AgreedWith(game.ID, askingPeer)
+	resp.TakesDeletions = ServedProto() >= syncengine.ProtoMultiRoot // so that a test can answer as an older version
+	resp.ToDelete = e.Sync.ToDeleteBy(game.ID, askingPeer, manifest)
+	resp.SaveRecord = e.Sync.SaveRecordFor(game.ID, manifest, settled && rootsErr == nil && len(failures) == 0)
 	if latest, err := e.Snapshots.LatestSnapshot(gameID, ""); err == nil {
 		resp.LatestSnapshot = &syncengine.SnapshotInfo{ID: latest.ID, Timestamp: latest.Timestamp, Comment: latest.Comment}
 	}
@@ -854,6 +966,10 @@ func (e *Engine) handleBlocks(w http.ResponseWriter, r *http.Request) {
 	}
 
 	blocks, err := delta.ReadBlocks(fullPath, body.BlockIndices, body.BlockSize)
+	if os.IsNotExist(err) {
+		jsonError(w, http.StatusNotFound, syncengine.FileGoneMessage)
+		return
+	}
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, "read blocks failed: "+err.Error())
 		return
@@ -892,47 +1008,86 @@ func (e *Engine) handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	peer, _ := e.requestPeer(r)
+	if !e.deleteForPeer(game.ID, body.Root, base, body.RelPath, peer) {
+		jsonError(w, http.StatusConflict, notSharedMessage)
+		return
+	}
+	jsonOK(w, map[string]any{"success": true})
+}
+
+// deleteForPeer removes a file, or an empty folder, from a save location
+// because another device asked for it. An unknown peer has no ID. It reports
+// false where the request is refused (syncengine.MistakenDeletion).
+func (e *Engine) deleteForPeer(gameID, root, base, relPath string, peer syncengine.Peer) bool {
+	if e.Sync.MistakenDeletion(gameID, root, peer) {
+		e.Log("info", fmt.Sprintf("not deleting %s, which %s asked for: it has not taken the save of this branch yet", relPath, peer.Name))
+		return false
+	}
 	// Resolved, not joined: this device's manifest advertises the agreed
 	// (composed) spelling, while the file on this disk may be stored
 	// decomposed — a macOS save. Joining the key verbatim would fail to
 	// find the very file this device just offered.
-	full := delta.LocalNameFor(base, body.RelPath)
+	full := delta.LocalNameFor(base, relPath)
 	_ = os.Chmod(full, 0o666)
 	deleting := time.Now()
-	if info, statErr := os.Stat(full); statErr == nil {
-		// What is removed is remembered, so a sync of this device's own that
-		// lands before the rest of the batch does not take it for a change
-		// made here (syncengine/peerdeleted.go).
-		var entry delta.FileEntry
-		if !info.IsDir() {
-			entry, _ = delta.FileEntryFor(full)
-		}
-		// Empty dirs only, for a folder, like rmdirSync.
-		// A change made at a peer's request, not by the game (owntouch).
-		owntouch.MarkRemoved(full)
-		if os.Remove(full) == nil && (info.IsDir() || entry.Hash != "") {
-			e.Sync.NotePeerDeletion(game.ID, body.Root, body.RelPath, entry, info.IsDir())
-		}
-		e.Log("info", fmt.Sprintf("peer-requested deletion applied: %s", body.RelPath))
-		asker := "another device"
-		if peer, ok := e.peerByAddress(clientIP(r)); ok {
-			asker = peer.Name
-		}
-		e.Sync.NoteEmptiedByPeer(gameID, asker, deleting)
-
-		// This side just changed without running a sync, so nothing has
-		// updated its merge-base — it still describes a state that contains
-		// the file that was removed. A base behind both sides does not merely
-		// go stale, it manufactures conflicts: the next ordinary one-sided
-		// edit here reads as a two-way divergence and prompts on a save the
-		// peer never touched. Re-derive it now rather than waiting for some
-		// later sync to happen along and put it right.
-		if peer, ok := e.peerByAddress(clientIP(r)); ok {
-			e.refreshLineageAfterDeletion(gameID, peer)
+	// Nobody reads the save between the deletion and the note of who asked.
+	deleted := e.Sync.Writing(gameID)
+	defer deleted()
+	info, err := os.Stat(full)
+	if err != nil {
+		return true // gone already
+	}
+	// What is removed is remembered, so a sync of this device's own that
+	// lands before the rest of the batch does not take it for a change
+	// made here (syncengine/peerdeleted.go).
+	var entry delta.FileEntry
+	if !info.IsDir() {
+		entry, _ = delta.FileEntryFor(full)
+		// The game can have written it a moment ago, before the watcher took
+		// its snapshot, and the other device asked without knowing of it.
+		if kept, err := e.Store.IsContentCaptured(gameID, root, relPath, entry.Hash); err != nil || !kept {
+			if _, err := e.Snapshots.CreateBeforeReplacing(gameID, "before files were deleted for another device"); err != nil {
+				e.Log("warn", fmt.Sprintf("not deleting %s, which another device asked for: no snapshot holds it, and none could be taken: %v", relPath, err))
+				return true
+			}
 		}
 	}
-	jsonOK(w, map[string]any{"success": true})
+	if info.IsDir() {
+		delta.ClearLeft(full)
+	}
+	// Empty dirs only, for a folder, like rmdirSync.
+	// A change made at a peer's request, not by the game (owntouch).
+	owntouch.MarkRemoved(full)
+	if os.Remove(full) == nil && (info.IsDir() || entry.Hash != "") {
+		e.Sync.NotePeerDeletion(gameID, root, relPath, entry, info.IsDir())
+		if peer.ID != "" && !info.IsDir() {
+			e.Sync.DeletionsShared(gameID, root, peer, map[string]string{relPath: entry.Hash})
+		}
+	}
+	deleted()
+	e.Log("info", fmt.Sprintf("peer-requested deletion applied: %s", relPath))
+	asker := "another device"
+	if peer.ID != "" {
+		asker = peer.Name
+	}
+	e.Sync.NoteEmptiedByPeer(gameID, asker, deleting)
+
+	// This side just changed without running a sync, so nothing has
+	// updated its merge-base — it still describes a state that contains
+	// the file that was removed. A base behind both sides does not merely
+	// go stale, it manufactures conflicts: the next ordinary one-sided
+	// edit here reads as a two-way divergence and prompts on a save the
+	// peer never touched. Re-derive it now rather than waiting for some
+	// later sync to happen along and put it right.
+	if peer.ID != "" {
+		e.refreshLineageAfterDeletion(gameID, peer)
+	}
+	return true
 }
+
+// notSharedMessage answers a deletion refused as MistakenDeletion.
+const notSharedMessage = "This device was switched to another branch, whose save the two have not shared yet."
 
 // refreshLineageAfterDeletion re-reads the peer's manifest and re-records the
 // shared lineage, ratcheting the merge-base when both sides now match. Run in
@@ -958,11 +1113,12 @@ func (e *Engine) refreshLineageAfterDeletion(gameID string, peer syncengine.Peer
 	e.deleteRefresh[key] = false
 	e.deleteRefreshMu.Unlock()
 
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	e.GoSync(func(whole context.Context) {
+		ctx, cancel := context.WithTimeout(whole, 2*time.Minute)
 		defer cancel()
 		for {
 			e.Sync.RefreshLineage(ctx, gameID, peer)
+			e.passDeletionsOn(whole, gameID, key, peer)
 
 			e.deleteRefreshMu.Lock()
 			again := e.deleteRefresh[key]
@@ -974,7 +1130,31 @@ func (e *Engine) refreshLineageAfterDeletion(gameID string, peer syncengine.Peer
 			e.deleteRefresh[key] = false // consume the request and go round again
 			e.deleteRefreshMu.Unlock()
 		}
-	}()
+	})
+}
+
+// passDeletionsOn syncs a game with the other devices once the one that asked
+// for deletions here has no more to ask. They may not sync with that device,
+// and nothing else would tell them before the next routine check: the watcher
+// takes no notice of what OpenSave removed itself.
+func (e *Engine) passDeletionsOn(ctx context.Context, gameID, key string, asker syncengine.Peer) {
+	if !slices.ContainsFunc(e.OnlinePeers(), func(p syncengine.Peer) bool { return p.ID != asker.ID }) {
+		return
+	}
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(time.Second): // they come one request at a time
+	}
+	e.deleteRefreshMu.Lock()
+	more := e.deleteRefresh[key]
+	e.deleteRefreshMu.Unlock()
+	if more {
+		return // asked again after the next refresh
+	}
+	ctx, cancel := context.WithTimeout(syncengine.Automatic(ctx), 10*time.Minute)
+	defer cancel()
+	_, _ = e.SyncGame(ctx, gameID) // what stops it says so, or is not a failure
 }
 
 func (e *Engine) handleSyncEvent(w http.ResponseWriter, r *http.Request) {
@@ -1008,8 +1188,8 @@ func (e *Engine) handleSyncEvent(w http.ResponseWriter, r *http.Request) {
 		// ReportSyncEvent). Still recorded before this returns.
 		answerNow(w)
 		e.reports.once(body.Data, func() {
-			if peer, ok := e.peerByAddress(clientIP(r)); ok {
-				e.peerFinishedPulling(gameID, peer, body.Data)
+			if peer, ok := e.requestPeer(r); ok {
+				e.peerFinishedPulling(gameID, peer, body.Data, true)
 			}
 		})
 		return
@@ -1020,12 +1200,12 @@ func (e *Engine) handleSyncEvent(w http.ResponseWriter, r *http.Request) {
 		claimedHash, _ := body.Data["manifestHash"].(string)
 		answerNow(w)
 		e.reports.once(body.Data, func() {
-			if peer, ok := e.peerByAddress(clientIP(r)); ok {
-				go func() {
-					ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			if peer, ok := e.requestPeer(r); ok {
+				e.GoSync(func(ctx context.Context) {
+					ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 					defer cancel()
 					e.Sync.ConfirmInSync(ctx, gameID, peer, claimedHash)
-				}()
+				})
 			}
 		})
 		return
@@ -1039,6 +1219,20 @@ func (e *Engine) handleSyncEvent(w http.ResponseWriter, r *http.Request) {
 
 // peerByAddress finds a paired peer by its request IP, as a sync-engine
 // peer descriptor.
+// requestPeer is the paired device a request came from: the one its
+// signature proved, or, for a build that does not sign, the one at its
+// address. By address alone, two devices behind one address (two installs on
+// one machine, a shared VPN exit) were the same device: one's "in sync"
+// report stamped the other as synced with a game it does not even hold.
+func (e *Engine) requestPeer(r *http.Request) (syncengine.Peer, bool) {
+	if id := lanPeerID(r); id != "" {
+		if p, err := e.Store.GetPeer(id); err == nil {
+			return syncengine.Peer{ID: p.ID, Name: p.Name, Address: p.Address, Port: p.Port, IsWan: p.Address == "relay"}, true
+		}
+	}
+	return e.peerByAddress(clientIP(r))
+}
+
 func (e *Engine) peerByAddress(ip string) (syncengine.Peer, bool) {
 	peers, err := e.Store.ListPeers()
 	if err != nil {
@@ -1066,6 +1260,45 @@ func (e *Engine) handleSyncTrigger(w http.ResponseWriter, r *http.Request) {
 	})
 	jsonOK(w, map[string]any{"status": "triggered"})
 }
+
+// settleNewFolder has this device sync a game whose save it has just withheld
+// from a peer, in another folder as it is now (syncengine/newfolder.go), or
+// put back after it was emptied (syncengine/putback.go): that sync is what
+// settles it, and the peer has nothing until it has run.
+//
+// Once in a while, not at every request. A sync here ends by telling the peer
+// that the main save is the same, which has the peer read the game again: with
+// another location waiting for an answer, and so withheld each time, the two
+// went round without a pause.
+func (e *Engine) settleNewFolder(gameID string) {
+	e.newFolderMu.Lock()
+	if e.newFolderAt == nil {
+		e.newFolderAt = map[string]time.Time{}
+	}
+	if time.Since(e.newFolderAt[gameID]) < settleNewFolderEvery {
+		e.newFolderMu.Unlock()
+		return
+	}
+	e.newFolderAt[gameID] = time.Now()
+	e.newFolderMu.Unlock()
+	e.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
+		_, err := e.SyncGame(ctx, gameID)
+		for _, waiting := range []error{syncengine.ErrHeld, syncengine.ErrPaused, syncengine.ErrSyncQueued, syncengine.ErrPlayingHere} {
+			if errors.Is(err, waiting) {
+				return
+			}
+		}
+		if err != nil {
+			e.Log("warn", fmt.Sprintf("settling what is held back of %s: %v", gameID, err))
+		}
+	})
+}
+
+// settleNewFolderEvery is how long settleNewFolder leaves a game alone between
+// two syncs. The reconcile comes round by itself every minute.
+const settleNewFolderEvery = 20 * time.Second
 
 func progressEventFromMap(data map[string]any) syncengine.ProgressEvent {
 	raw, _ := json.Marshal(data)
@@ -1134,7 +1367,11 @@ func SetServedProto(v int) int {
 // both sides, so the shared lineage is brought up to date. Until it is,
 // freshly-pushed files deliberately stay out of it (see persistLineage), so
 // deleting one here would pull it back instead of propagating the delete.
-func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data map[string]any) {
+//
+// proven says that the report is known to be the peer's, and of now. One that
+// is not has the two saves compared, and the files it names are not recorded
+// (openSyncEvent).
+func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data map[string]any, proven bool) {
 	// Recorded first, and synchronously: the peer said exactly which files it
 	// wrote, so the lineage can be updated now rather than after a manifest
 	// round trip. That round trip is what left a window in which deleting a
@@ -1146,7 +1383,12 @@ func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data m
 	if len(took) > 0 {
 		e.Sync.RecordActivity(store.ActivityEvent{GameID: e.localGameID(gameID), Kind: store.ActivitySent, Device: peer.Name, Files: len(took)})
 	}
+	if !proven {
+		refreshAfterPull(e, gameID, peer)
+		return
+	}
 	root, _ := data["root"].(string)
+	branch, _ := data["branch"].(string)
 	if root != delta.PrimaryRoot {
 		reported, ok := data["mappedMs"].(float64)
 		generations, err := e.Store.GameRootsMappedSince(gameID)
@@ -1155,9 +1397,9 @@ func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data m
 			refreshAfterPull(e, gameID, peer)
 			return
 		}
-		e.Sync.AddConfirmedLineageForMappedRoot(gameID, peer.ID, root, current, took)
+		e.Sync.AddConfirmedLineageForMappedRoot(gameID, peer.ID, root, branch, current, took)
 	} else {
-		e.Sync.AddConfirmedLineageForRoot(gameID, peer.ID, root, took)
+		e.Sync.AddConfirmedLineageForRoot(gameID, peer.ID, root, branch, took)
 	}
 	refreshAfterPull(e, gameID, peer)
 }
@@ -1166,11 +1408,11 @@ func (e *Engine) peerFinishedPulling(gameID string, peer syncengine.Peer, data m
 // report, in the background so the report is answered at once. A variable so
 // a test can run it in line and look at the result without racing it.
 var refreshAfterPull = func(e *Engine, gameID string, peer syncengine.Peer) {
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	e.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		e.Sync.RefreshLineage(ctx, gameID, peer)
-	}()
+	})
 }
 
 // stringsFromEventData pulls a []string out of a sync-event payload, which

@@ -71,3 +71,84 @@ func TestTrackPresence_WritesOnlyWhenDue(t *testing.T) {
 		t.Errorf("a new port was not written at once: %d, want %d", got.Port, peer.Port+1)
 	}
 }
+
+// A peer that restarts is asked nothing it still knows of, and is synced with
+// at once. A device back within seconds never read as offline, and a sync that
+// had asked it for its files waited out the whole reply wait.
+func TestPeerRestarted(t *testing.T) {
+	f := newRaceFixture(t, false)
+	w := newWanClient(f.e)
+	gone, others := make(chan struct{}), make(chan struct{})
+	w.pending["a"] = pendingRequest{ch: make(chan RelayMessage, 1), peerID: f.peer.ID, gone: gone}
+	w.pending["b"] = pendingRequest{ch: make(chan RelayMessage, 1), peerID: "another", gone: others}
+	isClosed := func(ch chan struct{}) bool {
+		select {
+		case <-ch:
+			return true
+		default:
+			return false
+		}
+	}
+	hear := func(run string) bool { return w.peerRestarted(RelayMessage{Type: "ping", From: f.peer.ID, Run: run}) }
+
+	if hear("") || hear("one") || hear("one") || hear("") {
+		t.Error("a peer not known to have run before read as restarted")
+	}
+	if hear("two") || isClosed(gone) {
+		t.Error("two restarts within moments were both believed")
+	}
+	w.runs[f.peer.ID] = peerRun{"one", time.Now().Add(-time.Minute)}
+	if !hear("two") {
+		t.Error("the restart was not noticed")
+	}
+	if !isClosed(gone) || isClosed(others) || len(w.pending) != 1 {
+		t.Error("want the requests to that peer given up, and no others")
+	}
+	if hear("two") {
+		t.Error("one restart was noticed twice")
+	}
+
+	// Seen in the room before it was paired, and closed right after.
+	delete(w.runs, f.peer.ID)
+	w.recordDiscovered(RelayMessage{Type: "hello", From: f.peer.ID, DeviceName: "Deck", Run: "two"})
+	if !hear("three") {
+		t.Error("the restart of a device paired just now was not noticed")
+	}
+}
+
+// A device that says it is closing is offline from then on, and what it was
+// asked is not waited for.
+func TestPeerLeft(t *testing.T) {
+	f := newRaceFixture(t, false)
+	w := newWanClient(f.e)
+	peer, err := f.s.GetPeer(f.peer.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer.Address = "relay"
+	if err := f.s.UpdatePeer(peer); err != nil {
+		t.Fatal(err)
+	}
+	hear := func(kind, run string) {
+		w.handleMessage(context.Background(), RelayMessage{Type: kind, From: peer.ID, Run: run, DeviceName: "Deck"})
+	}
+	online := func() bool {
+		p, err := f.s.GetPeer(peer.ID)
+		return err == nil && p.Status == "online" && w.HasDiscovered(peer.ID)
+	}
+	hear("ping", "one")
+	gone := make(chan struct{})
+	w.pending["a"] = pendingRequest{ch: make(chan RelayMessage, 1), peerID: peer.ID, gone: gone}
+	hear("bye", "the one before")
+	if !online() || len(w.pending) != 1 {
+		t.Error("the goodbye of an earlier run was taken for this one's")
+	}
+	hear("bye", "one")
+	if online() || len(w.pending) != 0 {
+		t.Error("a device that said it closes still counts as there")
+	}
+	hear("ping", "two")
+	if !online() {
+		t.Error("not there again after it came back")
+	}
+}

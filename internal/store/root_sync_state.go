@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // Merge-base lineage, per save location.
@@ -20,13 +22,15 @@ import (
 
 // GetAgreedHashForRoot returns the last-convergence hash for one location.
 func (s *Store) GetAgreedHashForRoot(gameID, peerID, root string) string {
-	if root == "" {
-		return s.GetAgreedHash(gameID, peerID)
+	return readAgreedHash(s.db, gameID, peerID, root)
+}
+
+func readAgreedHash(q sqlx.Queryer, gameID, peerID, root string) (hash string) {
+	query, args := `SELECT agreed_hash FROM game_peer_sync_state WHERE game_id = ? AND peer_id = ?`, []any{gameID, peerID}
+	if root != "" {
+		query, args = `SELECT agreed_hash FROM game_root_sync_state WHERE game_id = ? AND peer_id = ? AND root = ?`, append(args, root)
 	}
-	var hash string
-	if err := s.db.Get(&hash,
-		`SELECT agreed_hash FROM game_root_sync_state WHERE game_id = ? AND peer_id = ? AND root = ?`,
-		gameID, peerID, root); err != nil {
+	if err := sqlx.Get(q, &hash, query, args...); err != nil {
 		return ""
 	}
 	return hash
@@ -35,10 +39,27 @@ func (s *Store) GetAgreedHashForRoot(gameID, peerID, root string) string {
 // SetAgreedHashForRoot records a convergence for one location, clearing that
 // location's outstanding pushed hash for the reason SetAgreedHash explains.
 func (s *Store) SetAgreedHashForRoot(gameID, peerID, root, hash string) error {
-	if root == "" {
-		return s.SetAgreedHash(gameID, peerID, hash)
+	if err := s.setAgreed(gameID, peerID, root, hash); err != nil {
+		return err
 	}
-	_, err := s.db.Exec(`
+	if hash != "" {
+		s.SettleNewFolder(gameID, peerID, root)
+	}
+	return nil
+}
+
+func (s *Store) setAgreed(gameID, peerID, root, hash string) error {
+	_, err := s.agree(gameID, peerID, root, hash, func(tx *sqlx.Tx) (bool, error) {
+		if root == "" {
+			return true, setMainAgreed(tx, gameID, peerID, hash)
+		}
+		return true, setRootAgreed(tx, gameID, peerID, root, hash)
+	})
+	return err
+}
+
+func setRootAgreed(tx *sqlx.Tx, gameID, peerID, root, hash string) error {
+	_, err := tx.Exec(`
 		INSERT INTO game_root_sync_state (game_id, peer_id, root, agreed_hash)
 		SELECT ?, ?, ?, ? WHERE `+gameIsTracked+`
 		ON CONFLICT(game_id, peer_id, root) DO UPDATE SET
@@ -157,10 +178,17 @@ func (s *Store) SetSyncStateForRoot(gameID, peerID, root string, files, dirs []s
 	return nil
 }
 
+// SetSyncStateOnBranch is SetSyncState if the game is still on the branch the
+// files were shared on.
+func (s *Store) SetSyncStateOnBranch(gameID, peerID, branch string, files, dirs []string) error {
+	return s.setSyncState(gameID, peerID, files, dirs, gameIsOnBranch, gameID, branch)
+}
+
 // SetSyncStateForRootIfMapped records immediate lineage only if this root
-// still has the mapping generation that the serving peer advertised. One
-// SQLite statement binds the generation check and the write atomically.
-func (s *Store) SetSyncStateForRootIfMapped(gameID, peerID, root string, mappedMs int64, files, dirs []string) (bool, error) {
+// still has the mapping generation that the serving peer advertised, and the
+// game is still on the branch the files were shared on. One SQLite statement
+// binds the checks and the write atomically.
+func (s *Store) SetSyncStateForRootIfMapped(gameID, peerID, root, branch string, mappedMs int64, files, dirs []string) (bool, error) {
 	if root == "" || mappedMs <= 0 {
 		return false, nil
 	}
@@ -181,13 +209,13 @@ func (s *Store) SetSyncStateForRootIfMapped(gameID, peerID, root string, mappedM
 	result, err := s.db.Exec(`
 		INSERT INTO game_root_sync_state (game_id, peer_id, root, last_synced_files, last_synced_dirs)
 		SELECT ?, ?, ?, ?, ?
-		WHERE `+gameIsTracked+` AND EXISTS (SELECT 1 FROM game_root_mapped m
+		WHERE `+gameIsOnBranch+` AND EXISTS (SELECT 1 FROM game_root_mapped m
 			JOIN game_roots r ON r.game_id = m.game_id AND r.name = m.name
 			WHERE m.game_id = ? AND m.name = ? AND m.mapped_ms = ? AND r.path != '')
 		ON CONFLICT(game_id, peer_id, root) DO UPDATE SET
 			last_synced_files = excluded.last_synced_files,
 			last_synced_dirs = excluded.last_synced_dirs`,
-		gameID, peerID, root, string(filesJSON), string(dirsJSON), gameID, gameID, root, mappedMs)
+		gameID, peerID, root, string(filesJSON), string(dirsJSON), gameID, branch, gameID, root, mappedMs)
 	if err != nil {
 		return false, fmt.Errorf("write confirmed root lineage: %w", err)
 	}
@@ -220,7 +248,8 @@ func (s *Store) CommitRefreshedRootLineage(gameID, peerID, root string, mappedMs
 	if err != nil {
 		return false, err
 	}
-	result, err := s.db.Exec(`
+	ok, err := s.agree(gameID, peerID, root, agreedHash, func(tx *sqlx.Tx) (bool, error) {
+		return changed(tx.Exec(`
 		INSERT INTO game_root_sync_state
 		(game_id, peer_id, root, last_synced_files, last_synced_dirs, agreed_hash)
 		SELECT ?, ?, ?, ?, ?, ?
@@ -236,70 +265,25 @@ func (s *Store) CommitRefreshedRootLineage(gameID, peerID, root string, mappedMs
 				THEN excluded.agreed_hash ELSE game_root_sync_state.agreed_hash END,
 			pushed_hash = CASE WHEN excluded.agreed_hash != ''
 				THEN '' ELSE game_root_sync_state.pushed_hash END`,
-		gameID, peerID, root, string(filesJSON), string(dirsJSON), agreedHash,
-		gameID, gameID, root, mappedMs)
+			gameID, peerID, root, string(filesJSON), string(dirsJSON), agreedHash,
+			gameID, gameID, root, mappedMs))
+	})
 	if err != nil {
 		return false, fmt.Errorf("refresh named-root lineage: %w", err)
 	}
-	n, err := result.RowsAffected()
+	if ok && agreedHash != "" {
+		s.SettleNewFolder(gameID, peerID, root)
+	}
+	return ok, nil
+}
+
+// changed reports whether a statement changed anything.
+func changed(result sql.Result, err error) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return n > 0, nil
-}
-
-// ClearAgreedHashesForGame forgets every peer's merge base for a game, in
-// both the primary and per-location tables.
-//
-// Called when a game's exclusion rules change. A merge base is a hash of what
-// both devices held, and changing the rules changes what "held" means — the
-// stored value was computed over a save that included files now excluded, so
-// neither side can ever match it again. Left in place it reads as permanent
-// two-way divergence: a conflict on every sync, over files nobody is syncing.
-//
-// Dropping it costs one pass of re-establishing agreement, which the next
-// sync does on its own. The lineage is deliberately kept: it still correctly
-// records which paths the two devices share, and losing it would make every
-// deletion look like a new file.
-func (s *Store) RebaseAgreedHashesForGame(gameID, newHash string) error {
-	// Only rows that already held an agreement are rewritten. A peer this
-	// game has never converged with must keep no base at all — inventing one
-	// would claim an agreement that never happened.
-	_, err := s.db.Exec(
-		`UPDATE game_peer_sync_state SET agreed_hash = ?, pushed_hash = ''
-		 WHERE game_id = ? AND agreed_hash != ''`, newHash, gameID)
-	if err != nil {
-		return fmt.Errorf("rebase agreed hashes for %s: %w", gameID, err)
-	}
-	// Extra locations are not affected by the primary rebase; their own bases
-	// are cleared, since a rule can exclude files inside them too and there is
-	// no single hash that fits every location.
-	if _, err := s.db.Exec(
-		`UPDATE game_root_sync_state SET agreed_hash = '', pushed_hash = '' WHERE game_id = ?`,
-		gameID); err != nil {
-		return fmt.Errorf("clear root agreed hashes for %s: %w", gameID, err)
-	}
-	return nil
-}
-
-func (s *Store) ClearAgreedHashesForGame(gameID string) error {
-	tx, err := s.db.Beginx()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	if _, err := tx.Exec(
-		`UPDATE game_peer_sync_state SET agreed_hash = '', pushed_hash = '' WHERE game_id = ?`,
-		gameID); err != nil {
-		return fmt.Errorf("clear agreed hashes for %s: %w", gameID, err)
-	}
-	if _, err := tx.Exec(
-		`UPDATE game_root_sync_state SET agreed_hash = '', pushed_hash = '' WHERE game_id = ?`,
-		gameID); err != nil {
-		return fmt.Errorf("clear root agreed hashes for %s: %w", gameID, err)
-	}
-	return tx.Commit()
+	n, err := result.RowsAffected()
+	return n > 0, err
 }
 
 // SetResolvedRootSyncState atomically records verified remote-root adoption.
@@ -322,7 +306,8 @@ func (s *Store) SetResolvedRootSyncState(gameID, peerID, root, agreed string, fi
 	if err != nil {
 		return err
 	}
-	result, err := s.db.Exec(`
+	ok, err := s.agree(gameID, peerID, root, agreed, func(tx *sqlx.Tx) (bool, error) {
+		return changed(tx.Exec(`
 		INSERT INTO game_root_sync_state
 		  (game_id, peer_id, root, agreed_hash, pushed_hash, last_synced_files, last_synced_dirs)
 		SELECT ?, ?, ?, ?, '', ?, ? WHERE `+gameIsTracked+`
@@ -331,16 +316,16 @@ func (s *Store) SetResolvedRootSyncState(gameID, peerID, root, agreed string, fi
 		  pushed_hash = '',
 		  last_synced_files = excluded.last_synced_files,
 		  last_synced_dirs = excluded.last_synced_dirs`,
-		gameID, peerID, root, agreed, string(f), string(d), gameID)
+			gameID, peerID, root, agreed, string(f), string(d), gameID))
+	})
 	if err != nil {
 		return fmt.Errorf("persist resolved root %s/%s/%s: %w", gameID, peerID, root, err)
 	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
+	if !ok {
 		return fmt.Errorf("game %q is no longer tracked", gameID)
+	}
+	if agreed != "" {
+		s.SettleNewFolder(gameID, peerID, root)
 	}
 	return nil
 }

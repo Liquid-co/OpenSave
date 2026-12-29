@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/opensave/opensave/internal/snapshot"
 	"github.com/opensave/opensave/internal/store"
 )
 
@@ -17,7 +18,9 @@ func newMatchTestEngine(t *testing.T) (*Engine, *store.Store) {
 	if err := s.EnsureDefaultSettings(t.TempDir(), t.TempDir()); err != nil {
 		t.Fatalf("EnsureDefaultSettings error = %v", err)
 	}
-	return &Engine{Store: s, Log: func(string, string) {}}, s
+	snaps := snapshot.New(s)
+	snaps.KeepFor = func(store.Game) snapshot.Keep { return snapshot.KeepNothing }
+	return &Engine{Store: s, Snapshots: snaps, Log: func(string, string) {}}, s
 }
 
 // TestEnsureManifestGameMatching pins the peer-game resolution order:

@@ -38,17 +38,30 @@ export function summarize(preview) {
     restored: count('restored'),
     removed: count('removed'),
     unchanged: preview?.unchanged ?? 0,
-    identical: changes.length === 0,
+    // The files this device excludes from syncing: a restore leaves the ones
+    // here as they are, and does not bring back the ones missing.
+    kept: preview?.kept ?? 0,
+    notWritten: preview?.notWritten ?? 0,
+    identical: changes.length === 0 && !(preview?.notWritten ?? 0),
     unplaced: preview?.unplaced ?? []
   };
 }
 
-/** "2 files change, 1 comes back, 1 is removed" — only the parts that apply. */
-export function describeSummary(s) {
-  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+/** "2 files change, 1 comes back, 1 is removed" — only the parts that apply.
+ *  `t` is the translate function. */
+/** The files a restore left out, by name: up to `shown` of them, and how many
+ *  more — "user.cfg, cfg: gpu.ini (+2)". Empty when there are none. */
+export function leftOutNames(files, shown = 3) {
+  const list = files ?? [];
+  const names = list.slice(0, shown).map((f) => (f.location ? `${f.location}: ${f.path}` : f.path));
+  const more = list.length - names.length;
+  return names.join(', ') + (more > 0 ? ` (+${more})` : '');
+}
+
+export function describeSummary(s, t) {
   const parts = [];
-  if (s.changed) parts.push(n(s.changed, 'file changes', 'files change'));
-  if (s.restored) parts.push(`${s.restored} ${s.restored === 1 ? 'comes' : 'come'} back`);
-  if (s.removed) parts.push(`${s.removed} ${s.removed === 1 ? 'is' : 'are'} removed`);
-  return parts.join(', ');
+  if (s.changed) parts.push(t('restore.sum.changed', { n: s.changed }));
+  if (s.restored) parts.push(t('restore.sum.back', { n: s.restored }));
+  if (s.removed) parts.push(t('restore.sum.removed', { n: s.removed }));
+  return parts.join(t('restore.sum.join'));
 }

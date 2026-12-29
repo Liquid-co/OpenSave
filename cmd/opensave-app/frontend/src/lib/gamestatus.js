@@ -16,7 +16,7 @@ import { playLength } from './format.js';
  * @param {object} [ctx.activity] This game's syncActivity entry.
  * @param {boolean} [ctx.conflicted] A conflict for this game is waiting.
  * @param {number} [ctx.now]
- * @returns {{state: string, label: string, tone: 'warn'|'busy'|'playing'|'ok'|'muted'}}
+ * @returns {{state: string, label: string, tone: 'warn'|'busy'|'playing'|'ok'|'muted', refused?: boolean}}
  */
 export function gameStatus(game, { peers = {}, activity, conflicted = false, now = Date.now() } = {}) {
   // Before anything else: with its folder gone nothing else about it can
@@ -37,7 +37,9 @@ export function gameStatus(game, { peers = {}, activity, conflicted = false, now
   if (activity?.state === 'running') {
     return { state: 'syncing', label: `Syncing ${activity.percentage ?? 0}%`, tone: 'busy' };
   }
-  if (activity?.state === 'error') return { state: 'error', label: 'Last sync failed', tone: 'warn' };
+  // Refused: one file on one device, a folder on the other. Unlike any other
+  // failure it isn't put right by trying again (stores.js, 'sync-error').
+  if (activity?.state === 'error') return { state: 'error', label: 'Last sync failed', tone: 'warn', ...(activity.reason === 'shape' && { refused: true }) };
   if (game.autoSync === false) return { state: 'paused', label: 'Auto-sync off', tone: 'muted' };
 
   if (Object.keys(peers).length > 0) {
@@ -160,9 +162,11 @@ export function latestSnapshotAt(game) {
   return best;
 }
 
-/** Game ids with a conflict waiting, whole-game or in one of its folders. */
-export function conflictedIds(conflicts, locationConflicts) {
+/** Game ids with a conflict waiting, whole-game or in one of its folders, here
+ *  or on the other device. */
+export function conflictedIds(conflicts, locationConflicts, waitingThere) {
   const ids = new Set(Object.keys(conflicts ?? {}));
+  for (const w of waitingThere ?? []) if (w?.gameId) ids.add(w.gameId);
   for (const c of locationConflicts ?? []) if (c?.gameId) ids.add(c.gameId);
   return ids;
 }
@@ -178,6 +182,10 @@ const descending = (value) => (a, b) => {
 
 const stamp = (s) => (s ? Date.parse(s) : null);
 const snapshotsOf = (game) => Object.values(game.branches ?? {}).flatMap((b) => b.snapshots ?? []);
+const firstSnapshotAt = (game) => {
+  const times = snapshotsOf(game).map((s) => stamp(s.timestamp)).filter((t) => t !== null && !Number.isNaN(t));
+  return times.length ? Math.min(...times) : null;
+};
 
 // What needs looking at, in the order the summary above the library reads it.
 const URGENCY = { missing: 0, emptied: 1, conflict: 2, error: 3, syncing: 4, restoring: 4, unsynced: 5, empty: 6, paused: 7, elsewhere: 10 }; // unlisted states (synced, local…) rank 9
@@ -199,10 +207,16 @@ export const SORTS = {
     })
   },
   attention: {
-    label: 'Needs attention first',
+    label: 'Needs you first',
     compare: (a, b) => {
-      const x = URGENCY[a.status?.state] ?? 9;
-      const y = URGENCY[b.status?.state] ?? 9;
+      // One that needs you for a reason its state does not say (a snapshot
+      // found damaged, a newer save in the cloud) goes after those it does.
+      const urgency = (r) => {
+        const rank = URGENCY[r.status?.state] ?? 9;
+        return r.needsYou ? Math.min(rank, 2.5) : rank;
+      };
+      const x = urgency(a);
+      const y = urgency(b);
       return x === y ? byName(a, b) : x - y;
     }
   },
@@ -211,7 +225,18 @@ export const SORTS = {
     label: 'Most space',
     compare: descending((r) => snapshotsOf(r.game).reduce((n, s) => n + (Number(s.sizeBytes) || 0), 0))
   },
-  added: { label: 'Recently added', compare: descending((r) => stamp(r.game.createdAt)) },
+  // When a game was tracked. Its own time is to the second, and a scan tracks
+  // several in the same second, which then fell back to A-Z; its first
+  // snapshot, taken as it is tracked and timed to the millisecond, tells
+  // those apart.
+  added: {
+    label: 'Recently added',
+    compare: (a, b) => {
+      const x = stamp(a.game.createdAt) ?? -Infinity;
+      const y = stamp(b.game.createdAt) ?? -Infinity;
+      return x !== y ? (x < y ? 1 : -1) : descending((r) => firstSnapshotAt(r.game))(a, b);
+    }
+  },
   // A game being played now first, then by when it was last played.
   played: {
     label: 'Recently played',

@@ -1,13 +1,14 @@
 package api
 
 import (
+	"crypto/subtle"
 	"errors"
 	"fmt"
-	"github.com/opensave/opensave/internal/ignore"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -15,16 +16,43 @@ import (
 	"github.com/opensave/opensave/internal/cloud"
 	"github.com/opensave/opensave/internal/daemon"
 	"github.com/opensave/opensave/internal/snapshot"
+	"github.com/opensave/opensave/internal/store"
 )
 
 // pendingPKCE holds verifier state between /api/auth/start and
 // /api/auth/callback (one flow at a time, like the JS popup model).
+//
+// state is the value sent with the authorization request, which the provider
+// sends back with the code. The callback listener answers anything on this
+// machine — a web page can send a browser to the listener's address with a
+// code of its own — so a code is used only when it comes back with this
+// sign-in's state: otherwise this device could finish signing in to someone
+// else's cloud account, and upload its saves there.
 var pendingPKCE = struct {
 	sync.Mutex
 	provider    string
 	verifier    string
+	state       string
 	redirectURI string // where this sign-in's browser was told to come back to
 }{}
+
+// takePendingSignIn hands over the pending sign-in when state is the one it
+// was started with, and uses it up; otherwise it leaves it as it is and
+// returns ok false. A bare code typed in by hand carries no state: anyState
+// accepts that.
+func takePendingSignIn(state string, anyState bool) (provider, verifier, redirectURI string, ok bool) {
+	pendingPKCE.Lock()
+	defer pendingPKCE.Unlock()
+	if pendingPKCE.provider == "" {
+		return "", "", "", false
+	}
+	if !(anyState && state == "") && subtle.ConstantTimeCompare([]byte(state), []byte(pendingPKCE.state)) != 1 {
+		return "", "", "", false
+	}
+	provider, verifier, redirectURI = pendingPKCE.provider, pendingPKCE.verifier, pendingPKCE.redirectURI
+	pendingPKCE.provider, pendingPKCE.verifier, pendingPKCE.state, pendingPKCE.redirectURI = "", "", "", ""
+	return provider, verifier, redirectURI, true
+}
 
 func (s *Server) cloudRoutes(r chi.Router) {
 	r.Post("/api/auth/start", s.handleAuthStart)
@@ -32,11 +60,13 @@ func (s *Server) cloudRoutes(r chi.Router) {
 	r.Post("/api/auth/disconnect", s.handleAuthDisconnect)
 
 	r.Get("/api/cloud/browse", s.handleCloudBrowse)
+	r.Get("/api/cloud/overview", s.handleCloudOverview)
 	r.Get("/api/cloud/snapshots/{gameId}", s.handleCloudSnapshots)
 	r.Post("/api/cloud/restore/{gameId}", s.handleCloudRestore)
 	r.Post("/api/cloud/delete/{gameId}", s.handleCloudDelete)
 	r.Post("/api/cloud/delete-game/{gameId}", s.handleCloudDeleteGame)
 	r.Post("/api/cloud/sync-local/{gameId}", s.handleCloudSyncLocal)
+	r.Get("/api/cloud/tidy-plan", s.handleCloudTidyPlan)
 
 	r.Get("/api/cloud/offers", s.handleCloudOffers)
 	r.Post("/api/cloud/offers/accept", s.handleCloudOfferAnswer(true))
@@ -176,9 +206,10 @@ func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	verifier, challenge := cloud.GeneratePKCE()
+	state := cloud.GenerateState()
 	// Asked before anything listens or is replaced, so a provider that can't
 	// be signed in to leaves a sign-in already under way alone.
-	if _, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge, cloud.DefaultRedirectURI); err != nil {
+	if _, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge, state, cloud.DefaultRedirectURI); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -192,7 +223,7 @@ func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
 	// copy/paste. Otherwise the UI falls back to pasting the code. The address
 	// is part of the link, so this comes first.
 	redirectURI, auto := s.startAuthCallback(builtIn)
-	authURL, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge, redirectURI)
+	authURL, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge, state, redirectURI)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -201,6 +232,7 @@ func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
 	pendingPKCE.Lock()
 	pendingPKCE.provider = body.Provider
 	pendingPKCE.verifier = verifier
+	pendingPKCE.state = state
 	pendingPKCE.redirectURI = redirectURI
 	pendingPKCE.Unlock()
 
@@ -217,18 +249,29 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "code is required")
 		return
 	}
-	code, err := pastedAuthCode(body.Code)
+	code, state, fromAddress, err := pastedAuthCode(body.Code)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	body.Code = code
 
-	pendingPKCE.Lock()
-	provider, verifier, redirectURI := pendingPKCE.provider, pendingPKCE.verifier, pendingPKCE.redirectURI
-	pendingPKCE.provider, pendingPKCE.verifier, pendingPKCE.redirectURI = "", "", ""
-	pendingPKCE.Unlock()
-	if provider == "" {
+	// A code typed in on its own carries no state, and is taken as it is. An
+	// address is checked like the browser's own answer: the provider sends the
+	// state back with every one, so an address without it is not the answer to
+	// this sign-in — it may be one a web page made up and sent the browser to,
+	// which is what is in front of someone whose browser could not reach
+	// OpenSave (GitHub #39).
+	provider, verifier, redirectURI, ok := takePendingSignIn(state, !fromAddress)
+	if !ok {
+		if signInPending() {
+			if state == "" {
+				writeError(w, http.StatusBadRequest, "that address has no state= in it, so it cannot be told apart from one another page made up — paste the whole address your browser shows after you approve access, or start again")
+				return
+			}
+			writeError(w, http.StatusBadRequest, "that address is from a different sign-in than the one OpenSave started — paste the address from the window OpenSave opened, or start again")
+			return
+		}
 		writeError(w, http.StatusBadRequest, "no auth flow in progress — call /api/auth/start first")
 		return
 	}
@@ -332,8 +375,7 @@ func (s *Server) handleCloudRestore(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "fileName does not belong to this game")
 		return
 	}
-	game, err := s.Daemon.Store.GetGame(gameID)
-	if err != nil {
+	if _, err := s.Daemon.Store.GetGame(gameID); err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
@@ -365,12 +407,13 @@ func (s *Server) handleCloudRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// A cloud copy may be another device's: this device's excluded files
-	// stay its own (Manager.RestoreKeeping).
-	if _, err := s.Daemon.Snapshots.RestoreKeeping(gameID, snapID, ignore.Parse(s.Daemon.IgnoreText(game))); err != nil {
+	// stay its own, as in every restore (snapshot.Keep).
+	if err := s.Daemon.RestoreCloudCopy(gameID, branch, snapID); err != nil {
 		writeError(w, http.StatusInternalServerError, fmt.Sprintf("downloaded but restore failed: %v", err))
 		return
 	}
 	s.Daemon.ForgetCloudOffers(gameID)
+	s.Daemon.SyncSoon(gameID)
 	s.BroadcastGamesUpdate()
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "snapshotId": snapID})
 }
@@ -459,11 +502,34 @@ func (s *Server) handleCloudDeleteGame(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"deleted": deleted, "failed": failed})
 }
 
-// handleCloudSyncLocal uploads every local snapshot of a game that the
-// provider doesn't have yet.
+// handleCloudTidyPlan says how many of this device's copies would be deleted
+// from the cloud, and how large they are together, if it kept ?keep= of each
+// game there (store.Settings.CloudKeep). Asked before that is changed; nothing
+// is deleted.
+func (s *Server) handleCloudTidyPlan(w http.ResponseWriter, r *http.Request) {
+	keep, err := strconv.Atoi(r.URL.Query().Get("keep"))
+	if err != nil || keep < store.CloudKeepAll {
+		writeError(w, http.StatusBadRequest, "keep is a number of snapshots, 0 for as many as this device keeps, or -1 for all of them")
+		return
+	}
+	copies, bytes, err := s.Daemon.CloudTidyPlan(keep)
+	if errors.Is(err, daemon.ErrCloudOff) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"copies": int64(copies), "bytes": bytes})
+}
+
+// handleCloudSyncLocal uploads the local snapshots of a game that the provider
+// doesn't have yet, as far back as this device keeps copies there.
 func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 	gameID := chi.URLParam(r, "gameId")
-	if _, err := s.Daemon.Store.GetGame(gameID); err != nil {
+	game, err := s.Daemon.Store.GetGame(gameID)
+	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
@@ -484,6 +550,12 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 	}
 
 	branches, err := s.Daemon.Store.ListBranches(gameID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	// Not the ones past what the cloud is to keep: they would be deleted again.
+	wanted, err := s.Daemon.CloudWants(game)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -517,6 +589,10 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 					"cloud copy of %s is %d bytes, local is %d — re-uploading",
 					remoteName, size, snap.SizeBytes))
 			}
+			if !wanted(snap.ID) {
+				skipped++
+				continue
+			}
 			pending = append(pending, pendingUpload{zipPath: snap.ZipPath, remoteName: remoteName, snapID: snap.ID})
 		}
 	}
@@ -531,12 +607,7 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 	uploaded := 0
 	for _, p := range pending {
 		progress(uploaded, p.snapID, false)
-		archive, done, err := snapshot.OpenArchive(p.zipPath)
-		if err == nil {
-			err = s.Daemon.Cloud.Upload(archive, p.remoteName)
-			done()
-		}
-		if err != nil {
+		if err := s.Daemon.SendCopy(p.zipPath, p.remoteName); err != nil {
 			if strings.Contains(err.Error(), "not enabled") {
 				progress(uploaded, "", true)
 				writeError(w, http.StatusBadRequest, err.Error())
@@ -548,6 +619,9 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 		}
 		uploaded++
 	}
+	if uploaded > 0 {
+		s.Daemon.TidyCloudCopiesOf(gameID)
+	}
 	progress(uploaded, "", true)
 	writeJSON(w, http.StatusOK, map[string]int{"uploaded": uploaded, "skipped": skipped})
 }
@@ -556,10 +630,13 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 // itself, or the whole address the browser landed on after signing in
 // (http://localhost:1234/callback?code=…), which is what is in front of someone
 // whose browser could not reach OpenSave there (GitHub #39).
-func pastedAuthCode(pasted string) (string, error) {
+//
+// fromAddress says it was an address rather than a code on its own, and state
+// is that address's state parameter ("" when it has none).
+func pastedAuthCode(pasted string) (code, state string, fromAddress bool, err error) {
 	pasted = strings.TrimSpace(pasted)
 	if !strings.Contains(pasted, "code=") && !strings.Contains(pasted, "error=") {
-		return pasted, nil
+		return pasted, "", false, nil
 	}
 	query := pasted
 	if i := strings.Index(pasted, "?"); i >= 0 {
@@ -570,13 +647,20 @@ func pastedAuthCode(pasted string) (string, error) {
 	}
 	values, err := url.ParseQuery(query)
 	if err != nil {
-		return "", fmt.Errorf("could not read the pasted address: %v", err)
+		return "", "", true, fmt.Errorf("could not read the pasted address: %v", err)
 	}
 	if e := values.Get("error"); e != "" {
-		return "", fmt.Errorf("sign-in was cancelled or denied (%s) — start again", e)
+		return "", "", true, fmt.Errorf("sign-in was cancelled or denied (%s) — start again", e)
 	}
 	if c := values.Get("code"); c != "" {
-		return c, nil
+		return c, values.Get("state"), true, nil
 	}
-	return "", fmt.Errorf("there is no code in the pasted address")
+	return "", "", true, fmt.Errorf("there is no code in the pasted address")
+}
+
+// signInPending reports whether a sign-in is waiting for its code.
+func signInPending() bool {
+	pendingPKCE.Lock()
+	defer pendingPKCE.Unlock()
+	return pendingPKCE.provider != ""
 }

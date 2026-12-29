@@ -64,11 +64,8 @@ func (f *raceFixture) reportOverLAN(t *testing.T, data map[string]any) {
 // reportOverRelay is the same report arriving through the relay.
 func (f *raceFixture) reportOverRelay(t *testing.T, data map[string]any) {
 	t.Helper()
-	raw, _ := json.Marshal(data)
-	w := &WanClient{engine: f.e}
-	w.handleMessage(context.Background(), RelayMessage{
-		Type: "sync-event", From: f.peer.ID, GameID: f.gameID, EventType: "sync-complete", Data: raw,
-	})
+	r := pairForReports(t, f)
+	r.receive(r.report("sync-complete", data))
 }
 
 func (f *raceFixture) lineage(t *testing.T, root string) []string {
@@ -171,12 +168,7 @@ func TestAPulledReportWithoutOrWithAnUnknownLocation(t *testing.T) {
 			f.lineage(t, ""), f.lineage(t, "mods"))
 	}
 
-	game, err := f.s.GetGame(f.gameID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	game.SyncIgnore = "*.ini"
-	if err := f.s.UpdateGame(game); err != nil {
+	if err := f.s.SetSyncIgnoreForTest(f.gameID, "*.ini", 0); err != nil {
 		t.Fatal(err)
 	}
 	generation, err := f.s.GameRootsMappedSince(f.gameID)

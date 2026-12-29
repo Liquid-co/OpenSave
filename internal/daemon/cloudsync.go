@@ -1,15 +1,17 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"github.com/opensave/opensave/internal/ignore"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/opensave/opensave/internal/cloud"
@@ -48,6 +50,9 @@ type CloudOffer struct {
 	// does not carry — the two moved apart, or never shared a save at all —
 	// so taking the other one replaces progress made here.
 	Diverged bool `json:"diverged"`
+
+	// chain is what the offered save carries on from, as its device said.
+	chain []string
 }
 
 // CloudPulled reports a save that was put in place without asking.
@@ -64,7 +69,16 @@ type CloudPulled struct {
 var (
 	cloudCheckDelay    = 20 * time.Second
 	cloudCheckInterval = 10 * time.Minute
+	// cloudRecheckDelay is how soon to look again when a game was being synced
+	// just as its save was to be taken; cloudPullWait is how long that waits
+	// for the sync first.
+	cloudRecheckDelay = 30 * time.Second
+	cloudPullWait     = 5 * time.Second
 )
+
+// errSaveMoved is why a save was not taken after all: the one here is being
+// synced, or is not the one it was when that was decided.
+var errSaveMoved = errors.New("the save here is changing — try again in a moment")
 
 // ErrCloudOfferGone is returned for an answer to an offer that is no longer
 // open — already taken, dismissed, or overtaken by a newer save.
@@ -82,6 +96,10 @@ type cloudReader struct {
 
 	offersMu sync.Mutex
 	offers   []CloudOffer
+
+	// recheck is set while another check is already waiting to run, after one
+	// that met a game being synced (checkCloudAgain).
+	recheck atomic.Bool
 
 	// cache holds heads already downloaded. A head file is never rewritten
 	// — each announcement is a new file — so its name identifies its content.
@@ -137,6 +155,12 @@ func appendChain(chain []string, snapID string) []string {
 // noteSnapshotForCloud keeps the game's record current as snapshots are
 // taken. Only a snapshot of the save as it stands moves it; a copy kept
 // before replacing a save is history, not this device's save.
+//
+// Nor does another snapshot of the save it names already: Take snapshot
+// pressed with nothing changed, or the watcher taking the files a sync had
+// just written for the game's. The save is where it was. Moved to a name only
+// this device knows, it read as progress made here, and the next save from the
+// device it came from was asked about instead of taken.
 func (d *Daemon) noteSnapshotForCloud(snap store.Snapshot, current bool) {
 	if !current {
 		return
@@ -145,6 +169,7 @@ func (d *Daemon) noteSnapshotForCloud(snap store.Snapshot, current bool) {
 	if err != nil || snap.BranchName != game.ActiveBranch {
 		return
 	}
+	d.P2P.Sync.NoteSave(game.ID, false)
 	d.cloudRd.heads.Lock()
 	defer d.cloudRd.heads.Unlock()
 	rec, _, err := d.Store.GetCloudHead(game.ID)
@@ -152,10 +177,22 @@ func (d *Daemon) noteSnapshotForCloud(snap store.Snapshot, current bool) {
 		d.Log.Log("warn", fmt.Sprintf("cloud: could not record %s as %q's save: %v", snap.ID, game.Name, err))
 		return
 	}
+	if rec.Snapshot != "" && rec.Snapshot != snap.ID {
+		if same, err := d.Store.SameSnapshotFiles(rec.Snapshot, snap.ID); err == nil && same {
+			return
+		}
+	}
 	rec.Snapshot = snap.ID
 	rec.Since = snap.Timestamp
 	rec.File = cloudSnapshotName(game.ID, snap.BranchName, snap.ID)
 	rec.Chain = appendChain(rec.Chain, snap.ID)
+	rec.PutBack = false
+	if settings, err := d.Store.GetSettings(); err == nil {
+		if rec.Makers == nil {
+			rec.Makers = map[string]string{}
+		}
+		rec.Makers[snap.ID] = store.MakerTag(settings.NodeID)
+	}
 	if err := d.Store.SetCloudHead(rec); err != nil {
 		d.Log.Log("warn", fmt.Sprintf("cloud: could not record %s as %q's save: %v", snap.ID, game.Name, err))
 	}
@@ -167,18 +204,43 @@ func (d *Daemon) noteSnapshotForCloud(snap store.Snapshot, current bool) {
 // The chain starts again from it. Whatever this device did before the
 // restore is not what its save carries on from any more — whether the
 // snapshot came from another device or from this one's own past.
+//
+// One somebody went back to (GoBackTo) is announced under a name of today.
 func (d *Daemon) noteRestoreForCloud(snap store.Snapshot) {
 	game, err := d.Store.GetGame(snap.GameID)
 	if err != nil {
 		return
 	}
+	d.P2P.Sync.NoteSave(game.ID, true)
+	if entries, err := snapshot.ArchiveEntries(snap.ZipPath); err == nil {
+		covers := map[string]bool{"": true}
+		for _, entry := range entries {
+			if location, ok := snapshot.RootOfArchiveEntry(entry.Name); ok {
+				covers[location] = true
+			}
+		}
+		d.P2P.Sync.Restored(game.ID, covers)
+	}
 	d.cloudRd.heads.Lock()
 	rec, _, err := d.Store.GetCloudHead(game.ID)
 	if err == nil {
+		name := snap.ID
+		if rec.Snapshot == snap.ID {
+			name = announcedAs(rec) // the save it was at already
+		} else if _, back := d.goingBack.Load(game.ID); back {
+			name = fmt.Sprintf("snap_%d", time.Now().UnixMilli())
+			if settings, err := d.Store.GetSettings(); err == nil {
+				if rec.Makers == nil {
+					rec.Makers = map[string]string{}
+				}
+				rec.Makers[name] = store.MakerTag(settings.NodeID)
+			}
+		}
 		rec.Snapshot = snap.ID
 		rec.Since = nowStamp()
-		rec.File = cloudSnapshotName(game.ID, snap.BranchName, snap.ID)
-		rec.Chain = []string{snap.ID}
+		rec.File = cloudSnapshotName(game.ID, snap.BranchName, name)
+		rec.Chain = joinChains(snap.ID, []string{name})
+		rec.PutBack = true
 		err = d.Store.SetCloudHead(rec)
 	}
 	d.cloudRd.heads.Unlock()
@@ -189,8 +251,94 @@ func (d *Daemon) noteRestoreForCloud(snap store.Snapshot) {
 	d.uploads.Add()
 	go func() {
 		defer d.uploads.Done()
-		_ = d.publishHead(game.ID)
+		d.announceRestored(snap, announcedAs(rec))
 	}()
+}
+
+// GoBackTo restores a snapshot somebody chose from the history.
+//
+// Other devices go by the date in a snapshot's name, and leave alone what is
+// older than the save they have. Going back is newer than that, whatever the
+// date of the snapshot, so the cloud gets a copy of it under a name of now:
+// the device that is only reached through the cloud was otherwise never told.
+// The history here keeps the snapshot as it is, and so does a direct sync.
+func (d *Daemon) GoBackTo(gameID, snapID string) (store.Snapshot, error) {
+	if cfg, err := d.Store.GetCloudConfig(); err == nil && cloud.Ready(cfg) && cloudListable(cfg.Provider) {
+		d.goingBack.Store(gameID, true)
+		defer d.goingBack.Delete(gameID)
+	}
+	return d.Snapshots.Restore(gameID, snapID)
+}
+
+// RestoreCloudCopy restores a snapshot just downloaded from the cloud. It is
+// going back as well (GoBackTo) where there is a later save, here or there. The
+// newest one is only brought here, and needs no second copy.
+func (d *Daemon) RestoreCloudCopy(gameID, branch, snapID string) error {
+	if snap, err := d.Store.GetSnapshot(snapID); err == nil {
+		// Else the watcher, finding the files it holds, takes them for a new
+		// save and sends them up again.
+		d.recordImportedFiles(snapID, snap.ZipPath)
+	}
+	restore := d.Snapshots.Restore
+	if d.laterThan(gameID, branch, snapID) {
+		restore = d.GoBackTo
+	}
+	_, err := restore(gameID, snapID)
+	return err
+}
+
+func (d *Daemon) laterThan(gameID, branch, snapID string) bool {
+	at := snapMillis(snapID)
+	d.cloudRd.heads.Lock()
+	rec, _, err := d.Store.GetCloudHead(gameID)
+	d.cloudRd.heads.Unlock()
+	if err == nil && rec.Snapshot != "" && stampMillis(rec.Since) > at {
+		return true
+	}
+	files, err := d.Cloud.List()
+	if err != nil {
+		return true
+	}
+	ids := d.linkedTo(gameID)
+	for _, f := range files {
+		if id, b, other, ok := snapshot.ParseExportEntryName(f.Name); ok && b == branch && slices.Contains(ids, id) && snapMillis(other) > at {
+			return true
+		}
+	}
+	return false
+}
+
+// announcedAs is the snapshot id a device's save goes by in the cloud: its own,
+// or the name of now it was given when somebody went back to it (GoBackTo).
+func announcedAs(rec store.CloudHead) string {
+	if _, _, id, ok := snapshot.ParseExportEntryName(rec.File); ok {
+		return id
+	}
+	return rec.Snapshot
+}
+
+// announceRestored announces a save that was put back, sending its snapshot
+// again first when the cloud has no copy of it any more. Where fewer are kept
+// there than here, an older one's has been deleted, and other devices would be
+// told of a save they cannot get. id is what the save goes by there.
+func (d *Daemon) announceRestored(snap store.Snapshot, id string) {
+	cfg, err := d.Store.GetCloudConfig()
+	if err != nil || !cloud.Ready(cfg) || !cloudListable(cfg.Provider) {
+		return
+	}
+	name := cloudSnapshotName(snap.GameID, snap.BranchName, id)
+	files, err := d.Cloud.List()
+	if err != nil {
+		// Out of reach: owed, and the next check that gets through finds out
+		// whether it is there.
+		d.noteUploadDue(snap.ZipPath, name)
+		return
+	}
+	if d.snapshotListed(files, snap.GameID, snap.BranchName, id) {
+		_ = d.publishHead(snap.GameID)
+		return
+	}
+	d.queueUpload(snap.ZipPath, name) // announced once it is up
 }
 
 // publishHead announces the game's current save in the cloud.
@@ -213,8 +361,8 @@ func (d *Daemon) publishHead(gameID string) error {
 	if err != nil {
 		return err
 	}
-	savedAt := ""
-	if ms := snapMillis(rec.Snapshot); ms > 0 {
+	savedAt, id := "", announcedAs(rec)
+	if ms := snapMillis(id); ms > 0 {
 		savedAt = time.UnixMilli(ms).UTC().Format(time.RFC3339)
 	}
 	head := cloud.Head{
@@ -223,7 +371,7 @@ func (d *Daemon) publishHead(gameID string) error {
 		DeviceName: settings.DeviceName,
 		GameID:     game.ID,
 		Branch:     game.ActiveBranch,
-		Snapshot:   rec.Snapshot,
+		Snapshot:   id,
 		File:       rec.File,
 		Chain:      rec.Chain,
 		SavedAt:    savedAt,
@@ -243,8 +391,8 @@ func (d *Daemon) publishHead(gameID string) error {
 	return nil
 }
 
-// cloudHeadFor returns the game's record, starting one from its newest
-// snapshot the first time — a device upgraded from a version without records
+// cloudHeadFor returns the game's record, starting one from the snapshot that
+// holds its save (snapshot.SaveOf) the first time — a device upgraded from a version without records
 // has history but no statement of which snapshot is its save.
 func (d *Daemon) cloudHeadFor(game store.Game) (store.CloudHead, error) {
 	d.cloudRd.heads.Lock()
@@ -253,11 +401,10 @@ func (d *Daemon) cloudHeadFor(game store.Game) (store.CloudHead, error) {
 	if err != nil || ok {
 		return rec, err
 	}
-	snaps, err := d.Store.ListSnapshots(game.ID, game.ActiveBranch)
-	if err != nil || len(snaps) == 0 {
+	latest, ok, err := d.Snapshots.SaveOf(game.ID, game.ActiveBranch, nil)
+	if err != nil || !ok {
 		return rec, err
 	}
-	latest := snaps[0]
 	rec.Snapshot = latest.ID
 	rec.Since = latest.Timestamp
 	rec.File = cloudSnapshotName(game.ID, latest.BranchName, latest.ID)
@@ -290,7 +437,8 @@ func chooseCloudCandidate(rec store.CloudHead, activeBranch string, heads []clou
 		if h.Version != cloud.HeadVersion || h.Snapshot == "" || h.Branch != activeBranch {
 			continue
 		}
-		if h.Snapshot == rec.Snapshot || h.Snapshot == rec.Dismissed || have(h.Snapshot) {
+		// The save here, or one it carries on from: nothing in it is missing.
+		if rec.CarriesOnFrom(h.Snapshot) || h.Snapshot == rec.Dismissed || have(h.Snapshot) {
 			continue
 		}
 		file := fileFor(h.Snapshot)
@@ -301,10 +449,17 @@ func chooseCloudCandidate(rec store.CloudHead, activeBranch string, heads []clou
 		if at <= since {
 			continue
 		}
+		// One somebody went back to is in the past of every save made since.
+		// What carries on from going back to it has the name it was announced
+		// under then (GoBackTo).
+		ours := rec.Snapshot
+		if rec.PutBack {
+			ours = announcedAs(rec)
+		}
 		follows := false
-		if rec.Snapshot != "" {
+		if ours != "" {
 			for _, id := range h.Chain {
-				if id == rec.Snapshot {
+				if id == ours {
 					follows = true
 					break
 				}
@@ -425,7 +580,7 @@ func (d *Daemon) verifyWebDAVHeadBootstrap(game store.Game, rec store.CloudHead,
 	}
 	snap, err := d.Store.GetSnapshot(rec.Snapshot)
 	if err != nil || snap.GameID != game.ID || snap.BranchName != game.ActiveBranch ||
-		rec.File != cloudSnapshotName(game.ID, snap.BranchName, snap.ID) {
+		rec.File != cloudSnapshotName(game.ID, snap.BranchName, announcedAs(rec)) {
 		d.Log.Log("warn", "cloud: cannot verify the unpublished WebDAV snapshot's local source")
 		return false
 	}
@@ -513,6 +668,7 @@ func (d *Daemon) CheckCloud() {
 		return
 	}
 	var offers []CloudOffer
+	again := false
 	for _, game := range games {
 		d.pruneOwnHeads(ownHeads[game.ID])
 		rec, err := d.cloudHeadFor(game)
@@ -539,7 +695,7 @@ func (d *Daemon) CheckCloud() {
 		// Announce this device's save if the cloud does not know it yet: a
 		// device upgraded from a version without heads, or an announcement
 		// that failed.
-		if rec.Snapshot != "" && rec.Published != rec.Snapshot && fileFor(rec.Snapshot) != "" {
+		if id := announcedAs(rec); rec.Snapshot != "" && rec.Published != id && fileFor(id) != "" {
 			// WebDAV cannot equate a listed filename with verified bytes.
 			if cfg.Provider != "webdav" || d.verifyWebDAVHeadBootstrap(game, rec, cfg.URL) {
 				_ = d.publishHead(game.ID)
@@ -570,16 +726,52 @@ func (d *Daemon) CheckCloud() {
 		// being set up, the case the cloud is best at, and it is filled
 		// without asking. One that held files and is empty now is a deletion
 		// somebody made, and that is still asked about.
+		//
+		// Nor is one being played, whether or not its files are open this
+		// moment: a direct sync waits for the session to end, and so does this
+		// (syncengine/playing.go). Replaced under a running game, the save is
+		// written over again from what the game still has in memory — and that
+		// one would be recorded as carrying on from the save it just lost.
+		if d.P2P.Sync.PlayingHere(game.ID) {
+			continue // not now, and not a question either
+		}
+		// Nor one with a file open, or one a sync wrote a moment ago: that is
+		// not recorded yet, and a save just taken from another device was asked
+		// about as progress made here. A question already asked stays: any
+		// program that had a file open for a moment took it back, to be asked
+		// again later.
+		//
+		// Asked first, and what is recorded read after it, not taken from the
+		// list of games: that was read before all the downloads above, and a
+		// save recorded since read as changed here. Nor one that has moved on
+		// from rec during them: what was chosen was chosen for the save before.
+		settling := d.Watcher.Settling(game.ID)
+		if now, err := d.Store.GetGame(game.ID); err == nil {
+			game.LastManifestHash = now.LastManifestHash
+		}
 		state := d.saveStateOf(game)
-		if state == saveInUse {
-			continue // the game is running; not now, and not a question either
+		if now, _, err := d.Store.GetCloudHead(game.ID); err != nil || now.Snapshot != rec.Snapshot {
+			settling = true
+		}
+		if settling || state == saveInUse {
+			if asked, ok := d.findCloudOffer(game.ID, cand.head.Snapshot); ok {
+				offers = append(offers, asked)
+			}
+			again = again || settling
+			continue
 		}
 		follows := cand.follows
 		if !follows && d.neverHeldFiles(game) {
 			follows, state = true, saveUnchanged
 		}
 		if follows && state == saveUnchanged && settings.CloudAutoPull && game.AutoSync {
-			err := d.pullFromCloud(game, cand.file, cand.head.DeviceName)
+			err := d.pullFromCloud(game, cand.file, cand.head.DeviceName, cand.head.Chain, func() error {
+				return d.stillAsDecided(game, rec, cand.follows)
+			})
+			if errors.Is(err, errSaveMoved) {
+				again = true
+				continue
+			}
 			if err == nil {
 				if d.OnCloudPulled != nil {
 					d.OnCloudPulled(CloudPulled{GameID: game.ID, GameName: game.Name,
@@ -605,9 +797,49 @@ func (d *Daemon) CheckCloud() {
 			SavedAt:    cand.head.SavedAt,
 			Provider:   cfg.Provider,
 			Diverged:   diverged,
+			chain:      cand.head.Chain,
 		})
 	}
 	d.setCloudOffers(offers)
+	if again {
+		d.checkCloudAgain()
+	}
+}
+
+// stillAsDecided returns errSaveMoved unless the game's save is as it was when
+// a newer one was chosen to replace it: the one rec describes and unchanged,
+// or, where the newer one does not carry on from it, still no save at all.
+// Downloading takes as long as it takes, and the save can move meanwhile.
+func (d *Daemon) stillAsDecided(was store.Game, rec store.CloudHead, follows bool) error {
+	now, _, err := d.Store.GetCloudHead(was.ID)
+	if err != nil || now.Snapshot != rec.Snapshot {
+		return errSaveMoved
+	}
+	game, err := d.Store.GetGame(was.ID)
+	if err != nil || game.ActiveBranch != was.ActiveBranch || d.P2P.Sync.PlayingHere(was.ID) {
+		return errSaveMoved
+	}
+	if follows && d.saveStateOf(game) == saveUnchanged || !follows && d.neverHeldFiles(game) {
+		return nil
+	}
+	return errSaveMoved
+}
+
+// checkCloudAgain checks once more shortly, for a game that was being synced
+// or had just changed when its save was about to be taken.
+func (d *Daemon) checkCloudAgain() {
+	if !d.cloudRd.recheck.CompareAndSwap(false, true) {
+		return
+	}
+	d.P2P.GoSync(func(ctx context.Context) {
+		select {
+		case <-ctx.Done():
+			d.cloudRd.recheck.Store(false)
+		case <-time.After(cloudRecheckDelay):
+			d.cloudRd.recheck.Store(false)
+			d.CheckCloud()
+		}
+	})
 }
 
 // readHead fetches a head, from the cache when it has been read before.
@@ -650,8 +882,15 @@ func (d *Daemon) pruneOwnHeads(files []cloud.CloudFile) {
 
 // pullFromCloud puts another device's cloud snapshot in place as this
 // device's save. The save it replaces is kept first, as every restore keeps
-// it.
-func (d *Daemon) pullFromCloud(game store.Game, fileName, deviceName string) error {
+// it. chain is what that device said the save carries on from.
+//
+// still is asked once the save is downloaded and nothing else can change the
+// one here, just before it is replaced. A device waking up starts syncing with
+// its peers and reading the cloud at the same moment. A save a peer sent while
+// this one was on its way down is newer, and restoring over it would not only
+// put it back here: the next sync would take that for a change made here, and
+// send it to the peer.
+func (d *Daemon) pullFromCloud(game store.Game, fileName, deviceName string, chain []string, still func() error) error {
 	_, branch, snapID, ok := snapshot.ParseExportEntryName(fileName)
 	if !ok {
 		return fmt.Errorf("%q is not a snapshot", fileName)
@@ -664,28 +903,63 @@ func (d *Daemon) pullFromCloud(game store.Game, fileName, deviceName string) err
 	if err := os.MkdirAll(destDir, 0o777); err != nil {
 		return err
 	}
-	destPath := filepath.Join(destDir, snapID+".zip")
-	if err := d.Cloud.Download(fileName, destPath); err != nil {
+	// Beside where it goes, under a name the sweep of unfinished archives
+	// knows (Manager.RemoveStaleStaging): a sync can be writing that very
+	// snapshot, taken from the device that made it.
+	staging := filepath.Join(destDir, ".import-cloud-"+snapID+".tmp")
+	defer os.Remove(staging)
+	if err := d.Cloud.Download(fileName, staging); err != nil {
 		return err
 	}
-	info, err := os.Stat(destPath)
+	info, err := os.Stat(staging)
 	if err != nil {
 		return err
 	}
-	if err := d.EnsureImportedSnapshot(game.ID, branch, snapID, destPath, info.Size()); err != nil {
+
+	for end := time.Now().Add(cloudPullWait); d.P2P.Sync.SyncBusy(game.ID) && time.Now().Before(end); {
+		time.Sleep(50 * time.Millisecond)
+	}
+	// A sync that starts from here on waits before reading the save, so one
+	// not running now cannot act on it until this is done (syncengine/settle.go).
+	done := d.P2P.Sync.Writing(game.ID)
+	defer done()
+	if d.P2P.Sync.SyncBusy(game.ID) {
+		return errSaveMoved
+	}
+	if err := still(); err != nil {
 		return err
+	}
+
+	destPath := filepath.Join(destDir, snapID+".zip")
+	_, err = d.Store.GetSnapshot(snapID)
+	imported := err != nil
+	if imported {
+		if err := os.Rename(staging, destPath); err != nil {
+			return err
+		}
+		if err := d.EnsureImportedSnapshot(game.ID, branch, snapID, destPath, info.Size()); err != nil {
+			return err
+		}
+		d.recordImportedFiles(snapID, destPath)
 	}
 	// Another device's save: the files this device keeps for itself stay
-	// its own. See Manager.RestoreKeeping.
-	if _, err := d.Snapshots.RestoreKeeping(game.ID, snapID, ignore.Parse(d.IgnoreText(game))); err != nil {
+	// its own, as in every restore (snapshot.Keep).
+	if _, err := d.Snapshots.Restore(game.ID, snapID); err != nil {
+		// Not kept as one of this device's own: a save it already holds is not
+		// offered again, and this one never got here.
+		if imported {
+			_, _ = d.Snapshots.DeleteSnapshot(game.ID, snapID)
+		}
 		return err
 	}
+	d.noteTakenFromCloud(game.ID, snapID, chain, nil)
 	// What is on disk now is that snapshot, so record it as the baseline.
 	// Otherwise the watcher sees the restore as the game writing new data,
 	// snapshots it again, and the copy goes back up as if it were new.
 	if hash, err := d.currentContentHash(game); err == nil {
 		_ = d.Store.SetLastManifestHash(game.ID, hash)
 	}
+	done()
 	d.Log.Log("success", fmt.Sprintf("cloud: brought %s's save for %q here", deviceName, game.Name))
 	d.P2P.Sync.RecordActivity(store.ActivityEvent{GameID: game.ID, Kind: store.ActivityCloudPulled, Device: deviceName})
 	if d.OnGameChanged != nil {
@@ -709,7 +983,24 @@ func (d *Daemon) AcceptCloudOffer(gameID, snapshotID string) error {
 	if watcher.AnyFileLocked(game.SavePath) {
 		return fmt.Errorf("%s has its save files open — close the game, then try again", game.Name)
 	}
-	if err := d.pullFromCloud(game, offer.FileName, offer.DeviceName); err != nil {
+	if d.P2P.Sync.PlayingHere(gameID) {
+		return fmt.Errorf("%s is being played — close the game, then try again", game.Name)
+	}
+	err = d.pullFromCloud(game, offer.FileName, offer.DeviceName, offer.chain, func() error {
+		// Synced here from that device since it was offered, or one made from
+		// it was: there is nothing in it this save does not carry on from.
+		if rec, _, err := d.Store.GetCloudHead(gameID); err == nil && rec.CarriesOnFrom(snapshotID) {
+			return ErrCloudOfferGone
+		}
+		if d.P2P.Sync.PlayingHere(gameID) {
+			return errSaveMoved // started while it was on its way down
+		}
+		return nil
+	})
+	if errors.Is(err, ErrCloudOfferGone) {
+		d.dropCloudOffers(gameID)
+	}
+	if err != nil {
 		return err
 	}
 	d.dropCloudOffers(gameID)

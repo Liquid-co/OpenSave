@@ -128,12 +128,27 @@ func compactable(zipPath string) bool {
 }
 
 // reading counts who has a snapshot's zip open through OpenArchive, so
-// compaction never removes a zip something is part-way through reading.
+// compaction never removes a zip something is part-way through reading, and a
+// clean-up (dropped) removes it once they are done: restoring a file from the
+// oldest snapshot makes a safety copy first, which can be one too many.
 // Counted, not locked: nothing waits on anything, so nothing can deadlock.
 var reading = struct {
 	sync.Mutex
-	n map[string]int
-}{n: map[string]int{}}
+	n       map[string]int
+	dropped map[string]bool
+}{n: map[string]int{}, dropped: map[string]bool{}}
+
+// dropUnlessRead removes a zip whose snapshot is gone, now or when nobody
+// reads it any more. It reports whether it is gone or will be.
+func dropUnlessRead(zipPath string) bool {
+	reading.Lock()
+	defer reading.Unlock()
+	if reading.n[zipPath] > 0 {
+		reading.dropped[zipPath] = true
+		return true
+	}
+	return os.Remove(zipPath) == nil
+}
 
 // OpenArchive gives a snapshot's archive as a zip file to read, whether it
 // is kept whole or has been compacted; done must be called once finished
@@ -157,6 +172,10 @@ func OpenArchiveProgress(zipPath string, progress Progress) (path string, done f
 				defer reading.Unlock()
 				if reading.n[zipPath]--; reading.n[zipPath] <= 0 {
 					delete(reading.n, zipPath)
+					if reading.dropped[zipPath] {
+						delete(reading.dropped, zipPath)
+						os.Remove(zipPath)
+					}
 				}
 			})
 		}, nil
@@ -782,7 +801,7 @@ func (m *Manager) dropArchives(snaps []store.Snapshot) (freed int64) {
 			continue
 		}
 		for _, p := range []string{s.ZipPath, manifestPath(s.ZipPath), restPath(s.ZipPath)} {
-			if info, err := os.Stat(p); err == nil && os.Remove(p) == nil {
+			if info, err := os.Stat(p); err == nil && dropUnlessRead(p) {
 				freed += info.Size()
 				if p != s.ZipPath && compactable(s.ZipPath) {
 					roots[storeRoot(s.ZipPath)] = true

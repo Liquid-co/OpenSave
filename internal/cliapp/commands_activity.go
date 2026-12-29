@@ -187,12 +187,29 @@ func activityLine(it daemon.ActivityItem) string {
 			}
 		}
 		return "Put back a snapshot"
+	case "undone":
+		return "Put the save back as it was: OpenSave was closed while it was replacing it"
 	case "cloud-pulled":
 		return fmt.Sprintf("Brought %s's newer save from the cloud", it.Device)
 	case "emptied":
-		return warnText("Every save file was deleted here")
+		return warnText("Every save file was deleted here" + where)
 	case "conflict":
 		return warnText(fmt.Sprintf("Changed here and on %s at once", it.Device))
+	case "auto-sync-off":
+		if it.Device == "" {
+			return "Automatic sync turned off"
+		}
+		return fmt.Sprintf("%s turned automatic sync off", it.Device)
+	case "auto-sync-on":
+		if it.Device == "" {
+			return "Automatic sync turned back on"
+		}
+		return fmt.Sprintf("%s turned automatic sync back on", it.Device)
+	case "sync-list":
+		if it.Device == "" {
+			return "You changed which files sync"
+		}
+		return fmt.Sprintf("%s changed which files sync", it.Device)
 	case "played":
 		if it.DurationMs > 0 {
 			return "Played for " + playLength(it.DurationMs)
