@@ -24,33 +24,34 @@ import (
 //
 // state is the value sent with the authorization request, which the provider
 // sends back with the code. The callback listener answers anything on this
-// machine — a web page can send a browser to http://localhost/callback with a
+// machine — a web page can send a browser to the listener's address with a
 // code of its own — so a code is used only when it comes back with this
 // sign-in's state: otherwise this device could finish signing in to someone
 // else's cloud account, and upload its saves there.
 var pendingPKCE = struct {
 	sync.Mutex
-	provider string
-	verifier string
-	state    string
+	provider    string
+	verifier    string
+	state       string
+	redirectURI string // where this sign-in's browser was told to come back to
 }{}
 
 // takePendingSignIn hands over the pending sign-in when state is the one it
 // was started with, and uses it up; otherwise it leaves it as it is and
 // returns ok false. A bare code typed in by hand carries no state: anyState
 // accepts that.
-func takePendingSignIn(state string, anyState bool) (provider, verifier string, ok bool) {
+func takePendingSignIn(state string, anyState bool) (provider, verifier, redirectURI string, ok bool) {
 	pendingPKCE.Lock()
 	defer pendingPKCE.Unlock()
 	if pendingPKCE.provider == "" {
-		return "", "", false
+		return "", "", "", false
 	}
 	if !(anyState && state == "") && subtle.ConstantTimeCompare([]byte(state), []byte(pendingPKCE.state)) != 1 {
-		return "", "", false
+		return "", "", "", false
 	}
-	provider, verifier = pendingPKCE.provider, pendingPKCE.verifier
-	pendingPKCE.provider, pendingPKCE.verifier, pendingPKCE.state = "", "", ""
-	return provider, verifier, true
+	provider, verifier, redirectURI = pendingPKCE.provider, pendingPKCE.verifier, pendingPKCE.redirectURI
+	pendingPKCE.provider, pendingPKCE.verifier, pendingPKCE.state, pendingPKCE.redirectURI = "", "", "", ""
+	return provider, verifier, redirectURI, true
 }
 
 func (s *Server) cloudRoutes(r chi.Router) {
@@ -206,7 +207,23 @@ func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
 
 	verifier, challenge := cloud.GeneratePKCE()
 	state := cloud.GenerateState()
-	authURL, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge, state)
+	// Asked before anything listens or is replaced, so a provider that can't
+	// be signed in to leaves a sign-in already under way alone.
+	if _, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge, state, cloud.DefaultRedirectURI); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	builtIn, err := s.Daemon.Cloud.UsesBuiltInApp(body.Provider)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Catch the browser's return if we can: sign-in then completes with no
+	// copy/paste. Otherwise the UI falls back to pasting the code. The address
+	// is part of the link, so this comes first.
+	redirectURI, auto := s.startAuthCallback(builtIn)
+	authURL, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge, state, redirectURI)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -216,12 +233,8 @@ func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
 	pendingPKCE.provider = body.Provider
 	pendingPKCE.verifier = verifier
 	pendingPKCE.state = state
+	pendingPKCE.redirectURI = redirectURI
 	pendingPKCE.Unlock()
-
-	// Try to catch the redirect automatically (the registered redirect URI
-	// is http://localhost/callback). When this works, sign-in completes
-	// with no copy/paste; otherwise the UI falls back to manual code entry.
-	auto := s.startAuthCallback()
 
 	writeJSON(w, http.StatusOK, map[string]any{"authUrl": authURL, "autoCallback": auto})
 }
@@ -249,7 +262,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	// this sign-in — it may be one a web page made up and sent the browser to,
 	// which is what is in front of someone whose browser could not reach
 	// OpenSave (GitHub #39).
-	provider, verifier, ok := takePendingSignIn(state, !fromAddress)
+	provider, verifier, redirectURI, ok := takePendingSignIn(state, !fromAddress)
 	if !ok {
 		if signInPending() {
 			if state == "" {
@@ -263,7 +276,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.Daemon.Cloud.ExchangeAuthCode(provider, body.Code, verifier); err != nil {
+	if err := s.Daemon.Cloud.ExchangeAuthCode(provider, body.Code, verifier, redirectURI); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -615,7 +628,7 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 
 // pastedAuthCode is the authorization code in what was pasted: the code
 // itself, or the whole address the browser landed on after signing in
-// (http://localhost/callback?code=…), which is what is in front of someone
+// (http://localhost:1234/callback?code=…), which is what is in front of someone
 // whose browser could not reach OpenSave there (GitHub #39).
 //
 // fromAddress says it was an address rather than a code on its own, and state

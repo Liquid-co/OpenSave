@@ -466,22 +466,23 @@ func TestPKCEAndAuthURL(t *testing.T) {
 	if state == "" || state == GenerateState() || strings.ContainsAny(state, "+/=") {
 		t.Fatalf("bad state %q: it must be fresh each time and base64url", state)
 	}
-	u, err := svc.AuthURL("dropbox", challenge, state)
+	u, err := svc.AuthURL("dropbox", challenge, state, "http://localhost:4321/callback")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(u, "dropbox.com/oauth2/authorize") ||
 		!strings.Contains(u, "code_challenge="+challenge) ||
+		!strings.Contains(u, "redirect_uri=http%3A%2F%2Flocalhost%3A4321%2Fcallback") ||
 		!strings.Contains(u, "code_challenge_method=S256") ||
 		!strings.Contains(u, "state="+state) {
 		t.Errorf("dropbox auth URL wrong: %s", u)
 	}
 
-	if _, err := svc.AuthURL("onedrive", challenge, state); err == nil {
+	if _, err := svc.AuthURL("onedrive", challenge, state, DefaultRedirectURI); err == nil {
 		t.Error("onedrive without a custom client ID must error (no built-in registration)")
 	}
 
-	u, err = svc.AuthURL("google_drive", challenge, state)
+	u, err = svc.AuthURL("google_drive", challenge, state, DefaultRedirectURI)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -495,7 +496,8 @@ func TestExchangeAuthCodePersistsTokens(t *testing.T) {
 		if err := r.ParseForm(); err != nil {
 			t.Error(err)
 		}
-		if r.Form.Get("grant_type") != "authorization_code" || r.Form.Get("code") != "the-code" {
+		if r.Form.Get("grant_type") != "authorization_code" || r.Form.Get("code") != "the-code" ||
+			r.Form.Get("redirect_uri") != "http://localhost:4321/callback" {
 			t.Errorf("unexpected token form: %v", r.Form)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -516,7 +518,7 @@ func TestExchangeAuthCodePersistsTokens(t *testing.T) {
 	svc.Endpoints.DropboxToken = token.URL
 	svc.Endpoints.DropboxAPI = profile.URL
 
-	if err := svc.ExchangeAuthCode("dropbox", "the-code", "the-verifier"); err != nil {
+	if err := svc.ExchangeAuthCode("dropbox", "the-code", "the-verifier", "http://localhost:4321/callback"); err != nil {
 		t.Fatalf("ExchangeAuthCode: %v", err)
 	}
 

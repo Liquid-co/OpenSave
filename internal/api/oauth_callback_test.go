@@ -15,9 +15,9 @@ import (
 // GitHub #39: signing in to a cloud provider, the browser came back to
 // http://localhost/callback and found nothing listening.
 
-// startSignIn starts a Dropbox sign-in and returns the state its
-// authorization request carries, which the provider would send back.
-func startSignIn(t *testing.T, ts *testServer) string {
+// startSignIn starts a Dropbox sign-in. back is the address the provider would
+// send the browser to, and state what it would send back with the code.
+func startSignIn(t *testing.T, ts *testServer) (back, state string) {
 	t.Helper()
 	resp, raw := ts.do(t, http.MethodPost, "/api/auth/start", map[string]string{"provider": "dropbox"})
 	if resp.StatusCode != http.StatusOK {
@@ -26,21 +26,31 @@ func startSignIn(t *testing.T, ts *testServer) string {
 	var auto bool
 	_ = json.Unmarshal(raw["autoCallback"], &auto)
 	if !auto {
-		t.Skip("port 80 cannot be used here (on Linux it needs root): the listener is not tested")
+		t.Fatal("nothing is listening for the browser to come back")
 	}
-	var authURL string
-	_ = json.Unmarshal(raw["authUrl"], &authURL)
-	u, err := url.Parse(authURL)
-	if err != nil || u.Query().Get("state") == "" {
-		t.Fatalf("the authorization request carries no state: %q", authURL)
+	back, state = paramOf(t, raw["authUrl"], "redirect_uri"), paramOf(t, raw["authUrl"], "state")
+	if state == "" {
+		t.Fatal("the authorization request carries no state")
 	}
-	return u.Query().Get("state")
+	return back, state
 }
 
-func getCallback(t *testing.T, query string) (int, string, error) {
+// paramOf is a parameter of the link the browser is sent to the provider with.
+func paramOf(t *testing.T, authURL json.RawMessage, name string) string {
+	t.Helper()
+	var link string
+	_ = json.Unmarshal(authURL, &link)
+	u, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Query().Get(name)
+}
+
+func getCallback(t *testing.T, address, query string) (int, string, error) {
 	t.Helper()
 	client := &http.Client{Timeout: 3 * time.Second}
-	r, err := client.Get("http://127.0.0.1/callback" + query)
+	r, err := client.Get(address + query)
 	if err != nil {
 		return 0, "", err
 	}
@@ -82,14 +92,14 @@ func TestSignIn_AnOldAttemptsTimerLeavesTheNewListener(t *testing.T) {
 
 	startSignIn(t, ts)                 // abandoned
 	time.Sleep(400 * time.Millisecond) // and tried again
-	startSignIn(t, ts)
+	back, _ := startSignIn(t, ts)
 	time.Sleep(400 * time.Millisecond) // the first attempt's timer has fired
 
-	if _, _, err := getCallback(t, ""); err != nil {
+	if _, _, err := getCallback(t, back, ""); err != nil {
 		t.Fatalf("the new attempt's listener was closed by the old attempt's timer: %v", err)
 	}
 	time.Sleep(500 * time.Millisecond) // and its own timer has fired
-	if _, _, err := getCallback(t, ""); err == nil {
+	if _, _, err := getCallback(t, back, ""); err == nil {
 		t.Error("the listener was still up after its own timeout")
 	}
 }
@@ -100,20 +110,20 @@ func TestSignIn_AStrayRequestUsesNothingUp(t *testing.T) {
 	t.Cleanup(func() { activeAuthListener.stop() })
 	ts := startTestServer(t)
 	exchanges := refusingTokenEndpoint(t, ts)
-	state := startSignIn(t, ts)
+	back, state := startSignIn(t, ts)
 
-	if _, _, err := getCallback(t, ""); err != nil {
+	if _, _, err := getCallback(t, back, ""); err != nil {
 		t.Fatal(err)
 	}
 	if pending() == "" {
 		t.Error("a request with no code used up the pending sign-in")
 	}
-	if _, _, err := getCallback(t, "?code=not-a-real-code&state="+url.QueryEscape(state)); err != nil {
+	if _, _, err := getCallback(t, back, "?code=not-a-real-code&state="+url.QueryEscape(state)); err != nil {
 		t.Errorf("the listener closed after a stray request: %v", err)
 	}
 	// A failed exchange uses the flow up, but leaves the listener: it closes
 	// on success or at its timeout.
-	if _, _, err := getCallback(t, "?code=again&state="+url.QueryEscape(state)); err != nil {
+	if _, _, err := getCallback(t, back, "?code=again&state="+url.QueryEscape(state)); err != nil {
 		t.Errorf("the listener closed after a failed exchange: %v", err)
 	}
 	if n := exchanges.Load(); n != 1 {
@@ -130,10 +140,10 @@ func TestSignIn_ACodeWithoutThisSignInsStateIsIgnored(t *testing.T) {
 	t.Cleanup(func() { activeAuthListener.stop() })
 	ts := startTestServer(t)
 	exchanges := refusingTokenEndpoint(t, ts)
-	state := startSignIn(t, ts)
+	back, state := startSignIn(t, ts)
 
 	for _, query := range []string{"?code=theirs", "?code=theirs&state=guessed", "?error=access_denied&state=guessed"} {
-		_, body, err := getCallback(t, query)
+		_, body, err := getCallback(t, back, query)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,7 +157,7 @@ func TestSignIn_ACodeWithoutThisSignInsStateIsIgnored(t *testing.T) {
 	if pending() == "" {
 		t.Fatal("a code from another sign-in used up the real one")
 	}
-	if _, _, err := getCallback(t, "?code=real&state="+url.QueryEscape(state)); err != nil {
+	if _, _, err := getCallback(t, back, "?code=real&state="+url.QueryEscape(state)); err != nil {
 		t.Fatal(err)
 	}
 	if n := exchanges.Load(); n != 1 {
@@ -161,10 +171,10 @@ func TestSignIn_APastedAddressFromAnotherSignInIsRefused(t *testing.T) {
 	t.Cleanup(func() { activeAuthListener.stop() })
 	ts := startTestServer(t)
 	exchanges := refusingTokenEndpoint(t, ts)
-	state := startSignIn(t, ts)
+	back, state := startSignIn(t, ts)
 
 	resp, _ := ts.do(t, http.MethodPost, "/api/auth/callback",
-		map[string]string{"code": "http://localhost/callback?code=theirs&state=guessed"})
+		map[string]string{"code": back + "?code=theirs&state=guessed"})
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("a pasted address with another state: %d, want 400", resp.StatusCode)
 	}
@@ -172,7 +182,7 @@ func TestSignIn_APastedAddressFromAnotherSignInIsRefused(t *testing.T) {
 		t.Fatalf("it was exchanged (%d) or used up the sign-in", n)
 	}
 	ts.do(t, http.MethodPost, "/api/auth/callback",
-		map[string]string{"code": "http://localhost/callback?code=real&state=" + url.QueryEscape(state)})
+		map[string]string{"code": back + "?code=real&state=" + url.QueryEscape(state)})
 	if n := exchanges.Load(); n != 1 {
 		t.Errorf("the address with this sign-in's state was not exchanged (%d)", n)
 	}
@@ -208,14 +218,73 @@ func TestSignIn_APastedAddressWithoutStateIsRefused(t *testing.T) {
 func TestSignIn_ThePageEscapesWhatTheAddressSays(t *testing.T) {
 	t.Cleanup(func() { activeAuthListener.stop() })
 	ts := startTestServer(t)
-	startSignIn(t, ts)
+	back, state := startSignIn(t, ts)
 
-	_, body, err := getCallback(t, "?error=%3Cscript%3Ealert(1)%3C%2Fscript%3E")
+	_, body, err := getCallback(t, back, "?error=%3Cscript%3Ealert(1)%3C%2Fscript%3E&state="+url.QueryEscape(state))
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(body, "&lt;script&gt;") {
+		t.Errorf("the page does not show the error it was given: %s", body)
+	}
 	if strings.Contains(body, "<script>") {
 		t.Error("the provider's error text was written into the page as markup")
+	}
+}
+
+// Port 80 is not needed with the built-in apps, so sign-in works where it
+// can't be had: on Linux without root, or with another program on it. The
+// provider is asked to come back to the port in use, and the token request
+// names the same address, as providers check.
+func TestSignIn_TheBuiltInAppsUseAnyFreePort(t *testing.T) {
+	t.Cleanup(func() { activeAuthListener.stop() })
+	ts := startTestServer(t)
+	var sent atomic.Value
+	token := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent.Store(r.FormValue("redirect_uri"))
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	t.Cleanup(token.Close)
+	ts.daemon.Cloud.Endpoints.DropboxToken = token.URL
+
+	back, state := startSignIn(t, ts)
+	u, err := url.Parse(back)
+	if err != nil || u.Hostname() != "localhost" || u.Path != "/callback" || u.Port() == "" || u.Port() == "80" {
+		t.Fatalf("the browser is sent back to %q, want http://localhost:<free port>/callback", back)
+	}
+	if _, _, err := getCallback(t, back, "?code=x&state="+url.QueryEscape(state)); err != nil {
+		t.Fatal(err)
+	}
+	if got := sent.Load(); got != back {
+		t.Errorf("the token request named %v, want %q", got, back)
+	}
+	// Pasted by hand, the same address goes with it.
+	back, state = startSignIn(t, ts)
+	ts.do(t, http.MethodPost, "/api/auth/callback", map[string]string{"code": back + "?code=y&state=" + url.QueryEscape(state)})
+	if got := sent.Load(); got != back {
+		t.Errorf("with a pasted address the token request named %v, want %q", got, back)
+	}
+}
+
+// Someone's own app is registered with http://localhost/callback, and its
+// provider may accept no other address.
+func TestSignIn_AnOwnAppKeepsItsRegisteredAddress(t *testing.T) {
+	t.Cleanup(func() { activeAuthListener.stop() })
+	ts := startTestServer(t)
+	cfg, err := ts.daemon.Store.GetCloudConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.CustomClientIDs = map[string]string{"dropbox": "their-own-app"}
+	if err := ts.daemon.Store.UpdateCloudConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	resp, raw := ts.do(t, http.MethodPost, "/api/auth/start", map[string]string{"provider": "dropbox"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("auth/start: %d", resp.StatusCode)
+	}
+	if got := paramOf(t, raw["authUrl"], "redirect_uri"); got != "http://localhost/callback" {
+		t.Errorf("the browser is sent back to %q, want http://localhost/callback", got)
 	}
 }
 
@@ -230,8 +299,9 @@ func TestPastedAuthCode(t *testing.T) {
 		"4/0AXlqoi41_wLN4":    "4/0AXlqoi41_wLN4",
 		"  4/0AXlqoi41_wLN4 ": "4/0AXlqoi41_wLN4",
 		"http://localhost/callback?iss=https://accounts.google.com&code=4/0AXlqoi41_wLN4&scope=email%20openid&authuser=1": "4/0AXlqoi41_wLN4",
-		"localhost/callback?code=abc123&state=x":   "abc123",
-		"code=abc123":                              "abc123",
+		"localhost/callback?code=abc123&state=x":      "abc123",
+		"http://localhost:53211/callback?code=abc123": "abc123",
+		"code=abc123": "abc123",
 		"http://localhost/callback?code=a%2Fb#top": "a/b",
 	} {
 		got, _, _, err := pastedAuthCode(pasted)

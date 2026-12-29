@@ -2,20 +2,27 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"net"
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/opensave/opensave/internal/cloud"
 )
 
-// The OAuth apps are registered with redirect URI http://localhost/callback.
-// The original Electron app intercepted that navigation inside its popup
-// window; Wails has no popup, so instead we briefly bind localhost:80 and
-// catch the redirect ourselves, completing sign-in with zero copy/paste.
-// If port 80 can't be bound (IIS, Skype, a Linux system, …) the UI asks for
-// the code, or the whole address the browser landed on, to be pasted.
+// Signing in happens in the user's browser, and the provider sends it back to
+// http://localhost/callback. We listen there for a few minutes and catch it,
+// completing sign-in with zero copy/paste.
+//
+// With the built-in OAuth apps that is on any free port. It used to be port 80
+// always, which on Linux only root may listen on, so there nobody's browser
+// ever got back to OpenSave (GitHub #39). Someone's own OAuth app is registered
+// with http://localhost/callback, and may accept nothing else, so it still
+// uses port 80. If that can't be bound the UI asks for the code, or the whole
+// address the browser landed on, to be pasted.
 
 // authCallbackTimeout is how long the listener waits for the redirect. A
 // variable so a test can shorten it.
@@ -36,32 +43,76 @@ type authListener struct {
 
 var activeAuthListener = &authListener{}
 
-// startAuthCallback binds localhost:80 (v4 and v6 loopback) and completes
-// the pending PKCE flow when the provider redirects back. Returns false if
-// no loopback listener could be bound.
-func (s *Server) startAuthCallback() bool {
+// listenLoopback listens on localhost, v4 and v6, on one port. Port "0" means
+// any port free on both. No v6 is fine: a browser then tries v4.
+func listenLoopback(port string) ([]net.Listener, error) {
+	if port != "0" {
+		var lns []net.Listener
+		var errs []error
+		for _, host := range []string{"127.0.0.1", "::1"} {
+			ln, err := net.Listen("tcp", net.JoinHostPort(host, port))
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			lns = append(lns, ln)
+		}
+		if len(lns) == 0 {
+			return nil, errors.Join(errs...)
+		}
+		return lns, nil
+	}
+	for try := 0; ; try++ {
+		v4, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return nil, err
+		}
+		_, free, _ := net.SplitHostPort(v4.Addr().String())
+		v6, err := net.Listen("tcp", net.JoinHostPort("::1", free))
+		if err == nil {
+			return []net.Listener{v4, v6}, nil
+		}
+		// Another program may have this port on v6, and a browser that tries
+		// v6 first would reach that instead: look for another port. Where v6
+		// is off altogether, every port fails, and v4 is enough.
+		if try == 4 {
+			return []net.Listener{v4}, nil
+		}
+		v4.Close()
+	}
+}
+
+// startAuthCallback listens on localhost and completes the pending PKCE flow
+// when the provider redirects back: on any free port if anyPort, else on port
+// 80. It returns the address for the provider to send the browser to, and
+// whether anything is listening there.
+func (s *Server) startAuthCallback(anyPort bool) (redirectURI string, listening bool) {
 	// A fresh sign-in supersedes any listener from a previous attempt.
 	activeAuthListener.stop()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/callback", s.handleBrowserCallback)
 
+	port := "80"
+	if anyPort {
+		port = "0"
+	}
+	lns, err := listenLoopback(port)
+	if err != nil {
+		s.Daemon.Log.Log("info", fmt.Sprintf("cloud sign-in: could not listen for the browser's return (%v) — "+
+			"paste the code, or the whole address the browser lands on, into OpenSave instead", err))
+		return cloud.DefaultRedirectURI, false
+	}
+	redirectURI = cloud.DefaultRedirectURI
+	if anyPort {
+		_, free, _ := net.SplitHostPort(lns[0].Addr().String())
+		redirectURI = "http://localhost:" + free + "/callback"
+	}
 	var servers []*http.Server
-	var failures []string
-	for _, addr := range []string{"127.0.0.1:80", "[::1]:80"} {
-		ln, err := net.Listen("tcp", addr)
-		if err != nil {
-			failures = append(failures, err.Error())
-			continue
-		}
+	for _, ln := range lns {
 		srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 		go srv.Serve(ln)
 		servers = append(servers, srv)
-	}
-	if len(servers) == 0 {
-		s.Daemon.Log.Log("info", fmt.Sprintf("cloud sign-in: could not listen on port 80 to catch the browser's return (%v) — "+
-			"paste the code, or the whole address the browser lands on, into OpenSave instead", failures))
-		return false
 	}
 
 	activeAuthListener.Lock()
@@ -69,15 +120,15 @@ func (s *Server) startAuthCallback() bool {
 	gen := activeAuthListener.gen
 	activeAuthListener.servers = servers
 	activeAuthListener.Unlock()
-	s.Daemon.Log.Log("info", fmt.Sprintf("cloud sign-in: waiting on http://localhost/callback for %s", authCallbackTimeout))
+	s.Daemon.Log.Log("info", fmt.Sprintf("cloud sign-in: waiting on %s for %s", redirectURI, authCallbackTimeout))
 
-	// Don't hold port 80 forever if the user abandons the sign-in — but only
+	// Don't hold the port forever if the user abandons the sign-in — but only
 	// this attempt's listener: a newer sign-in has its own timer.
 	go func() {
 		time.Sleep(authCallbackTimeout)
 		activeAuthListener.stopIf(gen)
 	}()
-	return true
+	return redirectURI, true
 }
 
 func (l *authListener) stop() {
@@ -129,7 +180,7 @@ func (s *Server) handleBrowserCallback(w http.ResponseWriter, r *http.Request) {
 	// that sign-in's state. Anything else on this machine can send a browser
 	// here — a web page, with a code for an account of its own — and is
 	// neither used nor allowed to use up the real sign-in.
-	provider, verifier, ok := takePendingSignIn(r.URL.Query().Get("state"), false)
+	provider, verifier, redirectURI, ok := takePendingSignIn(r.URL.Query().Get("state"), false)
 	if !ok {
 		if !signInPending() {
 			writeCallbackPage(w, false, "This sign-in link has already been used or expired — start again from OpenSave.")
@@ -144,7 +195,7 @@ func (s *Server) handleBrowserCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Daemon.Log.Log("info", "cloud sign-in: the browser came back with a code; finishing sign-in")
 
-	if err := s.Daemon.Cloud.ExchangeAuthCode(provider, code, verifier); err != nil {
+	if err := s.Daemon.Cloud.ExchangeAuthCode(provider, code, verifier, redirectURI); err != nil {
 		fail(err.Error())
 		return
 	}

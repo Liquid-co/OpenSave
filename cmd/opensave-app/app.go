@@ -265,7 +265,7 @@ func (a *App) AppInfo() map[string]string {
 		"buildTime": strconv.FormatInt(version.BuildTimeMs(), 10),
 		"tagline":   "Peer-to-peer game save sync",
 		"license":   "MIT",
-		"copyright": "© 2026 Siva Prakash & OpenSave contributors",
+		"copyright": "© 2026 Siva Prakash, Omar VF & OpenSave contributors",
 		"tech":      "Go + Wails",
 	}
 }

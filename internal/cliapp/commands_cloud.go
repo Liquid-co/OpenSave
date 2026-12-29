@@ -111,7 +111,7 @@ func providerID(name string) string {
 //
 // This was described as desktop-only, and it never needed to be. The flow the
 // app uses is two daemon calls with a browser in between, and the browser does
-// not have to be on this machine: the redirect lands on http://localhost/callback,
+// not have to be on this machine: the redirect lands on http://localhost,
 // which will fail to load on a phone or another PC, but the code is sitting in
 // the address bar of that failed page. Paste it back — the whole address, whose
 // state proves it answers this sign-in — and the exchange happens
@@ -131,6 +131,13 @@ func cloudConnect(asJSON bool, args []string) int {
 		return fail(asJSON, fmt.Errorf("unknown provider %q", args[0]))
 	default:
 		return fail(asJSON, fmt.Errorf("%s does not sign in — configure it with `opensave cloud setup %s`", args[0], args[0]))
+	}
+
+	// With a code this is the second half of the flow. It must not start
+	// another sign-in first: the code belongs to the one it came from, and
+	// the provider refuses it for any other.
+	if code := flagValue(args[1:], "--code"); code != "" {
+		return cloudFinishAuth(asJSON, code)
 	}
 
 	raw, err := daemonRequest("POST", "/api/auth/start", map[string]any{"provider": provider})
@@ -153,12 +160,6 @@ func cloudConnect(asJSON bool, args []string) int {
 			"autoCallback": start.AutoCallback,
 			"next":         "open authUrl, approve, then: opensave cloud connect " + args[0] + " --code \"<the whole address the browser lands on>\"",
 		})
-	}
-
-	// A code passed up front is the second half of the flow, for anyone who
-	// already has one from a previous invocation.
-	if code := flagValue(args[1:], "--code"); code != "" {
-		return cloudFinishAuth(asJSON, code)
 	}
 
 	section("Connect " + provider)
