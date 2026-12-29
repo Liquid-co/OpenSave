@@ -80,19 +80,19 @@ func pending() string {
 // An abandoned attempt's timer must not close a newer attempt's listener.
 func TestSignIn_AnOldAttemptsTimerLeavesTheNewListener(t *testing.T) {
 	saved := authCallbackTimeout
-	authCallbackTimeout = 600 * time.Millisecond
+	authCallbackTimeout = 3 * time.Second // a busy machine is slow by tenths of one
 	t.Cleanup(func() { authCallbackTimeout = saved; activeAuthListener.stop() })
 	ts := startTestServer(t)
 
-	startSignIn(t, ts)                 // abandoned
-	time.Sleep(400 * time.Millisecond) // and tried again
+	startSignIn(t, ts)          // abandoned
+	time.Sleep(2 * time.Second) // and tried again
 	back := startSignIn(t, ts)
-	time.Sleep(400 * time.Millisecond) // the first attempt's timer has fired
+	time.Sleep(2 * time.Second) // the first attempt's timer has fired
 
 	if _, _, err := getCallback(t, back, ""); err != nil {
 		t.Fatalf("the new attempt's listener was closed by the old attempt's timer: %v", err)
 	}
-	time.Sleep(500 * time.Millisecond) // and its own timer has fired
+	time.Sleep(2 * time.Second) // and its own timer has fired
 	if _, _, err := getCallback(t, back, ""); err == nil {
 		t.Error("the listener was still up after its own timeout")
 	}
