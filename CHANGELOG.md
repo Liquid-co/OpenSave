@@ -155,6 +155,9 @@ If you need to go back, 2.5.0 still reads what 2.5.1 writes.
 - **A window filling the screen stays that way.** On Windows, closing it to
   the tray and opening it again, or starting OpenSave a second time, made it
   small.
+- **The window fits a small screen the first time too.** On Windows, on a small
+  laptop or a handheld, OpenSave opened larger than the screen, with its title
+  bar and the button to close it above the top edge.
 - **Backing up to the cloud no longer deletes your other devices' copies.**
   After sending a snapshot, a device deletes its older copies of that game past
   the number it keeps. It took every copy it did not know for one of its own,
