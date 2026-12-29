@@ -71,9 +71,8 @@
   };
   const removeColour = (hex) => appearance.update((v) => withoutCustomAccent(v, hex));
 
-  // The way back to the classic interface (cmd/opensave-app/interface.go),
-  // while this one is being tried. Offered only in the app, and only in a
-  // build that has it. The window reloads into it, so the call comes back
+  // The way back to the classic interface (cmd/opensave-app/interface.go).
+  // Offered only in the app, and only in a build that has it. The window reloads into it, so the call comes back
   // only if the switch was refused.
   let interfaces = null;
   native

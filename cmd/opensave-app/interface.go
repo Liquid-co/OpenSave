@@ -1,8 +1,8 @@
 package main
 
-// Two interfaces ship in this build: the classic one, which OpenSave has
-// shipped until now, and the new one, which anyone can try from Settings and
-// leave again the same way. Everyone starts on the classic one.
+// Two interfaces ship in this build: the new one, which everyone starts on,
+// and the classic one, which OpenSave shipped before it. Settings leads from
+// either to the other.
 //
 // They are two faces of the same app. Both talk to the same daemon, so games,
 // saves, devices and every setting kept there are the same in either; and
@@ -43,8 +43,8 @@ const (
 	interfaceClassic = "classic"
 	interfaceNew     = "new"
 	// defaultInterface is the one a new install, or one that never chose,
-	// starts on.
-	defaultInterface = interfaceClassic
+	// starts on. A choice made in Settings is kept through updates.
+	defaultInterface = interfaceNew
 	// interfaceFileName holds the interface chosen, one word, in OpenSave's
 	// folder (.opensave), beside last-version.
 	interfaceFileName = "interface"

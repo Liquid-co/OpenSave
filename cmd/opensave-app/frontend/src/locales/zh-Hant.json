@@ -923,7 +923,7 @@
   "settings.interface.title": "介面",
   "settings.interface.classic": "經典介面",
   "settings.interface.classicHint": "以前的介面，遊戲、存檔和設定都相同。你隨時可以換回來。",
-  "settings.interface.useClassic": "切換回去",
+  "settings.interface.useClassic": "使用經典介面",
   "settings.interface.failed": "無法切換：{error}",
   "settings.appearance.accent": "強調色",
   "settings.appearance.accentHint": "用於按鈕、開關和選取的項目。",
