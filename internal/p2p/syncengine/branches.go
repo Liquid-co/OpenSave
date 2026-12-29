@@ -198,3 +198,48 @@ func (e *Engine) onSameBranch(game store.Game, peer Peer, there ManifestResponse
 		e.Log("warn", fmt.Sprintf("%q: %v", game.Name, err))
 	}
 }
+
+// noteDatesSwitches remembers whether a peer says when a game came to its
+// branch, which one on 2.5.0 or older does not.
+func (e *Engine) noteDatesSwitches(peerID string, dates bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.datesSwitches == nil {
+		e.datesSwitches = map[string]bool{}
+	}
+	e.datesSwitches[peerID] = dates
+}
+
+// MistakenDeletion reports whether a peer asks for a deletion only because it
+// followed this device to another branch.
+//
+// A device that follows empties its save folder, to take the save of that
+// branch. One on 2.5.0 or older can still remember having shown these very
+// files to this device, within the last hour and before the two had agreed on
+// them. It takes that for what both hold, and its empty folder for every file
+// deleted there, and asks for them to be deleted here. The save was then gone
+// on every device, and only in the history of the branch.
+//
+// So nothing is deleted for such a peer from the save of a branch the two have
+// shared nothing of. A newer one forgets what it has shown as it switches
+// (leftBranch), and is not doubted.
+func (e *Engine) MistakenDeletion(gameID, root string, peer Peer) bool {
+	if peer.ID == "" {
+		return false
+	}
+	e.mu.Lock()
+	dates := e.datesSwitches[peer.ID]
+	e.mu.Unlock()
+	if dates {
+		return false
+	}
+	game, err := e.Store.GetGame(gameID)
+	if err != nil || e.Store.BranchSince(gameID, game.ActiveBranch) == 0 {
+		return false
+	}
+	if e.Store.GetAgreedHashForRoot(gameID, peer.ID, root) != "" {
+		return false
+	}
+	files, _, err := e.Store.GetSyncStateForRoot(gameID, peer.ID, root)
+	return err == nil && len(files) == 0
+}

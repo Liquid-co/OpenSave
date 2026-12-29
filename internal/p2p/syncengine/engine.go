@@ -229,6 +229,9 @@ type Engine struct {
 	// switches counts how often a game was switched to another branch
 	// (newfolder.go, whereSaveIs).
 	switches map[string]int
+	// datesSwitches is the peers read a manifest of since OpenSave started,
+	// and whether they say when a game came to its branch (branches.go).
+	datesSwitches map[string]bool
 
 	// TakeSaveRecord is told that the save here was found to be the one a peer
 	// describes, replacing the record of the snapshot it was (saverecord.go).

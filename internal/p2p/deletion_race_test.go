@@ -2,6 +2,7 @@ package p2p
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -35,6 +36,10 @@ import (
 type deviceA struct {
 	dir   string
 	extra map[string]string // its extra save locations, by name
+	// branch it is on, "main" when empty; since is when it came to it, which
+	// a device on 2.5.0 or older does not say.
+	branch string
+	since  *int64
 
 	mu      sync.Mutex
 	reports []sentReport // what B told it about syncs, in order
@@ -58,7 +63,7 @@ func (a *deviceA) FetchManifest(ctx context.Context, peer syncengine.Peer, gameI
 	if err != nil {
 		return syncengine.ManifestResponse{}, err
 	}
-	resp := syncengine.ManifestResponse{Manifest: m, ActiveBranch: "main", Proto: syncengine.ProtoMultiRoot}
+	resp := syncengine.ManifestResponse{Manifest: m, ActiveBranch: cmp.Or(a.branch, "main"), BranchSince: a.since, Proto: syncengine.ProtoMultiRoot}
 	if len(a.extra) > 0 {
 		resp.RootMappedMs = map[string]int64{"config": 7}
 	}

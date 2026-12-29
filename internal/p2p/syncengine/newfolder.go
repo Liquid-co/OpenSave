@@ -91,6 +91,7 @@ func (e *Engine) fetchManifest(ctx context.Context, peer Peer, gameID string, q 
 	answer.asked = asked
 	if err == nil {
 		e.TakeAutoSync(gameID, peer.ID, answer.AutoSync)
+		e.noteDatesSwitches(peer.ID, answer.BranchSince != nil)
 	}
 	return answer, err
 }

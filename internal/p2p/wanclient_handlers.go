@@ -887,7 +887,9 @@ func (w *WanClient) serveDeleteFile(route string, rawBody json.RawMessage, fromP
 	if p, err := w.engine.Store.GetPeer(fromPeerID); err == nil {
 		peer = syncengine.Peer{ID: p.ID, Name: p.Name, Address: p.Address, Port: p.Port, IsWan: p.Address == "relay"}
 	}
-	w.engine.deleteForPeer(game.ID, "", game.SavePath, body.RelPath, peer)
+	if !w.engine.deleteForPeer(game.ID, "", game.SavePath, body.RelPath, peer) {
+		return 409, map[string]string{"error": notSharedMessage}
+	}
 	return 200, map[string]any{"success": true}
 }
 

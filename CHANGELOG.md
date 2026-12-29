@@ -172,6 +172,12 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **Three or more devices come to the same save.** A question answered on one
   could be asked again by the next, and a device could wait for a save that
   another already had.
+- **A new branch keeps its save while a device is still on 2.5.0.** A device
+  on 2.5.0 or older that followed to a branch just made could take the folder
+  it had emptied for it for a save somebody deleted, and have the files deleted
+  on your other devices too, leaving the save only in the history. Nothing is
+  deleted on such a request any more. The older device can still ask about its
+  own empty folder: put the files back there, and update it.
 - **A branch you switch to stays.** With three devices, one that had not
   followed yet could bring the others back, and fill a new empty branch with
   the old save. And a branch just started empty is no longer asked about as a

@@ -1009,13 +1009,21 @@ func (e *Engine) handleDeleteFile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	peer, _ := e.requestPeer(r)
-	e.deleteForPeer(game.ID, body.Root, base, body.RelPath, peer)
+	if !e.deleteForPeer(game.ID, body.Root, base, body.RelPath, peer) {
+		jsonError(w, http.StatusConflict, notSharedMessage)
+		return
+	}
 	jsonOK(w, map[string]any{"success": true})
 }
 
 // deleteForPeer removes a file, or an empty folder, from a save location
-// because another device asked for it. An unknown peer has no ID.
-func (e *Engine) deleteForPeer(gameID, root, base, relPath string, peer syncengine.Peer) {
+// because another device asked for it. An unknown peer has no ID. It reports
+// false where the request is refused (syncengine.MistakenDeletion).
+func (e *Engine) deleteForPeer(gameID, root, base, relPath string, peer syncengine.Peer) bool {
+	if e.Sync.MistakenDeletion(gameID, root, peer) {
+		e.Log("info", fmt.Sprintf("not deleting %s, which %s asked for: it has not taken the save of this branch yet", relPath, peer.Name))
+		return false
+	}
 	// Resolved, not joined: this device's manifest advertises the agreed
 	// (composed) spelling, while the file on this disk may be stored
 	// decomposed — a macOS save. Joining the key verbatim would fail to
@@ -1028,7 +1036,7 @@ func (e *Engine) deleteForPeer(gameID, root, base, relPath string, peer syncengi
 	defer deleted()
 	info, err := os.Stat(full)
 	if err != nil {
-		return
+		return true // gone already
 	}
 	// What is removed is remembered, so a sync of this device's own that
 	// lands before the rest of the batch does not take it for a change
@@ -1041,7 +1049,7 @@ func (e *Engine) deleteForPeer(gameID, root, base, relPath string, peer syncengi
 		if kept, err := e.Store.IsContentCaptured(gameID, root, relPath, entry.Hash); err != nil || !kept {
 			if _, err := e.Snapshots.CreateBeforeReplacing(gameID, "before files were deleted for another device"); err != nil {
 				e.Log("warn", fmt.Sprintf("not deleting %s, which another device asked for: no snapshot holds it, and none could be taken: %v", relPath, err))
-				return
+				return true
 			}
 		}
 	}
@@ -1075,7 +1083,11 @@ func (e *Engine) deleteForPeer(gameID, root, base, relPath string, peer syncengi
 	if peer.ID != "" {
 		e.refreshLineageAfterDeletion(gameID, peer)
 	}
+	return true
 }
+
+// notSharedMessage answers a deletion refused as MistakenDeletion.
+const notSharedMessage = "This device was switched to another branch, whose save the two have not shared yet."
 
 // refreshLineageAfterDeletion re-reads the peer's manifest and re-records the
 // shared lineage, ratcheting the merge-base when both sides now match. Run in
