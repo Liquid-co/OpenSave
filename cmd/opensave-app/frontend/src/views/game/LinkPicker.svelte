@@ -74,18 +74,21 @@
     margin-top: 12px;
     padding: 6px 10px;
     border: 1px solid var(--border-strong);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round, 1));
     background: var(--bg);
     color: var(--text-faint);
   }
   .search input {
     flex: 1;
     min-width: 0;
+    height: auto;
+    padding: 0;
     border: none;
+    box-shadow: none;
     background: transparent;
     color: var(--text);
     font: inherit;
-    font-size: 0.86rem;
+    font-size: var(--text-md);
     outline: none;
   }
   .group-head {
@@ -95,12 +98,12 @@
     margin: 16px 0 8px;
   }
   .title {
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     color: var(--text-dim);
   }
   .note {
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .grid {
@@ -124,7 +127,7 @@
   .cover {
     position: relative;
     aspect-ratio: 2 / 3;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round, 1));
     overflow: hidden;
     background: var(--bg-hover);
     display: grid;
@@ -147,7 +150,7 @@
     object-fit: cover;
   }
   .initials {
-    font-size: 1.1rem;
+    font-size: var(--text-lg);
     font-weight: 700;
     color: var(--text-faint);
   }
@@ -164,21 +167,21 @@
     color: var(--on-accent);
   }
   .name {
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .where {
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .none {
-    font-size: 0.84rem;
+    font-size: var(--text-sm);
     color: var(--text-faint);
   }
 </style>

@@ -34,6 +34,11 @@ type Game struct {
 	SavePath     string `db:"save_path" json:"savePath"`
 	ActiveBranch string `db:"active_branch" json:"activeBranch"`
 	AutoSync     bool   `db:"auto_sync" json:"autoSync"`
+	// AutoSyncAt is when AutoSync was last chosen, on whichever device that
+	// was, in Unix milliseconds; 0 if it never was. The two change through
+	// SetAutoSync and TakeAutoSync only: UpdateGame writes neither
+	// (autosync.go).
+	AutoSyncAt int64 `db:"auto_sync_at" json:"-"`
 	// MaxSnapshots caps AUTOMATIC snapshots — the ones the watcher takes as
 	// the game saves. 0 or below keeps them all.
 	MaxSnapshots int `db:"max_snapshots" json:"maxSnapshots"`
@@ -69,15 +74,21 @@ type Game struct {
 	// who writes it and that fallback is what starts misfiring.
 	LastManifestHash string `db:"last_manifest_hash" json:"-"`
 	// SyncIgnore is the game's exclusion list, written like a .gitignore: one
-	// pattern per line, "#" for comments. It decides what SYNCS and nothing
-	// else — snapshots keep capturing every file, so a restore can never be
-	// the thing that deletes an excluded config.
+	// pattern per line, "#" for comments. It decides what syncs, and so what a
+	// restore leaves alone (with RestoreIgnore). Snapshots keep capturing
+	// every file, so a rule can never be the thing that loses one. The same on
+	// every device that syncs the game (sync_list.go).
 	SyncIgnore string `db:"sync_ignore" json:"syncIgnore"`
 	// SyncDeviceSettings syncs the files the game database names as the
 	// game's settings, which are otherwise left out of syncing
 	// (presets/devicesettings.go). Off unless the user turns it on.
-	SyncDeviceSettings bool   `db:"sync_device_settings" json:"syncDeviceSettings"`
-	CreatedAt          string `db:"created_at" json:"createdAt"`
+	SyncDeviceSettings bool `db:"sync_device_settings" json:"syncDeviceSettings"`
+	// RestoreIgnore adjusts, for restores on this device only, which files a
+	// restore leaves alone. It is read after the sync rules, so a line adds a
+	// file and a "!" line takes one away (daemon.RestoreIgnoreText). Empty:
+	// restores leave alone exactly what does not sync.
+	RestoreIgnore string `db:"restore_ignore" json:"restoreIgnore"`
+	CreatedAt     string `db:"created_at" json:"createdAt"`
 }
 
 // CreateGame inserts a new game and its default "main" branch in one
@@ -96,13 +107,27 @@ func (s *Store) CreateGameContext(ctx context.Context, g Game) error {
 	return s.createGameWithoutClaimLock(g)
 }
 
+// WithNewGameLimits gives a game that does not say how many snapshots it keeps
+// the numbers the settings have for new games, where 0 is all of them.
+func (s *Store) WithNewGameLimits(g Game) Game {
+	auto, manual := 20, 0
+	if settings, err := s.GetSettings(); err == nil {
+		auto, manual = settings.DefaultMaxSnapshots, settings.DefaultMaxManualSnapshots
+	}
+	if g.MaxSnapshots == 0 {
+		g.MaxSnapshots = auto
+	}
+	if g.MaxManualSnapshots == 0 {
+		g.MaxManualSnapshots = manual
+	}
+	return g
+}
+
 func (s *Store) createGameWithoutClaimLock(g Game) error {
 	if g.ActiveBranch == "" {
 		g.ActiveBranch = "main"
 	}
-	if g.MaxSnapshots == 0 {
-		g.MaxSnapshots = 20
-	}
+	g = s.WithNewGameLimits(g)
 
 	prepared, err := s.prepareNativePaths(g.SavePath)
 	if err != nil {
@@ -130,6 +155,9 @@ func (s *Store) createGameWithoutClaimLock(g Game) error {
 	}
 	if _, err := tx.Exec(`INSERT INTO branches (game_id, name) VALUES (?, ?)`, g.ID, g.ActiveBranch); err != nil {
 		return fmt.Errorf("insert default branch: %w", err)
+	}
+	if err := trackedAgainTx(tx, g.ID, g.SavePath); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -175,13 +203,28 @@ func (s *Store) ListGames() ([]Game, error) {
 
 // UpdateGame overwrites the mutable fields of a game (settings/patch-style
 // update — id, save_path are updatable too since the UI allows relocating
-// a tracked save folder).
+// a tracked save folder). All but AutoSync and SyncIgnore, which other devices
+// change too (autosync.go, sync_list.go).
 func (s *Store) UpdateGame(g Game) error {
 	return s.UpdateGameContext(context.Background(), g)
 }
 
 // UpdateGameContext stops waiting for ownership admission when the caller cancels.
+//
+// Given another save folder, the game starts over with its peers on what that
+// folder holds (new_folder.go).
 func (s *Store) UpdateGameContext(ctx context.Context, g Game) error {
+	return s.updateGame(ctx, g, false)
+}
+
+// UpdateGameMoved is UpdateGameContext for a game whose new save folder holds
+// the save the old one held: moved to another drive, its saves with it. What
+// it agreed with its peers is still true of it, and is kept.
+func (s *Store) UpdateGameMoved(ctx context.Context, g Game) error {
+	return s.updateGame(ctx, g, true)
+}
+
+func (s *Store) updateGame(ctx context.Context, g Game, moved bool) error {
 	// Avoid filesystem work for ordinary metadata-only updates. A concurrent
 	// relocation detected inside the transaction must fail closed instead.
 	var observedPath string
@@ -232,21 +275,25 @@ func (s *Store) UpdateGameContext(ctx context.Context, g Game) error {
 			name = :name,
 			save_path = :save_path,
 			active_branch = :active_branch,
-			auto_sync = :auto_sync,
 			max_snapshots = :max_snapshots,
 			max_manual_snapshots = :max_manual_snapshots,
 			app_id = :app_id,
 			exe_path = :exe_path,
 			cover_url = :cover_url,
 			last_manifest_hash = :last_manifest_hash,
-			sync_ignore = :sync_ignore,
-			sync_device_settings = :sync_device_settings
+			sync_device_settings = :sync_device_settings,
+			restore_ignore = :restore_ignore
 		WHERE id = :id`, g)
 	if err != nil {
 		return fmt.Errorf("update game %s: %w", g.ID, err)
 	}
 	if err := checkRowAffected(res); err != nil {
 		return err
+	}
+	if oldPath != g.SavePath && !moved {
+		if err := newFolderTx(tx, g.ID, ""); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -350,6 +397,12 @@ func (s *Store) ForgetGameSyncState(gameID string) error {
 		return err
 	}
 	defer tx.Rollback()
+	// All but when they last synced, which a game tracked again goes by
+	// (noteSyncedUntil).
+	until, err := syncedUntilTx(tx, gameID)
+	if err != nil {
+		return fmt.Errorf("when %s last synced: %w", gameID, err)
+	}
 	if _, err := tx.Exec(`DELETE FROM game_peer_sync_state WHERE game_id = ?`, gameID); err != nil {
 		return fmt.Errorf("forget sync state for %s: %w", gameID, err)
 	}
@@ -360,6 +413,21 @@ func (s *Store) ForgetGameSyncState(gameID string) error {
 	// about a save this device no longer tracks.
 	if _, err := tx.Exec(`DELETE FROM peer_notes WHERE game_id = ?`, gameID); err != nil {
 		return fmt.Errorf("forget peer notes for %s: %w", gameID, err)
+	}
+	if _, err := tx.Exec(`DELETE FROM branch_since WHERE game_id = ?`, gameID); err != nil {
+		return fmt.Errorf("forget when %s came to its branch: %w", gameID, err)
+	}
+	if _, err := tx.Exec(`DELETE FROM former_rules WHERE game_id = ?`, gameID); err != nil {
+		return fmt.Errorf("forget the former exclusions of %s: %w", gameID, err)
+	}
+	if err := forgetHeldTx(tx, gameID, "*"); err != nil {
+		return err
+	}
+	for peerID, value := range until {
+		if _, err := tx.Exec(`INSERT INTO peer_notes (game_id, peer_id, kind, value) VALUES (?, ?, ?, ?)`,
+			gameID, peerID, noteSyncedUntil, value); err != nil {
+			return fmt.Errorf("keep when %s last synced: %w", gameID, err)
+		}
 	}
 	// And when, so that the game's snapshots from before now — kept, for
 	// restoring — no longer prove to a peer that this device held its save

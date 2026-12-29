@@ -278,7 +278,7 @@ func TestBuildManifest_ExcludesAndCleansTmpFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	old := time.Now().Add(-time.Hour)
+	old := time.Now().Add(-48 * time.Hour)
 	if err := os.Chtimes(staleTmp, old, old); err != nil {
 		t.Fatal(err)
 	}

@@ -105,6 +105,29 @@ func TestEnsureDefaultSettings_CreatesRowOnceWithStableNodeID(t *testing.T) {
 	}
 }
 
+// Closing the window hides OpenSave to the tray unless someone turned that
+// off, and an update that turns it off keeps it off.
+func TestSettings_CloseToTray(t *testing.T) {
+	s := openTestStore(t)
+	if err := s.EnsureDefaultSettings("/data", "/backups"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.CloseToTray {
+		t.Fatal("a new installation quits when its window is closed; it should go on syncing in the tray")
+	}
+	got.CloseToTray = false
+	if err := s.UpdateSettings(got); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := s.GetSettings(); again.CloseToTray {
+		t.Fatal("turning close-to-tray off was not kept")
+	}
+}
+
 func TestUpdateSettings_RoundTripsJSONColumns(t *testing.T) {
 	s := openTestStore(t)
 	if err := s.EnsureDefaultSettings("/data", "/backups"); err != nil {

@@ -8,6 +8,7 @@
   import { api, coverURL } from '../../lib/api.js';
   import Modal from '../../components/ui/Modal.svelte';
   import { withUndo, hiddenKeys } from '../../lib/undo.js';
+  import { shownName } from '../../lib/gamename.js';
   import { t } from '../../lib/i18n.js';
   import Chevron from '../../components/ui/Chevron.svelte';
   import ScanSearch from 'lucide-svelte/icons/scan-search';
@@ -15,7 +16,6 @@
   import Joystick from 'lucide-svelte/icons/joystick';
   import Package from 'lucide-svelte/icons/package';
   import ModalFoot from '../../components/ui/ModalFoot.svelte';
-  import ModalLoading from '../../components/ui/ModalLoading.svelte';
   import FilterTabs from '../../components/ui/FilterTabs.svelte';
   import SearchInput from '../../components/ui/SearchInput.svelte';
   import CoverTile from '../../components/ui/CoverTile.svelte';
@@ -55,6 +55,7 @@
     scanning = true;
     open = true;
     scanResults = null;
+    justTracked = [];
     selected = new Set();
     selectedCount = 0;
     try {
@@ -63,7 +64,9 @@
       // list failed with "i is not iterable" — which says nothing.
       if (!Array.isArray(results)) throw new Error($t('home.scan.badResponse'));
       fillMissingAppIds(results);
-      scanResults = results;
+      // Tracked under the name the scan gave (trackAs): the game's id is made
+      // from it, and the same folder on another device gives the same one.
+      scanResults = results.map((r) => ({ ...r, trackAs: r.name, name: shownName(r.name) }));
     } catch (e) {
       toast(e.message, 'error');
     } finally {
@@ -117,10 +120,11 @@
     });
   }
 
-  $: trackedPaths = new Set($gameList.map((g) => normPath(g.savePath)));
-  const isTracked = (r) => trackedPaths.has(normPath(r.savePath));
-  // Note: reference trackedPaths directly (not via isTracked) so Svelte sees
-  // it as a dependency and refreshes the list when tracked-state changes.
+  // Tracked from this window: counted at once, before the list of games has
+  // caught up.
+  let justTracked = [];
+  $: trackedPaths = new Set([...$gameList.map((g) => g.savePath), ...justTracked].map(normPath));
+  $: isTracked = (r) => trackedPaths.has(normPath(r.savePath));
 
   // Off means no empty folders. It said that before and did not do it: a game
   // whose folders are ALL empty was kept anyway, so the toggle hid some empty
@@ -191,7 +195,7 @@
   // reported rather than swallowed.
   async function trackAsOneGame(primary, extras) {
     const created = await api.post('/api/games', {
-      name: primary.name,
+      name: primary.trackAs,
       savePath: primary.savePath,
       appId: primary.appId ?? ''
     });
@@ -213,11 +217,11 @@
     return { gameId, failed };
   }
 
-  // Drop the rows just tracked. With "Show tracked" on they stay and re-render
-  // as tracked tiles — removing them would make what you just tracked vanish
-  // from a list whose whole point is showing tracked saves.
+  // What was just tracked counts as tracked: hidden, or among the tracked ones
+  // with "Show tracked" on. Taken out of the results instead, the only save
+  // found left a window saying that nothing was detected.
   function consumeRows(ids) {
-    if (scanResults && !showTracked) scanResults = scanResults.filter((r) => !ids.has(r.id));
+    justTracked = [...justTracked, ...(scanResults ?? []).filter((r) => ids.has(r.id)).map((r) => r.savePath)];
     for (const id of ids) selected.delete(id);
     selected = selected;
     selectedCount = selected.size;
@@ -308,13 +312,20 @@
 <svelte:window on:keydown={onKeydown} />
 
 {#if open}
-  <Modal title={$t('home.scan.title')} icon={ScanSearch} onClose={close} width={920} height="min(82vh, 860px)">
+  <Modal title={$t('home.scan.title')} icon={ScanSearch} onClose={close} width={920} height="min(82 * var(--vh), 860px)">
     <svelte:fragment slot="sub">
       {#if scanning}{$t('home.scan.subScanning')}{:else if emptyCount > 0 && !showEmpty}{$t('home.scan.foundSummaryEmpty', { n: scanCounts.all, m: availableGroups.length, e: emptyCount })}{:else}{$t('home.scan.foundSummary', { n: scanCounts.all, m: availableGroups.length })}{/if}
     </svelte:fragment>
 
     {#if scanning}
-      <ModalLoading>{$t('home.scan.scanningDetail')}</ModalLoading>
+      <div class="scanning" role="status">
+        <span class="pulse" aria-hidden="true">
+          <span class="ring"></span>
+          <span class="ring second"></span>
+          <span class="core"><ScanSearch size={26} /></span>
+        </span>
+        <p class="scan-title">{$t('home.scan.scanningDetail')}</p>
+      </div>
     {:else}
       <div class="toolbar">
         <SearchInput placeholder={$t('home.scan.filterPlaceholder')} bind:value={scanFilter} />
@@ -392,7 +403,9 @@
             {/if}
           {:else}
             <div class="empty-grid">
-              {scanCounts.all === 0 ? $t('home.scan.emptyNothingDetected') : $t('home.scan.emptyNoMatches')}
+              {#if scanCounts.all === 0}{$t('home.scan.emptyNothingDetected')}
+              {:else if scanFilter || scanType !== 'all'}{$t('home.scan.emptyNoMatches')}
+              {:else}{$t('home.scan.emptyAllTracked')}{/if}
             </div>
           {/each}
         </div>
@@ -430,26 +443,89 @@
 <style>
   .toolbar {
     display: flex;
-    gap: 12px;
+    gap: 10px 12px;
     padding: 14px 22px;
     align-items: center;
     flex-wrap: wrap;
   }
+  .scanning {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 40px 20px;
+    text-align: center;
+  }
+  .pulse {
+    position: relative;
+    width: 120px;
+    height: 120px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 10px;
+  }
+  .ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 1.5px solid rgba(var(--accent-rgb), 0.45);
+    animation: spread 2.2s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+  }
+  .ring.second {
+    animation-delay: 1.1s;
+  }
+  @keyframes spread {
+    from {
+      transform: scale(0.45);
+      opacity: 1;
+    }
+    to {
+      transform: scale(1);
+      opacity: 0;
+    }
+  }
+  .core {
+    width: 60px;
+    height: 60px;
+    border-radius: calc(18px * var(--round, 1));
+    display: grid;
+    place-items: center;
+    background: var(--accent-fill);
+    color: var(--on-accent);
+    box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0.18);
+  }
+  .scan-title {
+    font-size: var(--text-base);
+    color: var(--text-dim);
+  }
   .toggle {
     display: flex;
     align-items: center;
-    gap: 7px;
-    padding: 7px 13px;
+    gap: 8px;
+    height: 30px;
+    padding: 0 12px 0 9px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: 999px;
     background: transparent;
-    font-size: 0.85rem;
+    font-size: var(--text-md);
     color: var(--text-dim);
     white-space: nowrap;
     cursor: pointer;
+    transition:
+      background 0.12s,
+      border-color 0.12s,
+      color 0.12s;
   }
   .toggle:hover {
     background: var(--bg-hover);
+    color: var(--text);
+  }
+  .toggle:has(input:checked) {
+    background: var(--bg-active);
+    border-color: var(--border-strong);
+    color: var(--text);
   }
   /* A notch smaller than the app-wide 17px: this one sits in a compact pill
      next to 0.85rem text, and the full-size circle makes the pill taller
@@ -477,10 +553,8 @@
     gap: 10px;
     margin: 10px 0 2px;
     color: var(--text-faint);
-    font-size: 0.78rem;
+    font-size: var(--text-md);
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
   .divider::after {
     content: '';
@@ -495,7 +569,7 @@
     background: none;
     border: 0;
     padding: 2px 0;
-    font-size: 0.72rem;
+    font-size: var(--text-xs);
     color: var(--accent-text);
     cursor: pointer;
     text-align: center;

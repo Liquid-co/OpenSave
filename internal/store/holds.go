@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"time"
 )
 
 // Deletion holds: a game whose save files all went at once on this device,
@@ -132,13 +133,50 @@ func (s *Store) HasSyncState(gameID string) bool {
 // paired device, by save location ("" is the main folder): what an emptied
 // location would delete on those devices if its emptiness were synced.
 func (s *Store) SharedFiles(gameID string) (map[string]map[string]struct{}, error) {
+	return s.sharedFiles(gameID, nil)
+}
+
+// SharedFilesOf is SharedFiles without what was deleted here earlier on: a
+// device that has been away since still has it on record, and is to be told of
+// the deletion. Taken for a part of the save that was emptied, it was fetched
+// again with it. last is what the last save held, all of which counts, and so
+// does what was deleted within emptyingTime: files can go one after another,
+// with a save snapshotted in between.
+func (s *Store) SharedFilesOf(gameID string, last map[string]map[string]struct{}) (map[string]map[string]struct{}, error) {
+	since := time.Now().Add(-emptyingTime).UnixMilli()
+	return s.sharedFiles(gameID, func(peerID, root string) (map[string]DeletedFile, error) {
+		owed, err := s.DeletionsOwed(gameID, root, peerID)
+		for f, d := range owed {
+			if _, part := last[root][f]; part || d.DeletedAtMs >= since {
+				delete(owed, f)
+			}
+		}
+		return owed, err
+	})
+}
+
+// emptyingTime is how long before a save was found empty its first file can
+// have gone.
+const emptyingTime = time.Hour
+
+func (s *Store) sharedFiles(gameID string, less func(peerID, root string) (map[string]DeletedFile, error)) (map[string]map[string]struct{}, error) {
 	out := map[string]map[string]struct{}{}
-	add := func(root, raw string) error {
+	add := func(peerID, root, raw string) error {
 		var files []string
 		if err := json.Unmarshal([]byte(raw), &files); err != nil {
 			return fmt.Errorf("unmarshal shared files of %s: %w", gameID, err)
 		}
+		var deleted map[string]DeletedFile
+		if less != nil {
+			var err error
+			if deleted, err = less(peerID, root); err != nil {
+				return err
+			}
+		}
 		for _, f := range files {
+			if _, is := deleted[f]; is {
+				continue
+			}
 			if out[root] == nil {
 				out[root] = map[string]struct{}{}
 			}
@@ -146,24 +184,17 @@ func (s *Store) SharedFiles(gameID string) (map[string]map[string]struct{}, erro
 		}
 		return nil
 	}
-	var primary []string
-	if err := s.db.Select(&primary, `SELECT last_synced_files FROM game_peer_sync_state WHERE game_id = ?`, gameID); err != nil {
+	var rows []struct {
+		PeerID string `db:"peer_id"`
+		Root   string `db:"root"`
+		Files  string `db:"last_synced_files"`
+	}
+	if err := s.db.Select(&rows, `SELECT peer_id, '' AS root, last_synced_files FROM game_peer_sync_state WHERE game_id = ?
+		UNION ALL SELECT peer_id, root, last_synced_files FROM game_root_sync_state WHERE game_id = ?`, gameID, gameID); err != nil {
 		return nil, fmt.Errorf("shared files of %s: %w", gameID, err)
 	}
-	for _, raw := range primary {
-		if err := add("", raw); err != nil {
-			return nil, err
-		}
-	}
-	var roots []struct {
-		Root  string `db:"root"`
-		Files string `db:"last_synced_files"`
-	}
-	if err := s.db.Select(&roots, `SELECT root, last_synced_files FROM game_root_sync_state WHERE game_id = ?`, gameID); err != nil {
-		return nil, fmt.Errorf("shared files of %s: %w", gameID, err)
-	}
-	for _, r := range roots {
-		if err := add(r.Root, r.Files); err != nil {
+	for _, r := range rows {
+		if err := add(r.PeerID, r.Root, r.Files); err != nil {
 			return nil, err
 		}
 	}

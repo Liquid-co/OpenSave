@@ -92,6 +92,12 @@ func (s *Store) ClearPendingSaves() error {
 // locations — the same answer on every operating system.
 func PathsOverlap(a, b string) bool { return overlaps(a, b) }
 
+// PathHolds reports whether child is the folder parent or is inside it.
+func PathHolds(parent, child string) bool {
+	p, c := normalizeLocationPath(parent), normalizeLocationPath(child)
+	return p != "" && c != "" && (p == c || pathContains(p, c))
+}
+
 // PathsNest reports whether one save folder sits inside the other, the two
 // not being the same folder.
 func PathsNest(a, b string) bool {

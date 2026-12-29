@@ -15,6 +15,7 @@ import (
 
 	"github.com/opensave/opensave/internal/config"
 	"github.com/opensave/opensave/internal/daemon"
+	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/logging"
 	"github.com/opensave/opensave/internal/store"
 	"github.com/opensave/opensave/internal/version"
@@ -62,9 +63,10 @@ func cmdDaemonStatus(args []string) int {
 	}
 
 	var st struct {
-		GameCount     int `json:"gameCount"`
-		PeerCount     int `json:"peerCount"`
-		ConflictCount int `json:"conflictCount"`
+		GameCount     int        `json:"gameCount"`
+		PeerCount     int        `json:"peerCount"`
+		ConflictCount int        `json:"conflictCount"`
+		WaitingThere  []struct{} `json:"waitingThere"`
 		Settings      struct {
 			DeviceName string `json:"deviceName"`
 		} `json:"settings"`
@@ -81,6 +83,11 @@ func cmdDaemonStatus(args []string) int {
 	field("peers", fmt.Sprintf("%d", st.PeerCount))
 	if st.ConflictCount > 0 {
 		field("conflicts", warnText(fmt.Sprintf("%d waiting on a decision", st.ConflictCount)))
+	}
+	if n := len(st.WaitingThere); n > 0 {
+		field("kept here", warnText(fmt.Sprintf("%d to choose on another device too", n)))
+	}
+	if st.ConflictCount > 0 || len(st.WaitingThere) > 0 {
 		hint("opensave conflicts")
 	}
 	fmt.Println()
@@ -324,6 +331,7 @@ func cmdSnapshots(d *daemon.Daemon, args []string) int {
 		fmt.Printf("No snapshots for %q on branch %q.\n", game.Name, branch)
 		return 0
 	}
+	inUse := d.SnapshotInUse(game)
 	fmt.Printf("%s — branch %s, %s, newest first:\n\n", game.Name, branch, plural(len(snaps), "snapshot", "snapshots"))
 	for _, s := range snaps {
 		comment := s.Comment
@@ -333,6 +341,9 @@ func cmdSnapshots(d *daemon.Daemon, args []string) int {
 		pin := ""
 		if s.Pinned {
 			pin = "  " + accent("pinned")
+		}
+		if s.ID == inUse {
+			pin += "  " + accent("in use")
 		}
 		fmt.Printf("  %-22s %s  %s%s\n", s.ID, s.Timestamp, comment, pin)
 		if s.Note != "" {
@@ -354,11 +365,11 @@ func cmdExport(d *daemon.Daemon, args []string) int {
 	if err != nil {
 		return fail(asJSON, unknownGameError(d, args[0], err))
 	}
-	dest := filepath.Join(args[1], sanitizeFileName(game.Name))
-	copied, bytes, err := copyTree(game.SavePath, dest)
+	into, err := filepath.Abs(args[1])
 	if err != nil {
 		return fail(asJSON, err)
 	}
+	dest := filepath.Join(into, sanitizeFileName(game.Name))
 	// A game whose save is split across folders has to export all of them, or
 	// the copy someone made "to be safe" is missing half the game and says
 	// nothing about it.
@@ -379,12 +390,35 @@ func cmdExport(d *daemon.Daemon, args []string) int {
 	if rootsErr != nil {
 		roots = nil
 	}
+	locationDest := func(root store.GameRoot) string {
+		return filepath.Join(into, sanitizeFileName(game.Name+" - "+root.Name))
+	}
+
+	// All of it before the first file is copied.
+	from, to := []string{game.SavePath}, []string{dest}
+	for _, root := range roots {
+		if root.Mapped() {
+			from, to = append(from, root.Path), append(to, locationDest(root))
+		}
+	}
+	if err := checkExportOutside(from, to); err != nil {
+		return fail(asJSON, err)
+	}
+
+	saveTo := dest
+	if info, err := os.Stat(game.SavePath); err == nil && !info.IsDir() {
+		saveTo = filepath.Join(dest, filepath.Base(game.SavePath)) // one file, by the name the game knows
+	}
+	copied, bytes, err := copyTree(game.SavePath, saveTo)
+	if err != nil {
+		return fail(asJSON, err)
+	}
 	for _, root := range roots {
 		if !root.Mapped() {
 			unmapped = append(unmapped, root.Name)
 			continue
 		}
-		sub := filepath.Join(args[1], sanitizeFileName(game.Name+" - "+root.Name))
+		sub := locationDest(root)
 		files, size, err := copyTree(root.Path, sub)
 		if err != nil {
 			return fail(asJSON, fmt.Errorf("export the %q save location: %w", root.Name, err))
@@ -410,8 +444,31 @@ func cmdExport(d *daemon.Daemon, args []string) int {
 	return 0
 }
 
+// checkExportOutside refuses to export a save into itself. The game's folder
+// in the destination can BE the save folder — a save in Documents/Hades,
+// exported to Documents — and each file was then emptied by being opened for
+// writing. Further down, the copy came to itself, and went on copying what it
+// had just made.
+func checkExportOutside(from, to []string) error {
+	for _, dest := range to {
+		for _, folder := range from {
+			if info, err := os.Stat(folder); err == nil && !info.IsDir() {
+				if target, err := os.Stat(filepath.Join(dest, filepath.Base(folder))); err != nil || !os.SameFile(info, target) {
+					continue
+				}
+			} else if !delta.Within(dest, folder) {
+				continue
+			}
+			return fmt.Errorf("the copy would go into the save itself, at %s: choose another folder", logging.Quote(dest))
+		}
+	}
+	return nil
+}
+
 // copyTree copies a file or directory verbatim — saves come out exactly as the
-// game wrote them, not wrapped in an archive.
+// game wrote them, not wrapped in an archive. A save folder that is a link is
+// copied from where it leads. A link inside one to another folder is passed by:
+// it can lead anywhere, and stopped the whole copy.
 func copyTree(src, dest string) (files int, total int64, err error) {
 	info, err := os.Stat(src)
 	if err != nil {
@@ -424,6 +481,7 @@ func copyTree(src, dest string) (files int, total int64, err error) {
 		n, err := copyFile(src, dest)
 		return 1, n, err
 	}
+	src = delta.RealRoot(src)
 	err = filepath.Walk(src, func(path string, fi os.FileInfo, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -435,6 +493,11 @@ func copyTree(src, dest string) (files int, total int64, err error) {
 		target := filepath.Join(dest, rel)
 		if fi.IsDir() {
 			return os.MkdirAll(target, 0o777)
+		}
+		if fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			if at, err := os.Stat(path); err != nil || at.IsDir() {
+				return nil
+			}
 		}
 		n, err := copyFile(path, target)
 		if err != nil {
@@ -460,8 +523,11 @@ func copyFile(src, dest string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer out.Close()
-	return io.Copy(out, in)
+	n, err := io.Copy(out, in)
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	return n, err
 }
 
 func sanitizeFileName(name string) string {

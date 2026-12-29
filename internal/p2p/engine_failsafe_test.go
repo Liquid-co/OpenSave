@@ -1,6 +1,7 @@
 package p2p
 
 import (
+	"context"
 	"testing"
 
 	"github.com/opensave/opensave/internal/p2p/syncengine"
@@ -12,7 +13,7 @@ func TestTrackSyncOutcome(t *testing.T) {
 	e := &Engine{Log: func(string, string) {}}
 
 	// A transient/network error queues the game for automatic retry.
-	e.trackSyncOutcome("game1", map[string]syncengine.Result{
+	e.trackSyncOutcome(context.Background(), "game1", map[string]syncengine.Result{
 		"peerA": {Status: "error"},
 	})
 	if !e.isPending("game1") {
@@ -20,7 +21,7 @@ func TestTrackSyncOutcome(t *testing.T) {
 	}
 
 	// A later clean completion clears it — no manual retry needed.
-	e.trackSyncOutcome("game1", map[string]syncengine.Result{
+	e.trackSyncOutcome(context.Background(), "game1", map[string]syncengine.Result{
 		"peerA": {Status: "updated"},
 	})
 	if e.isPending("game1") {
@@ -28,7 +29,7 @@ func TestTrackSyncOutcome(t *testing.T) {
 	}
 
 	// A conflict is a user decision, not a network failure — not queued.
-	e.trackSyncOutcome("game2", map[string]syncengine.Result{
+	e.trackSyncOutcome(context.Background(), "game2", map[string]syncengine.Result{
 		"peerA": {Status: "conflict"},
 	})
 	if e.isPending("game2") {
@@ -36,7 +37,7 @@ func TestTrackSyncOutcome(t *testing.T) {
 	}
 
 	// One failing peer among several still queues the game.
-	e.trackSyncOutcome("game3", map[string]syncengine.Result{
+	e.trackSyncOutcome(context.Background(), "game3", map[string]syncengine.Result{
 		"peerA": {Status: "in_sync"},
 		"peerB": {Status: "error"},
 	})
@@ -48,5 +49,6 @@ func TestTrackSyncOutcome(t *testing.T) {
 func (e *Engine) isPending(gameID string) bool {
 	e.pendingMu.Lock()
 	defer e.pendingMu.Unlock()
-	return e.pendingResync[gameID]
+	_, waiting := e.pendingResync[gameID]
+	return waiting
 }

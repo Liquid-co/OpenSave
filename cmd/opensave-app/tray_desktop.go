@@ -200,7 +200,7 @@ func (a *App) trayFacts() trayFacts {
 	facts := trayFacts{Pause: d.SyncPauseStatus()}
 	games, _ := d.Store.ListGames()
 	facts.Games = len(games)
-	facts.Conflicts = len(d.P2P.Sync.ActiveConflicts()) + len(d.P2P.Sync.ActiveRootConflicts())
+	facts.Conflicts = len(d.P2P.Sync.ActiveConflicts()) + len(d.P2P.Sync.ActiveRootConflicts()) + len(d.P2P.Sync.WaitingThere())
 	if a.server != nil {
 		names := map[string]string{}
 		for _, g := range games {
@@ -225,10 +225,7 @@ func (a *App) stopTray() {
 	systray.Quit()
 }
 
-func (a *App) showWindow() {
-	wailsruntime.WindowShow(a.ctx)
-	wailsruntime.WindowUnminimise(a.ctx)
-}
+func (a *App) showWindow() { a.raise() }
 
 // trayGrace is how long a hidden start waits for the tray before giving up
 // and showing the window. systray is up within a few hundred milliseconds
@@ -254,7 +251,7 @@ func (a *App) showIfTrayNeverAppears() {
 	if a.daemon != nil {
 		a.daemon.Log.Log("warn", "started hidden but no tray icon appeared; showing the window so it can be reached")
 	}
-	wailsruntime.WindowShow(a.ctx)
+	a.raise()
 }
 
 // beforeClose intercepts the window X button: hide to tray instead of
@@ -268,6 +265,13 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	if !trayReady.Load() {
 		return false // no tray to come back from — quit normally
 	}
+	// Settings -> General: closing the window quits, as the tray's Quit does.
+	if a.daemon != nil {
+		if s, err := a.daemon.Store.GetSettings(); err == nil && !s.CloseToTray {
+			return false
+		}
+	}
+	a.hidden.Store(true)
 	wailsruntime.WindowHide(ctx)
 	if a.daemon != nil {
 		a.daemon.Log.Log("info", "window hidden to tray; syncing continues in the background")

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/opensave/opensave/internal/delta"
+	"github.com/opensave/opensave/internal/store"
 )
 
 // Peer identifies a sync counterpart. Address "relay" (or IsWan) means the
@@ -33,9 +34,12 @@ const ProtoMultiRoot = 1
 
 // ManifestResponse is what a peer returns for a manifest request.
 type ManifestResponse struct {
-	Manifest       delta.Manifest `json:"manifest"`
-	ActiveBranch   string         `json:"activeBranch"`
-	LatestSnapshot *SnapshotInfo  `json:"latestSnapshot"`
+	Manifest     delta.Manifest `json:"manifest"`
+	ActiveBranch string         `json:"activeBranch"`
+	// BranchSince is when the game was switched to it (branches.go). Absent
+	// from a peer that predates it.
+	BranchSince    *int64        `json:"branchSince,omitempty"`
+	LatestSnapshot *SnapshotInfo `json:"latestSnapshot"`
 
 	// Proto is the responder's sync protocol revision, absent (zero) on every
 	// build that predates it.
@@ -50,6 +54,10 @@ type ManifestResponse struct {
 	// proto is what stops that.
 	Proto int `json:"proto,omitempty"`
 
+	// RootMappedMs is the serving device's root generation. A pulling peer
+	// must echo this value; device-local timestamps are not comparable.
+	RootMappedMs map[string]int64 `json:"rootMappedMs,omitempty"`
+
 	// DeletionConfirmed says a save location that is empty on the responder
 	// was emptied on purpose: someone there answered "delete them on the
 	// other devices too", or the emptying came from a device where someone
@@ -60,6 +68,63 @@ type ManifestResponse struct {
 	// HeldYours answers ManifestQuery.Held: a snapshot here holds exactly the
 	// asker's files (heldstate.go). Absent from a peer that predates it.
 	HeldYours bool `json:"heldYours,omitempty"`
+
+	// Agreed is what the responder last agreed on with the asker, by location,
+	// and the states it has held since (behind.go). Absent from a peer that
+	// predates it.
+	Agreed map[string]Agreed `json:"agreed,omitempty"`
+
+	// TakesDeletions says the responder can be given the files it is to delete
+	// with the save, in ToDelete, by location, when it asks for it
+	// (handover.go). Absent from a peer that predates it, which is sent a
+	// request for each.
+	TakesDeletions bool                `json:"takesDeletions,omitempty"`
+	ToDelete       map[string]ToDelete `json:"toDelete,omitempty"`
+
+	// NewFolders lists the locations the responder keeps in another folder than
+	// when the two last synced (newfolder.go), "" being the main one. Only an
+	// asker with no agreement of its own is told; any other is served nothing
+	// of them. When it last synced says nothing about what is in them now.
+	NewFolders []string `json:"newFolders,omitempty"`
+
+	// SaveRecord is which save the responder is at and what it carries on from
+	// (saverecord.go). Absent from a peer that predates it, or has no record.
+	SaveRecord *SaveRecord `json:"saveRecord,omitempty"`
+
+	// Shape is what the responder's main save location is on its disk:
+	// ShapeFile or ShapeFolder, empty while nothing is there or from a build
+	// that predates it. ExtraShapes is the same for its other locations, by
+	// name. A single file and a folder holding other files must not sync
+	// (shape.go).
+	Shape       string            `json:"shape,omitempty"`
+	ExtraShapes map[string]string `json:"extraShapes,omitempty"`
+
+	// AutoSync is the game's "Sync automatically" switch on the responder,
+	// after it has read the asker's (autosync.go). Absent from a build that
+	// keeps that switch to itself.
+	AutoSync *store.AutoSync `json:"autoSync,omitempty"`
+
+	// SyncList is the game's list of files that shouldn't sync on the
+	// responder (synclist.go). Absent from a build that keeps that to itself.
+	SyncList *store.SyncList `json:"syncList,omitempty"`
+
+	// Undecided lists the save locations the responder is asking its user
+	// about, between its copy and the asker's (undecided.go), "" being the
+	// main one. Absent, not empty, from a build that predates it.
+	Undecided []string `json:"undecided"`
+
+	// UndecidedCopies is the other device's copy each open question on the
+	// responder is about, whichever device that is: save location ("" being
+	// the main one) to the hash of its files. Without those asked only because
+	// the asker asks them.
+	UndecidedCopies map[string]string `json:"undecidedCopies,omitempty"`
+
+	// asked is when this device asked for it, in Unix milliseconds.
+	asked int64
+
+	// unfiltered is Manifest as the peer sent it, once Manifest has been
+	// through this device's exclusion rules.
+	unfiltered delta.Manifest
 }
 
 // FileRef identifies one file inside one of a game's save locations.
@@ -88,6 +153,14 @@ type ManifestQuery struct {
 	// Held identifies this device's files (heldstate.go heldKey), sent only when it
 	// has no agreed state with the peer: has the peer held this save?
 	Held string
+	// NewFolders lists the locations this device has given another folder and
+	// not yet settled with the peer (newfolder.go), "" being the main one. A
+	// peer that has done the same with one of them answers for it all the same:
+	// this device has no agreement left to misread it against.
+	NewFolders []string
+	// AutoSync is the game's "Sync automatically" switch on this device
+	// (autosync.go).
+	AutoSync *store.AutoSync
 }
 
 // BlockData is one fetched block.
@@ -125,7 +198,14 @@ type ProgressEvent struct {
 	SpeedBytesPerSec float64 `json:"speedBytesPerSec,omitempty"`
 	Percentage       int     `json:"percentage,omitempty"`
 	Error            string  `json:"error,omitempty"`
+	// Reason names an error trying again cannot fix, for the app to say what
+	// can: ReasonShape, or "" for any other.
+	Reason string `json:"reason,omitempty"`
 }
+
+// ReasonShape: the save is one file on one device and a folder of other files
+// on the other (shape.go).
+const ReasonShape = "shape"
 
 // ProgressCallbacks are optional hooks into the dashboard WS hub.
 type ProgressCallbacks struct {

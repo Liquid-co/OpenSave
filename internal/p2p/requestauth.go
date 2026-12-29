@@ -179,6 +179,67 @@ func (e *Engine) verifyRequestAuth(peer store.Peer, msg RelayMessage) (authOutco
 	return authVerified, nil
 }
 
+// syncEventRoute is what a relay sync report is signed as: the request for
+// this route and the game, its event type as the method. No request has this
+// route, so neither can be passed off as the other.
+const syncEventRoute = "/sync-event/"
+
+// syncReport is a sync report from a paired device, opened.
+type syncReport struct {
+	peer store.Peer
+	data []byte
+	// signed says that the peer sent this report, for this game, just now.
+	//
+	// Without it the report is one from a build before 2.5.1, which seals its
+	// reports and does not sign them. The seal shows that the peer wrote the
+	// contents once. It does not show when, nor for which game or event: those
+	// travel beside it, and everyone in the relay room receives the frame and
+	// can send it again. So nothing may be recorded on the word of such a
+	// report. It is a reason to compare the two saves, and no more.
+	signed bool
+}
+
+// openSyncEvent finds out what a sync report can be trusted for, and opens it.
+//
+// It used to be the one frame that acts on a save and was not checked at all.
+// "from" is whatever the sender writes, so anyone with the room code could
+// report, as a paired device, that it had taken a file only this device has.
+// The file was then recorded as held by both, and the next sync, not finding
+// it on the other device, took it for deleted there and deleted it here.
+func (e *Engine) openSyncEvent(msg RelayMessage) (syncReport, error) {
+	peer, err := e.Store.GetPeer(msg.From)
+	if err != nil {
+		return syncReport{}, fmt.Errorf("%s is not a paired device", msg.From)
+	}
+	r := syncReport{peer: peer, data: msg.Data, signed: strings.TrimSpace(msg.Auth) != ""}
+	if r.signed {
+		outcome, err := e.verifyRequestAuth(peer, RelayMessage{
+			From: msg.From, To: msg.To, Route: syncEventRoute + msg.GameID, Method: msg.EventType,
+			SealedBody: msg.SealedData, Body: msg.Data,
+			Nonce: msg.Nonce, AuthMs: msg.AuthMs, Auth: msg.Auth,
+		})
+		if err != nil {
+			return syncReport{}, err
+		}
+		if outcome != authVerified {
+			return syncReport{}, fmt.Errorf("there is no key from pairing to check it with")
+		}
+		e.signsReports.Store(peer.ID, peer.PublicKey)
+	} else if len(msg.SealedData) == 0 {
+		// Not from an older build either: it seals its reports to any device
+		// it can sync with.
+		return syncReport{}, fmt.Errorf("it is neither signed nor encrypted")
+	} else if key, ok := e.signsReports.Load(peer.ID); ok && key == peer.PublicKey {
+		return syncReport{}, fmt.Errorf("it is not signed, and that device signs its reports")
+	}
+	if len(msg.SealedData) > 0 {
+		if r.data, err = e.openFromPeer(peer.ID, msg.SealedData); err != nil {
+			return syncReport{}, fmt.Errorf("could not decrypt it: %w", err)
+		}
+	}
+	return r, nil
+}
+
 // latchIfAuthentic re-checks a message that had to be accepted before its
 // sender's key was known, and records the peer as authenticated if it holds up.
 //

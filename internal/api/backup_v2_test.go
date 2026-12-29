@@ -238,7 +238,7 @@ func TestBackupImportV2SnapshotsModeDefault(t *testing.T) {
 		t.Fatalf("no imported snapshot found in %d snapshots", len(snaps))
 	}
 	restoreDir := t.TempDir()
-	if err := snapshot.UnzipTo(importedZip, restoreDir); err != nil {
+	if err := snapshot.UnzipTo(importedZip, restoreDir, snapshot.KeepNothing); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = os.ReadFile(filepath.Join(restoreDir, "slot1.sav"))
@@ -308,7 +308,7 @@ func TestBackupImportV2OverwriteTracked(t *testing.T) {
 			continue
 		}
 		restoreDir := t.TempDir()
-		if err := snapshot.UnzipTo(s.ZipPath, restoreDir); err != nil {
+		if err := snapshot.UnzipTo(s.ZipPath, restoreDir, snapshot.KeepNothing); err != nil {
 			continue
 		}
 		if data, _ := os.ReadFile(filepath.Join(restoreDir, "slot1.sav")); string(data) == "about-to-be-replaced" {
@@ -362,7 +362,7 @@ func TestBackupImportV2OverwriteUntracked(t *testing.T) {
 		t.Fatalf("no safety zip written in %s: %v", safetyDir, err)
 	}
 	restoreDir := t.TempDir()
-	if err := snapshot.UnzipTo(filepath.Join(safetyDir, entries[0].Name()), restoreDir); err != nil {
+	if err := snapshot.UnzipTo(filepath.Join(safetyDir, entries[0].Name()), restoreDir, snapshot.KeepNothing); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(restoreDir, "world.dat")); string(data) != "corrupted" {

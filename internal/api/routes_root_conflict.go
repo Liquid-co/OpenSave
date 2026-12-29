@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/opensave/opensave/internal/p2p/syncengine"
 )
 
 // Resolving a divergence in one of a game's extra save locations.
@@ -33,12 +35,16 @@ func (s *Server) handleResolveRootConflict(w http.ResponseWriter, r *http.Reques
 			" — a save location can be resolved with keep-local or keep-remote")
 		return
 	}
+	if s.Daemon.P2P.Sync.Answering(gameID, body.Root) {
+		writeError(w, http.StatusConflict, syncengine.ErrAnswering.Error())
+		return
+	}
 
 	// Adopting the peer's copy can mean a long transfer, so the click returns
 	// immediately and the outcome arrives over the WebSocket, exactly as
 	// whole-game resolution does.
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	s.Daemon.P2P.GoSync(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 		defer cancel()
 		err := s.Daemon.P2P.Sync.ResolveRootConflict(ctx, gameID, body.PeerID, body.Root, body.Resolution)
 
@@ -49,7 +55,10 @@ func (s *Server) handleResolveRootConflict(w http.ResponseWriter, r *http.Reques
 		s.Hub.Broadcast("location-conflict-resolved", payload)
 		s.BroadcastPeersUpdate()
 		s.BroadcastGamesUpdate()
-	}()
+		if err == nil {
+			s.syncAfterAnswer(ctx, gameID)
+		}
+	})
 
 	writeJSON(w, http.StatusOK, map[string]any{"accepted": true})
 }

@@ -2,13 +2,20 @@ package daemon
 
 import (
 	"archive/zip"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"golang.org/x/net/webdav"
+
 	"github.com/opensave/opensave/internal/cloud"
+	"github.com/opensave/opensave/internal/owntouch"
 	"github.com/opensave/opensave/internal/snapshot"
 	"github.com/opensave/opensave/internal/store"
 )
@@ -69,6 +76,15 @@ func newCloudDevice(t *testing.T, name, cloudDir string) *cloudDevice {
 // upload and the announcement that follows it.
 func (c *cloudDevice) play(content string) store.Snapshot {
 	c.t.Helper()
+	snap := c.keep(content)
+	c.d.uploads.Wait(0)
+	time.Sleep(5 * time.Millisecond)
+	return snap
+}
+
+// keep is play without the wait for the upload.
+func (c *cloudDevice) keep(content string) store.Snapshot {
+	c.t.Helper()
 	// Snapshot ids are milliseconds, and two devices must not share one.
 	time.Sleep(5 * time.Millisecond)
 	c.write(content)
@@ -84,8 +100,6 @@ func (c *cloudDevice) play(content string) store.Snapshot {
 	if err := c.d.Store.SetLastManifestHash(cloudGame, hash); err != nil {
 		c.t.Fatal(err)
 	}
-	c.d.uploads.Wait(0)
-	time.Sleep(5 * time.Millisecond)
 	return snap
 }
 
@@ -377,6 +391,158 @@ func TestHeadFilesAreNotSnapshots(t *testing.T) {
 	}
 	if _, _, _, ok := cloud.ParseHeadFileName(cloudGame + "__main__snap_1.zip"); ok {
 		t.Error("a snapshot name parsed as a head")
+	}
+}
+
+// While what a sync wrote is not recorded yet, nothing is decided about the
+// save: no new question is asked, and one already asked is not taken back and
+// put again half a minute later.
+func TestCloudWaitsForTheWatcher(t *testing.T) {
+	lookingOnce(t)
+	for name, asked := range map[string]bool{"nothing asked yet": false, "already asked": true} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			desktop := newCloudDevice(t, "Desktop", dir)
+			deck := newCloudDevice(t, "Steam Deck", dir)
+			deck.play("deck's own start")
+			desktop.play("act 1")
+			want := 0
+			if asked {
+				want = len(deck.check())
+				if want != 1 {
+					t.Fatalf("setup: %d questions, want one", want)
+				}
+			}
+			told := 0
+			deck.d.OnCloudOffers = func([]CloudOffer) { told++ }
+
+			// With nothing to compare with, the check made as a watch starts
+			// does not record the change before the watch has noticed it.
+			if err := deck.d.Store.SetLastManifestHash(cloudGame, ""); err != nil {
+				t.Fatal(err)
+			}
+			if err := deck.d.Watcher.Watch(cloudGame, deck.save); err != nil {
+				t.Fatal(err)
+			}
+			owntouch.Mark(filepath.Join(deck.save, "user1.dat"))
+			deck.write("just synced")
+			for end := time.Now().Add(5 * time.Second); !deck.d.Watcher.Settling(cloudGame); {
+				if time.Now().After(end) {
+					t.Fatal("setup: the change was not noticed")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if offers := deck.check(); len(offers) != want || told != 0 {
+				t.Errorf("%d question(s) open and %d notice(s), want %d and none", len(offers), told, want)
+			}
+		})
+	}
+}
+
+// lookingOnce keeps a check from being made again by itself. Before the devices
+// are made, so that they have stopped by the time it is put back.
+func lookingOnce(t *testing.T) {
+	again := cloudRecheckDelay
+	cloudRecheckDelay = time.Hour
+	t.Cleanup(func() { cloudRecheckDelay = again })
+}
+
+// whileReading has the device reach the shared folder over WebDAV from here on,
+// and does something the first time it downloads another device's announcement.
+func (c *cloudDevice) whileReading(dir string, do func()) {
+	c.t.Helper()
+	server := &webdav.Handler{FileSystem: webdav.Dir(dir), LockSystem: webdav.NewMemLS()}
+	var once sync.Once
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, _, _, ok := cloud.ParseHeadFileName(path.Base(r.URL.Path)); ok && r.Method == http.MethodGet {
+			once.Do(do)
+		}
+		server.ServeHTTP(w, r)
+	}))
+	c.t.Cleanup(srv.Close)
+	cfg, err := c.d.Store.GetCloudConfig()
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	cfg.Provider, cfg.URL = "webdav", srv.URL+"/"
+	if err := c.d.Store.UpdateCloudConfig(cfg); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// A check reads what is recorded of the games, and then downloads what the
+// other devices say. What a sync wrote just before can be recorded meanwhile:
+// held against the record from before, it read as changed here, and a save that
+// carries on from it was asked about.
+func TestCloudTakesASaveWhenTheOneHereIsRecordedDuringTheCheck(t *testing.T) {
+	lookingOnce(t)
+	dir := t.TempDir()
+	desktop := newCloudDevice(t, "Desktop", dir)
+	deck := newCloudDevice(t, "Steam Deck", dir)
+	desktop.play("act 1")
+	if offers := deck.check(); len(offers) != 0 || deck.saveIs() != "act 1" {
+		t.Fatalf("setup: the Deck has %q and is asked %+v", deck.saveIs(), offers)
+	}
+	desktop.play("act 2")
+
+	// As a sync leaves it for a moment: its save in place, the one before
+	// still recorded.
+	game, err := deck.d.Store.GetGame(cloudGame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deck.d.Store.SetLastManifestHash(cloudGame, "of the save before"); err != nil {
+		t.Fatal(err)
+	}
+	recorded := false
+	deck.whileReading(dir, func() {
+		recorded = deck.d.Store.SetLastManifestHash(cloudGame, game.LastManifestHash) == nil
+	})
+	if offers := deck.check(); len(offers) != 0 || deck.saveIs() != "act 2" {
+		t.Errorf("the Deck has %q and is asked %+v, want act 2 and nothing", deck.saveIs(), offers)
+	}
+	if !recorded {
+		t.Fatal("the test proves nothing: it was not recorded during the check")
+	}
+}
+
+// The other way round: played here meanwhile, it is progress the other save
+// does not have, and never offered as if there were none.
+func TestCloudSaysSoWhenTheSaveHereMovesOnDuringTheCheck(t *testing.T) {
+	lookingOnce(t)
+	dir := t.TempDir()
+	desktop := newCloudDevice(t, "Desktop", dir)
+	deck := newCloudDevice(t, "Steam Deck", dir)
+	desktop.play("act 1")
+	if deck.check(); deck.saveIs() != "act 1" {
+		t.Fatalf("setup: the Deck has %q", deck.saveIs())
+	}
+	settings, err := deck.d.Store.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.CloudAutoPull = false
+	if err := deck.d.Store.UpdateSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	played := false
+	deck.whileReading(dir, func() {
+		deck.keep("act 2, the Deck's")
+		played = true
+	})
+	desktop.play("act 2")
+
+	for _, o := range deck.check() {
+		if !o.Diverged {
+			t.Errorf("offered as replacing nothing: %+v", o)
+		}
+	}
+	if !played {
+		t.Fatal("the test proves nothing: nothing was played during the check")
+	}
+	desktop.play("act 3")
+	if offers := deck.check(); len(offers) != 1 || !offers[0].Diverged || deck.saveIs() != "act 2, the Deck's" {
+		t.Errorf("the Deck has %q and is asked %+v, want its own and one question about replacing it", deck.saveIs(), offers)
 	}
 }
 

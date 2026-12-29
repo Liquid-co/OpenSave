@@ -1,7 +1,6 @@
 package syncengine
 
 import (
-	"context"
 	"strings"
 
 	"github.com/opensave/opensave/internal/delta"
@@ -26,13 +25,13 @@ import (
 // far as the decision is concerned: never pulled, never pushed, never deleted,
 // on either side.
 //
-// The rules are not sent to the peer, and the manifest this device serves is
-// NOT filtered. A peer that has no rule of its own must keep seeing the file
-// listed, or it would read the gap as a deletion and remove its own copy —
-// the exact harm, inflicted on the other machine. It may still offer the file;
-// this side simply never accepts it. A device with the rule is protected
-// whatever the other one does, and a device without it is no worse off than
-// before the feature existed.
+// The devices go by one list (synclist.go), but the manifest this device serves
+// is NOT filtered. A peer without the rule — one on a version that keeps its
+// list to itself, or one that has not heard of a change yet — must keep seeing
+// the file listed, or it would read the gap as a deletion and remove its own
+// copy: the exact harm, inflicted on the other machine. It may still offer the
+// file; this side simply never accepts it. A device with the rule is protected
+// whatever the other one does.
 
 // rulesFor returns a game's compiled exclusion rules.
 func (e *Engine) rulesFor(gameID string) ignore.Rules {
@@ -205,23 +204,4 @@ func filterPathList(paths []string, rules ignore.Rules) []string {
 		out = append(out, p)
 	}
 	return out
-}
-
-// FilteredContentHash is the merge base a game would have right now under a
-// given set of rules — its save as the sync engine sees it.
-//
-// Used when a game's exclusion rules change: the two devices agreed a moment
-// before, and removing files from consideration leaves them agreeing on what
-// remains, so this value can be written as the new base without claiming
-// anything that was not already true.
-func (e *Engine) FilteredContentHash(gameID string, game store.Game) string {
-	// Read while no sync is writing it: a base taken from a half-applied save
-	// would name a state neither device holds (settle.go).
-	ctx, cancel := context.WithTimeout(context.Background(), ServeSettleWait)
-	defer cancel()
-	m, err := e.ReadManifest(ctx, gameID, game.SavePath)
-	if err != nil {
-		return ""
-	}
-	return filterManifest(m, ignore.Parse(e.IgnoreText(game))).ManifestHash()
 }

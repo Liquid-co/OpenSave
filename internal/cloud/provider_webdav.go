@@ -1,10 +1,12 @@
 package cloud
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -252,8 +254,23 @@ func (p webDAV) warnTemporaryCleanup(reason string) {
 	}
 }
 
-// list issues a Depth-1 PROPFIND and parses the multistatus XML.
+// errListCutShort is a listing the server broke off. What it holds is only the
+// first part of what is there.
+var errListCutShort = errors.New("the WebDAV server broke off its list of files")
+
+// list is every file in the folder. One the server broke off is asked for
+// again: it does that when a file goes while it is listing, as staged uploads
+// and replaced announcements do.
 func (p webDAV) list() ([]CloudFile, error) {
+	files, err := p.listOnce()
+	for tries := 0; tries < 2 && errors.Is(err, errListCutShort); tries++ {
+		files, err = p.listOnce()
+	}
+	return files, err
+}
+
+// listOnce issues a Depth-1 PROPFIND and parses the multistatus XML.
+func (p webDAV) listOnce() ([]CloudFile, error) {
 	if p.cfg.URL == "" {
 		return nil, fmt.Errorf("no destination URL configured")
 	}
@@ -287,8 +304,16 @@ func (p webDAV) list() ([]CloudFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := xml.Unmarshal(raw, &ms); err != nil {
+	parsed := xml.NewDecoder(bytes.NewReader(raw))
+	if err := parsed.Decode(&ms); err != nil {
 		return nil, fmt.Errorf("parse WebDAV multistatus: %w", err)
+	}
+	// A server on Go's webdav package (rclone's is one) has said 207 by the time
+	// a file fails it. It closes the document there, whole as XML and missing
+	// every file it had not come to, and adds the status it would have sent.
+	rest := bytes.TrimSpace(raw[parsed.InputOffset():])
+	if string(rest) == http.StatusText(http.StatusInternalServerError) {
+		return nil, errListCutShort
 	}
 
 	baseName := path.Base(strings.TrimSuffix(p.cfg.URL, "/"))
@@ -299,8 +324,8 @@ func (p webDAV) list() ([]CloudFile, error) {
 			href = r.Href
 		}
 		name := path.Base(strings.TrimSuffix(href, "/"))
-		if name == "" || name == baseName {
-			continue
+		if name == "" || name == "." || name == baseName {
+			continue // the folder itself, "." where it is the server's root
 		}
 		if strings.HasPrefix(name, ".opensave-") && strings.HasSuffix(name, partialSuffix) {
 			continue

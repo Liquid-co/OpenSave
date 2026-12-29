@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // CreateBranch adds a new (initially empty) branch to a game.
@@ -51,6 +53,11 @@ func (s *Store) DeleteBranchRow(gameID, name string) error {
 // saves. With the record gone, the next sync meets the other device as it
 // would the first time: it takes what it lacks, and asks where both differ,
 // and never deletes on the strength of history that is not this branch's.
+//
+// And which save this device is at (cloud_heads): a snapshot of the branch
+// being left, with the saves it carried on from. Kept, the first snapshot on
+// the branch arrived at claimed to carry on from all of them, and a device
+// still at one of them would take it without being asked.
 func (s *Store) SwitchActiveBranch(gameID, branchName string) error {
 	tx, err := s.db.Beginx()
 	if err != nil {
@@ -71,14 +78,38 @@ func (s *Store) SwitchActiveBranch(gameID, branchName string) error {
 	if _, err := tx.Exec(`UPDATE games SET active_branch = ? WHERE id = ?`, branchName, gameID); err != nil {
 		return fmt.Errorf("switch active branch for %s: %w", gameID, err)
 	}
+	if err := forgetSharedTx(tx, gameID); err != nil {
+		return err
+	}
+	// Whether the files deleted there were meant to go is no question any more,
+	// and unanswered it kept this branch from syncing.
+	if _, err := tx.Exec(`DELETE FROM deletion_holds WHERE game_id = ?`, gameID); err != nil {
+		return fmt.Errorf("forget %s's emptied save on switching branch: %w", gameID, err)
+	}
+	return tx.Commit()
+}
+
+// forgetSharedTx is the forgetting of SwitchActiveBranch.
+func forgetSharedTx(tx *sqlx.Tx, gameID string) error {
 	for _, q := range []string{
 		`UPDATE game_peer_sync_state SET last_synced_files = '[]', last_synced_dirs = '[]', agreed_hash = '', pushed_hash = '' WHERE game_id = ?`,
 		`UPDATE game_root_sync_state SET last_synced_files = '[]', last_synced_dirs = '[]', agreed_hash = '', pushed_hash = '' WHERE game_id = ?`,
 		`DELETE FROM deleted_files WHERE game_id = ?`,
+		`DELETE FROM cloud_heads WHERE game_id = ?`,
 	} {
 		if _, err := tx.Exec(q, gameID); err != nil {
 			return fmt.Errorf("forget %s's shared history on switching branch: %w", gameID, err)
 		}
 	}
-	return tx.Commit()
+	if err := forgetHeldTx(tx, gameID, "*"); err != nil {
+		return err
+	}
+	// Nor is a new folder still to be settled with anyone (new_folder.go), or a
+	// save put back (put_back.go), or one declined: a peer following to this
+	// branch forgets its side of the old one as it does.
+	if _, err := tx.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND (substr(kind, 1, ?) = ? OR substr(kind, 1, ?) = ? OR substr(kind, 1, ?) = ? OR kind IN (?, ?))`,
+		gameID, len(noteNewFolder), noteNewFolder, len(notePutBack), notePutBack, len(NoteDeclined)+1, NoteDeclined+":", NoteDeclined, noteSyncedUntil); err != nil {
+		return fmt.Errorf("forget %s's new folder on switching branch: %w", gameID, err)
+	}
+	return nil
 }

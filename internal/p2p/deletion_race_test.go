@@ -2,6 +2,7 @@ package p2p
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -35,6 +36,10 @@ import (
 type deviceA struct {
 	dir   string
 	extra map[string]string // its extra save locations, by name
+	// branch it is on, "main" when empty; since is when it came to it, which
+	// a device on 2.5.0 or older does not say.
+	branch string
+	since  *int64
 
 	mu      sync.Mutex
 	reports []sentReport // what B told it about syncs, in order
@@ -58,7 +63,11 @@ func (a *deviceA) FetchManifest(ctx context.Context, peer syncengine.Peer, gameI
 	if err != nil {
 		return syncengine.ManifestResponse{}, err
 	}
-	return syncengine.ManifestResponse{Manifest: m, ActiveBranch: "main", Proto: syncengine.ProtoMultiRoot}, nil
+	resp := syncengine.ManifestResponse{Manifest: m, ActiveBranch: cmp.Or(a.branch, "main"), BranchSince: a.since, Proto: syncengine.ProtoMultiRoot}
+	if len(a.extra) > 0 {
+		resp.RootMappedMs = map[string]int64{"config": 7}
+	}
+	return resp, nil
 }
 
 func (a *deviceA) FetchBlocks(ctx context.Context, peer syncengine.Peer, ref syncengine.FileRef, blockIndices []int, blockSize int) ([]syncengine.BlockData, error) {
@@ -97,6 +106,7 @@ type raceFixture struct {
 	e      *Engine
 	s      *store.Store
 	a      *deviceA
+	aE     *Engine // device A itself, for the reports it sends (relay_reports_test.go)
 	bDir   string
 	peer   syncengine.Peer
 	gameID string
@@ -111,7 +121,8 @@ func newRaceFixture(t *testing.T, withExtra bool) *raceFixture {
 	e, s := newMatchTestEngine(t)
 	root := t.TempDir()
 	f := &raceFixture{e: e, s: s, a: &deviceA{dir: filepath.Join(root, "a")}, bDir: filepath.Join(root, "b"), gameID: "race-game"}
-	f.peer = syncengine.Peer{ID: "node_a", Name: "Device A", Address: "192.0.2.10", Port: 1}
+	f.aE, _ = newMatchTestEngine(t)
+	f.peer = syncengine.Peer{ID: f.aE.localNodeID(), Name: "Device A", Address: "192.0.2.10", Port: 1}
 	if err := s.CreateGame(store.Game{ID: f.gameID, Name: "Race Game", SavePath: f.bDir, ActiveBranch: "main", AutoSync: true, MaxSnapshots: 20}); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +146,9 @@ func newRaceFixture(t *testing.T, withExtra bool) *raceFixture {
 			t.Fatal(err)
 		}
 	}
-	e.Sync = syncengine.New(s, snapshot.New(s), f.a)
+	snaps := snapshot.New(s)
+	snaps.KeepFor = func(store.Game) snapshot.Keep { return snapshot.KeepNothing }
+	e.Sync = syncengine.New(s, snaps, f.a)
 	res, err := e.Sync.SyncWithPeer(context.Background(), f.gameID, f.peer)
 	if err != nil || res.Status != "in_sync" {
 		t.Fatalf("setup: the two devices are not in sync: %+v, %v", res, err)
@@ -260,5 +273,30 @@ func TestAChangeOfBsOwnAmongPeerDeletionsIsStillAConflict(t *testing.T) {
 	}
 	if res.Status != "conflict" {
 		t.Errorf("B changed slot3.sav and A deleted files: sync = %q, want a conflict", res.Status)
+	}
+}
+
+// What the game wrote a moment ago is in no snapshot yet, and the device that
+// asks for the file to be deleted has not seen it. It is kept first.
+func TestAFileJustWrittenIsKeptBeforeAPeerDeletesIt(t *testing.T) {
+	f := newRaceFixture(t, false)
+	if _, err := f.e.Snapshots.Create(f.gameID, "", true); err != nil {
+		t.Fatal(err)
+	}
+	f.deleteRequest(t, "slot2.sav", "") // in the snapshot: no other is taken
+	if snaps, err := f.s.ListSnapshots(f.gameID, "main"); err != nil || len(snaps) != 1 {
+		t.Fatalf("%d snapshots, %v, want the one there was", len(snaps), err)
+	}
+	writeFile(t, filepath.Join(f.bDir, "slot1.sav"), "just played")
+	entry, err := delta.HashFile(filepath.Join(f.bDir, "slot1.sav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.deleteRequest(t, "slot1.sav", "")
+	if f.has(f.bDir, "slot1.sav") {
+		t.Error("the file is still there")
+	}
+	if kept, err := f.s.IsContentCaptured(f.gameID, "", "slot1.sav", entry.Hash); err != nil || !kept {
+		t.Errorf("what the game had just written is in no snapshot (%v)", err)
 	}
 }

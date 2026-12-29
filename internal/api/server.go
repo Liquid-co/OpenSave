@@ -137,6 +137,7 @@ func (s *Server) peersPayload() map[string]any {
 		"wanRoom":           s.Daemon.P2P.Wan.Status(),
 		"conflicts":         s.Daemon.P2P.Sync.ActiveConflicts(),
 		"locationConflicts": s.Daemon.P2P.Sync.ActiveRootConflicts(),
+		"waitingThere":      s.Daemon.P2P.Sync.WaitingThere(),
 	}
 }
 
@@ -211,6 +212,9 @@ func (s *Server) Start(port int) (string, error) {
 		})
 	})
 
+	// Before anything answers: the peer routes serve loopback unchecked too.
+	r.Use(refuseForeignHost)
+
 	// CORS + preflight handling must be a TOP-LEVEL middleware: chi answers
 	// an unmatched method (the browser's OPTIONS preflight) with 405 before
 	// group middleware runs, so handling it inside the group would never
@@ -231,6 +235,7 @@ func (s *Server) Start(port int) (string, error) {
 	// Peer/dashboard state changes push live updates.
 	s.Daemon.P2P.OnPeerUpdate = s.BroadcastPeersUpdate
 	s.Daemon.P2P.OnGamesUpdate = s.BroadcastGamesUpdate
+	s.Daemon.P2P.OnLookChanged = func(l store.SharedLook) { s.Hub.Broadcast("look", l) }
 	s.wireSyncProgress()
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", port))
@@ -437,6 +442,52 @@ func corsLocalhost(next http.Handler) http.Handler {
 	})
 }
 
+// refuseForeignHost refuses a request made on this machine for a host name
+// that is not this machine's.
+//
+// corsLocalhost cannot see DNS rebinding. A page on evil.example has its name
+// re-pointed at 127.0.0.1 after it has loaded; its requests to
+// http://evil.example:8383 then reach this server, and to the browser they
+// are same-origin. A same-origin GET carries no Origin header, so it passed,
+// and the page could read whatever a GET here answers: the settings, which
+// hold a cloud backup's WebDAV password and the internet sync room code, the
+// games and their save paths, which hold the account name, and the peer
+// protocol's manifests, which requirePairedPeer serves to anything on
+// loopback. The one thing such a request cannot change is its Host header,
+// which names the page's own domain.
+//
+// Everything that calls this server dials an address: the app's window, the
+// CLI and the Steam Deck plugin use 127.0.0.1, and another device's daemon
+// an IP. An IP cannot be re-pointed, so any IP is accepted, and "localhost".
+// Only loopback connections are checked: a device on the network may know
+// this one by a name of its own, and is served nothing without the pairing's
+// signature anyway.
+func refuseForeignHost(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if remote, _, err := net.SplitHostPort(r.RemoteAddr); err == nil &&
+			isLoopback(remote) && !unrebindableHost(r.Host) {
+			writeError(w, http.StatusForbidden, "this address is not this computer's")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// unrebindableHost reports whether a Host header names something DNS cannot
+// re-point: an IP address, or localhost. An empty one is an HTTP/1.0 client;
+// a browser always sends one.
+func unrebindableHost(hostport string) bool {
+	if hostport == "" {
+		return true
+	}
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	return strings.EqualFold(host, "localhost") || net.ParseIP(host) != nil
+}
+
 // localhostOnly rejects any request that didn't originate from the local
 // machine — the dashboard API must never be reachable from the network.
 func localhostOnly(next http.Handler) http.Handler {
@@ -551,6 +602,11 @@ func (s *Server) gamePayload(g store.Game) map[string]any {
 	if lastSyncedWith == nil {
 		lastSyncedWith = map[string]string{}
 	}
+	// The branch each paired device was on at its last sync of this game.
+	peerBranches, _ := s.Daemon.Store.PeerBranches(g.ID)
+	if peerBranches == nil {
+		peerBranches = map[string]store.PeerBranch{}
+	}
 	// Play: when it was last played here and for how long in all, and
 	// whether it is being played now (see daemon/sessions.go).
 	play, _ := s.Daemon.Store.PlayStatsFor(g.ID)
@@ -577,6 +633,9 @@ func (s *Server) gamePayload(g store.Game) map[string]any {
 		// response header, so it travels with the game rather than the image.
 		"coverExplicit": s.CoverIsExplicit(coverKeyFor(g)),
 		"syncIgnore":    g.SyncIgnore,
+		// What restores leave alone besides, or instead of, what does not
+		// sync (daemon.RestoreIgnoreText).
+		"restoreIgnore": g.RestoreIgnore,
 		// The files the game database names as this game's settings, left
 		// out of syncing unless syncDeviceSettings (daemon/devicesettings.go).
 		"deviceSettings":     s.Daemon.DeviceSettings(g),
@@ -584,6 +643,10 @@ func (s *Server) gamePayload(g store.Game) map[string]any {
 		"branches":           branches,
 		"createdAt":          g.CreatedAt,
 		"lastSyncedWith":     lastSyncedWith,
+		"peerBranches":       peerBranches,
+		// The snapshot that was put back as the save, while the save still is
+		// that one; "" otherwise (daemon.SnapshotInUse).
+		"inUse": s.Daemon.SnapshotInUse(g),
 		// The save folder is not there — gone, moved, or on a drive not
 		// plugged in. Nothing is watched or synced for it until it is back.
 		"savePathMissing": daemon.SaveFolderMissing(g.SavePath),
