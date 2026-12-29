@@ -94,3 +94,43 @@ func TestBackupCommandsWaitForTheDaemon(t *testing.T) {
 		t.Errorf("backup import gave up on a daemon that was still working (exit %d)", code)
 	}
 }
+
+// With no address published in this home, there is no daemon of its own to
+// talk to. The CLI used to guess 127.0.0.1:8383 instead, and so reported and
+// drove whatever OpenSave was listening there: another install, or the
+// person's own app while a CLI test ran, called "running" after `daemon stop`.
+func TestNoPublishedAddressMeansNotRunning(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		publish *string
+	}{
+		{"no address file", nil},
+		{"empty address file", new(string)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			for _, v := range []string{"HOME", "USERPROFILE"} {
+				t.Setenv(v, home)
+			}
+			if tc.publish != nil {
+				dataDir := filepath.Join(home, ".opensave")
+				if err := os.MkdirAll(dataDir, 0o777); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dataDir, "daemon.addr"), []byte(*tc.publish+"\n"), 0o666); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if base, err := daemonBaseURL(); err != errDaemonNotRunning || base != "" {
+				t.Errorf("daemonBaseURL() = %q, %v; want no address and errDaemonNotRunning", base, err)
+			}
+			if _, err := daemonRequest("GET", "/api/status", nil); err != errDaemonNotRunning {
+				t.Errorf("a request with no daemon returned %v, want errDaemonNotRunning", err)
+			}
+			if daemonRunning() {
+				t.Error("daemonRunning() reported a daemon with no address published")
+			}
+		})
+	}
+}

@@ -30,20 +30,34 @@ var httpClient = &http.Client{Timeout: 30 * time.Second}
 // to succeed.
 var slowClient = &http.Client{Timeout: 15 * time.Minute}
 
+// errDaemonNotRunning is daemonBaseURL's answer when nothing has published
+// an address in this home: no daemon of its own is running.
+var errDaemonNotRunning = errors.New(
+	"the OpenSave daemon isn't running — start it with `opensave daemon start` (or `systemctl --user start opensave-daemon`)")
+
 // daemonBaseURL finds the running daemon via the address it publishes on
-// start. Falls back to the configured port, which covers a daemon started by
-// an older build that didn't publish one.
+// start and removes on stop.
+//
+// No address means no daemon, not "try 8383". That guess reached whatever
+// was listening there, so a CLI whose daemon was stopped, or one with a home
+// of its own, read and drove another OpenSave as if it were its own:
+// `daemon status` called a stopped daemon running, with another install's
+// games and peers. It also ignored `config set port`. It was only ever for
+// builds from before the address was published, in July 2026.
 func daemonBaseURL() (string, error) {
 	paths, err := config.Resolve()
 	if err != nil {
 		return "", err
 	}
-	if raw, err := os.ReadFile(filepath.Join(paths.HomeDir, "daemon.addr")); err == nil {
-		if addr := strings.TrimSpace(string(raw)); addr != "" {
-			return "http://" + addr, nil
-		}
+	raw, err := os.ReadFile(filepath.Join(paths.HomeDir, "daemon.addr"))
+	if err != nil {
+		return "", errDaemonNotRunning
 	}
-	return "http://127.0.0.1:8383", nil
+	addr := strings.TrimSpace(string(raw))
+	if addr == "" {
+		return "", errDaemonNotRunning
+	}
+	return "http://" + addr, nil
 }
 
 // daemonRequest calls the running daemon. The error text is deliberately
