@@ -1,7 +1,10 @@
 // Where lib/controller.js gets the controllers from.
 //
 // A browser hands them to the page itself, and on Linux and macOS so does the
-// one the app runs in. On Windows the page must not ask it. From the first
+// one the app runs in, but for Valve's on Linux, which it leaves out and the
+// app reads (cmd/opensave-app/pads_linux.go).
+//
+// On Windows the page must not ask it. From the first
 // time a page asks for controllers, or only listens for one to arrive, the
 // browser engine holds on to them until OpenSave quits, and an Xbox controller
 // on the Xbox Wireless Adapter then went off by itself a moment after

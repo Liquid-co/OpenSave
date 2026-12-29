@@ -116,6 +116,7 @@ WAITING = {
     "peer_playing": "It's being played on {who} — its save comes over when that session ends",
     "peer_paused": "{who} has syncing paused",
     "unwritable": "Its save folder here can't be written to",
+    "shape_mismatch": "It's one file on one device and a folder on the other ({who}), so it isn't synced. OpenSave's Activity says what to do",
 }
 
 
