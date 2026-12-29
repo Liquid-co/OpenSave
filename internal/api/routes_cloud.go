@@ -21,8 +21,9 @@ import (
 // /api/auth/callback (one flow at a time, like the JS popup model).
 var pendingPKCE = struct {
 	sync.Mutex
-	provider string
-	verifier string
+	provider    string
+	verifier    string
+	redirectURI string // where this sign-in's browser was told to come back to
 }{}
 
 func (s *Server) cloudRoutes(r chi.Router) {
@@ -175,7 +176,23 @@ func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	verifier, challenge := cloud.GeneratePKCE()
-	authURL, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge)
+	// Asked before anything listens or is replaced, so a provider that can't
+	// be signed in to leaves a sign-in already under way alone.
+	if _, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge, cloud.DefaultRedirectURI); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	builtIn, err := s.Daemon.Cloud.UsesBuiltInApp(body.Provider)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	// Catch the browser's return if we can: sign-in then completes with no
+	// copy/paste. Otherwise the UI falls back to pasting the code. The address
+	// is part of the link, so this comes first.
+	redirectURI, auto := s.startAuthCallback(builtIn)
+	authURL, err := s.Daemon.Cloud.AuthURL(body.Provider, challenge, redirectURI)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -184,12 +201,8 @@ func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
 	pendingPKCE.Lock()
 	pendingPKCE.provider = body.Provider
 	pendingPKCE.verifier = verifier
+	pendingPKCE.redirectURI = redirectURI
 	pendingPKCE.Unlock()
-
-	// Try to catch the redirect automatically (the registered redirect URI
-	// is http://localhost/callback). When this works, sign-in completes
-	// with no copy/paste; otherwise the UI falls back to manual code entry.
-	auto := s.startAuthCallback()
 
 	writeJSON(w, http.StatusOK, map[string]any{"authUrl": authURL, "autoCallback": auto})
 }
@@ -212,15 +225,15 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	body.Code = code
 
 	pendingPKCE.Lock()
-	provider, verifier := pendingPKCE.provider, pendingPKCE.verifier
-	pendingPKCE.provider, pendingPKCE.verifier = "", ""
+	provider, verifier, redirectURI := pendingPKCE.provider, pendingPKCE.verifier, pendingPKCE.redirectURI
+	pendingPKCE.provider, pendingPKCE.verifier, pendingPKCE.redirectURI = "", "", ""
 	pendingPKCE.Unlock()
 	if provider == "" {
 		writeError(w, http.StatusBadRequest, "no auth flow in progress — call /api/auth/start first")
 		return
 	}
 
-	if err := s.Daemon.Cloud.ExchangeAuthCode(provider, body.Code, verifier); err != nil {
+	if err := s.Daemon.Cloud.ExchangeAuthCode(provider, body.Code, verifier, redirectURI); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -541,7 +554,7 @@ func (s *Server) handleCloudSyncLocal(w http.ResponseWriter, r *http.Request) {
 
 // pastedAuthCode is the authorization code in what was pasted: the code
 // itself, or the whole address the browser landed on after signing in
-// (http://localhost/callback?code=…), which is what is in front of someone
+// (http://localhost:1234/callback?code=…), which is what is in front of someone
 // whose browser could not reach OpenSave there (GitHub #39).
 func pastedAuthCode(pasted string) (string, error) {
 	pasted = strings.TrimSpace(pasted)
