@@ -126,15 +126,25 @@ func screenAt(b box, nearest bool) (area box, dpi int, ok bool) {
 	return info.work.box(), int(x), true
 }
 
-// putBack moves the window, not yet shown, to where it was left.
+// putBack moves the window, not yet shown, to where it was left. The first time
+// it is in the middle of the screen, where Wails puts it, and on a small screen
+// that was with its title bar above the top: it is made to fit there too.
 func (m *windowMemory) putBack() {
-	p := m.left()
-	if !p.hasSize() {
-		return
-	}
 	hwnd := ownWindow()
 	if hwnd == 0 {
 		return
+	}
+	p := m.left()
+	if !p.hasSize() {
+		b, ok := boxOf(hwnd)
+		if !ok {
+			return
+		}
+		_, dpi, ok := screenAt(b, true)
+		if !ok {
+			return
+		}
+		p = windowPlace{X: b.left, Y: b.top, Width: b.width(), Height: b.height(), DPI: dpi}
 	}
 	// The screen its title bar was on; or, that one gone, the nearest now.
 	area, dpi, ok := screenAt(box{p.X, p.Y, p.X + p.Width, p.Y + titleBar}, false)
