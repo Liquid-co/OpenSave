@@ -109,6 +109,8 @@ func TestFitOn(t *testing.T) {
 		{"title bar under the taskbar", place(100, 1030, 1280, 800), screen, 96, box{100, 240, 1380, 1040}},
 		{"larger than the screen now", place(0, 0, 3000, 1800), screen, 96, box{0, 0, 1920, 1040}},
 		{"the screen's scale went up", place(100, 100, 1000, 640), screen, 144, box{100, 100, 1600, 1060}},
+		{"the first time, in the middle of a small screen", place(43, -40, 1280, 800), box{0, 0, 1366, 720}, 96, box{43, 0, 1323, 720}},
+		{"the same on a handheld at 150%", windowPlace{X: 0, Y: -96, Width: 1920, Height: 1200, DPI: 144}, box{0, 0, 1920, 1008}, 144, box{0, 0, 1920, 1008}},
 		{"a screen smaller than the least size", place(0, 0, 1280, 800), box{0, 0, 800, 560}, 96, box{0, 0, 800, 560}},
 	} {
 		if got := fitOn(c.p, c.area, c.dpi); got != c.want {
