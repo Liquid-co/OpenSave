@@ -398,9 +398,7 @@ func TestHeadFilesAreNotSnapshots(t *testing.T) {
 // save: no new question is asked, and one already asked is not taken back and
 // put again half a minute later.
 func TestCloudWaitsForTheWatcher(t *testing.T) {
-	again := cloudRecheckDelay
-	cloudRecheckDelay = time.Hour
-	t.Cleanup(func() { cloudRecheckDelay = again })
+	lookingOnce(t)
 	for name, asked := range map[string]bool{"nothing asked yet": false, "already asked": true} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -441,13 +439,18 @@ func TestCloudWaitsForTheWatcher(t *testing.T) {
 	}
 }
 
+// lookingOnce keeps a check from being made again by itself. Before the devices
+// are made, so that they have stopped by the time it is put back.
+func lookingOnce(t *testing.T) {
+	again := cloudRecheckDelay
+	cloudRecheckDelay = time.Hour
+	t.Cleanup(func() { cloudRecheckDelay = again })
+}
+
 // whileReading has the device reach the shared folder over WebDAV from here on,
 // and does something the first time it downloads another device's announcement.
 func (c *cloudDevice) whileReading(dir string, do func()) {
 	c.t.Helper()
-	again := cloudRecheckDelay
-	cloudRecheckDelay = time.Hour
-	c.t.Cleanup(func() { cloudRecheckDelay = again })
 	server := &webdav.Handler{FileSystem: webdav.Dir(dir), LockSystem: webdav.NewMemLS()}
 	var once sync.Once
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -472,6 +475,7 @@ func (c *cloudDevice) whileReading(dir string, do func()) {
 // held against the record from before, it read as changed here, and a save that
 // carries on from it was asked about.
 func TestCloudTakesASaveWhenTheOneHereIsRecordedDuringTheCheck(t *testing.T) {
+	lookingOnce(t)
 	dir := t.TempDir()
 	desktop := newCloudDevice(t, "Desktop", dir)
 	deck := newCloudDevice(t, "Steam Deck", dir)
@@ -505,6 +509,7 @@ func TestCloudTakesASaveWhenTheOneHereIsRecordedDuringTheCheck(t *testing.T) {
 // The other way round: played here meanwhile, it is progress the other save
 // does not have, and never offered as if there were none.
 func TestCloudSaysSoWhenTheSaveHereMovesOnDuringTheCheck(t *testing.T) {
+	lookingOnce(t)
 	dir := t.TempDir()
 	desktop := newCloudDevice(t, "Desktop", dir)
 	deck := newCloudDevice(t, "Steam Deck", dir)
