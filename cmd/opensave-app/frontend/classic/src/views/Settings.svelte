@@ -287,7 +287,7 @@
     }
   }
 
-  // The new interface, to try (cmd/opensave-app/interface.go). Offered only in
+  // The way to the new interface (cmd/opensave-app/interface.go). Offered only in
   // the app, and only in a build that has it. The window reloads into it, so
   // the call comes back only if the switch was refused.
   let interfaces = null;

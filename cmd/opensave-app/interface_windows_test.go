@@ -32,22 +32,22 @@ func TestTheWindowIsServedTheInterfaceInUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, body := page(t, h, "/"); code != 200 || !strings.Contains(body, "classic") {
-		t.Fatalf("GET / = %d %q, want the classic page", code, body)
-	}
-	if code, _ := page(t, h, "/assets/new.js"); code != 404 {
-		t.Fatalf("the new interface's files are served while the classic one is in use (%d)", code)
-	}
-	if err := ui.Use(interfaceNew); err != nil {
-		t.Fatal(err)
-	}
 	if code, body := page(t, h, "/"); code != 200 || !strings.Contains(body, "new") {
-		t.Fatalf("after switching, GET / = %d %q, want the new page", code, body)
-	}
-	if code, body := page(t, h, "/assets/new.js"); code != 200 || body != "new" {
-		t.Fatalf("after switching, the new interface's files: %d %q", code, body)
+		t.Fatalf("GET / = %d %q, want the new page", code, body)
 	}
 	if code, _ := page(t, h, "/assets/classic.js"); code != 404 {
-		t.Fatalf("the classic interface's files are still served after switching (%d)", code)
+		t.Fatalf("the classic interface's files are served while the new one is in use (%d)", code)
+	}
+	if err := ui.Use(interfaceClassic); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := page(t, h, "/"); code != 200 || !strings.Contains(body, "classic") {
+		t.Fatalf("after switching, GET / = %d %q, want the classic page", code, body)
+	}
+	if code, body := page(t, h, "/assets/classic.js"); code != 200 || body != "classic" {
+		t.Fatalf("after switching, the classic interface's files: %d %q", code, body)
+	}
+	if code, _ := page(t, h, "/assets/new.js"); code != 404 {
+		t.Fatalf("the new interface's files are still served after switching (%d)", code)
 	}
 }
