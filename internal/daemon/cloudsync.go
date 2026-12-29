@@ -740,8 +740,20 @@ func (d *Daemon) CheckCloud() {
 		// about as progress made here. A question already asked stays: any
 		// program that had a file open for a moment took it back, to be asked
 		// again later.
+		//
+		// Asked first, and what is recorded read after it, not taken from the
+		// list of games: that was read before all the downloads above, and a
+		// save recorded since read as changed here. Nor one that has moved on
+		// from rec during them: what was chosen was chosen for the save before.
+		settling := d.Watcher.Settling(game.ID)
+		if now, err := d.Store.GetGame(game.ID); err == nil {
+			game.LastManifestHash = now.LastManifestHash
+		}
 		state := d.saveStateOf(game)
-		if settling := d.Watcher.Settling(game.ID); settling || state == saveInUse {
+		if now, _, err := d.Store.GetCloudHead(game.ID); err != nil || now.Snapshot != rec.Snapshot {
+			settling = true
+		}
+		if settling || state == saveInUse {
 			if asked, ok := d.findCloudOffer(game.ID, cand.head.Snapshot); ok {
 				offers = append(offers, asked)
 			}
