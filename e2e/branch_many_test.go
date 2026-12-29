@@ -81,8 +81,11 @@ func TestThreeDevices_ASwitchWhileOneIsAway(t *testing.T) {
 	switchTo(here[0], gameID, "main")
 	for _, d := range here {
 		if !testutil.WaitFor(30*time.Second, func() bool {
+			// Its save too: a switch names the branch once the folder is empty,
+			// and then puts that branch's files in it. A save written between
+			// the two is written over.
 			game, err := d.Daemon.Store.GetGame(gameID)
-			return err == nil && game.ActiveBranch == "main"
+			return err == nil && game.ActiveBranch == "main" && d.ReadSave("slot1.sav") == "shared"
 		}) {
 			t.Fatalf("%s did not follow", d.Name())
 		}
