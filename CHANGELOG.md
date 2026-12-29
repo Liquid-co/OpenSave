@@ -309,6 +309,14 @@ If you need to go back, 2.5.0 still reads what 2.5.1 writes.
 - **The outline of a selected button stays with it.** With the keyboard or a
   controller, a button scrolled out of sight left its outline on the title bar
   or the status bar. It now ends where the page does.
+- **The Steam Deck's buttons work in OpenSave's window in Game Mode.** The
+  Flatpak was not allowed to see controllers, and the part of Linux that draws
+  the window leaves out Valve's altogether. OpenSave now reads the Deck's own,
+  and those Steam passes on, itself. The Flatpak asks for the use of devices
+  for it. In Desktop Mode, where Steam turns the D-pad, A and B into keys,
+  they worked before.
+- **The Decky plugin says why a save that is one file here and a folder there is
+  not synced,** rather than showing the name OpenSave has for it.
 - **The Decky plugin names its repository.** Its `package.json` now says where
   the plugin comes from, which plugin stores such as DeckyHub read to know
   whose release it is (GitHub #183); a release checks that it is there.

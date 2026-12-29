@@ -181,6 +181,12 @@ textarea {
   user-select: text;
 }
 
+/* A button has a font of its own (Arial, on Windows) unless told otherwise,
+   which the names on the covers were drawn in. */
+button {
+  font-family: inherit;
+}
+
 /* One focus ring for everything that takes the keyboard. Components that
    draw their own focus (a border colour on an input) opt out with
    outline: none. */

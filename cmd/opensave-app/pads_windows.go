@@ -201,12 +201,6 @@ const (
 	padLT, padRT = 6, 7
 	// triggerDown is XInput's own threshold for a trigger counting as pressed.
 	triggerDown = 30
-	// stickRest is how far from the middle a stick at rest may lie. It is
-	// below what the page takes for a movement, and keeps a stick that
-	// trembles there from sending reports all the time.
-	stickRest = 0.15
-	// stickSteps is how finely a stick is told, for the same reason.
-	stickSteps = 50
 )
 
 func (r *padReport) add(p xinputPad) {
@@ -230,11 +224,7 @@ func (r *padReport) add(p xinputPad) {
 }
 
 func tilt(v int16) float64 {
-	t := max(float64(v)/math.MaxInt16, -1)
-	if math.Abs(t) < stickRest {
-		return 0
-	}
-	return math.Round(t*stickSteps) / stickSteps
+	return steadyTilt(float64(v) / math.MaxInt16)
 }
 
 func windowsPads() padSystem {
