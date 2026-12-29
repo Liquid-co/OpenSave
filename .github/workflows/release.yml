@@ -413,6 +413,8 @@ jobs:
             echo "::error::unresolved libraries inside the flatpak sandbox"
             exit 1
           fi
+          # Controllers are read from /dev/input, which "dri" alone hides.
+          flatpak run --command=ls io.github.sivadaboi.OpenSave -d /dev/input
       - uses: actions/upload-artifact@v4
         with:
           name: flatpak

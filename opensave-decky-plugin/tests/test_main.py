@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -138,6 +139,7 @@ class SyncAnswers(unittest.TestCase):
             "peer_new_folder": "PC keeps it in another save folder now",
             "peer_paused": "PC has syncing paused",
             "unwritable": "can't be written",
+            "shape_mismatch": "one file on one device and a folder on the other (PC)",
             "something_new": 'PC answered "something_new"',
         }
         for status, said in cases.items():
@@ -163,6 +165,18 @@ class SyncAnswers(unittest.TestCase):
             "b": {"p": {"status": "peer_playing", "peerName": "PC"}},
         })
         self.assertEqual(summary["message"], "Synced 1 game: 1 already in sync — 1 waiting on another device")
+
+    def test_every_answer_the_app_gives_is_known(self):
+        engine = os.path.join(os.path.dirname(__file__), "..", "..", "internal", "p2p", "syncengine")
+        said = set()
+        for name in os.listdir(engine):
+            if name.endswith(".go") and not name.endswith("_test.go"):
+                with open(os.path.join(engine, name), encoding="utf-8") as fh:
+                    said.update(re.findall(r'Result\{Status: "([a-z_]+)"', fh.read()))
+        self.assertIn("in_sync", said)
+        # auto_sync_off never gets here: the app answers "skipped" for the game.
+        known = {"in_sync", "conflict", "peer_busy", "peer_missing", "error", "auto_sync_off", *main.CHANGED, *main.WAITING}
+        self.assertEqual(said - known, set())
 
     def test_sync_all_end_to_end(self):
         stub = StubDaemon({"POST /api/games/sync-all": (200, {"results": {

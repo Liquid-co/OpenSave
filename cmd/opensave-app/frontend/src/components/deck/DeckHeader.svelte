@@ -55,8 +55,10 @@
     height: 60px;
     display: flex;
     align-items: center;
-    gap: 22px;
+    gap: 18px;
     padding: 0 28px;
+    /* On one line in every font: Linux's are wider than Windows'. */
+    white-space: nowrap;
   }
   .mark {
     width: 28px;
@@ -65,7 +67,7 @@
   }
   .tabs {
     display: flex;
-    gap: 26px;
+    gap: 22px;
   }
   .tabs button {
     height: 60px;
@@ -100,6 +102,7 @@
     color: var(--accent-text);
   }
   .pill {
+    flex: none;
     display: inline-flex;
     align-items: center;
     gap: 8px;
