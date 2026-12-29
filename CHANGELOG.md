@@ -266,11 +266,12 @@ All notable changes to OpenSave are documented here. This project adheres to
 - **The outline of a selected button stays with it.** With the keyboard or a
   controller, a button scrolled out of sight left its outline on the title bar
   or the status bar. It now ends where the page does.
-- **A controller works in the Steam Deck package.** The Flatpak was not allowed
-  to see controllers, so in Game Mode no button did anything in OpenSave's
-  window. In Desktop Mode Steam turns the D-pad, A and B into keys, which hid
-  it. It now may use the devices of the computer, which is what Flatpak calls
-  the permission.
+- **The Steam Deck's buttons work in OpenSave's window in Game Mode.** The
+  Flatpak was not allowed to see controllers, and the part of Linux that draws
+  the window leaves out Valve's altogether. OpenSave now reads the Deck's own,
+  and those Steam passes on, itself. The Flatpak asks for the use of devices
+  for it. In Desktop Mode, where Steam turns the D-pad, A and B into keys,
+  they worked before.
 - **The Decky plugin says why a save that is one file here and a folder there is
   not synced,** rather than showing the name OpenSave has for it.
 - **The Decky plugin names its repository.** Its `package.json` now says where
