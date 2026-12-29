@@ -3,7 +3,7 @@
 All notable changes to OpenSave are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [2.5.1] — 2026-12-29
+## [2.5.1] — 2026-12-30
 
 OpenSave opens with a new interface; the one you know is a press away in
 Settings. Syncing is safer in many small ways: a save is whole again after a
@@ -150,8 +150,8 @@ If you need to go back, 2.5.0 still reads what 2.5.1 writes.
   any system, so the only way on was to paste the address by hand. OpenSave now
   uses any free port. An OAuth app of your own, OneDrive included, keeps the
   address you registered it with. (#39)
-- **`opensave cloud connect --code` finishes the sign-in.** It started a new one
-  first, and the provider then refused the code.
+- **A cloud sign-in finished from the terminal works.** `opensave cloud connect
+  --code` started a new sign-in first, and the provider then refused the code.
 - **A window filling the screen stays that way.** On Windows, closing it to
   the tray and opening it again, or starting OpenSave a second time, made it
   small.
@@ -323,8 +323,8 @@ If you need to go back, 2.5.0 still reads what 2.5.1 writes.
 - **The Decky plugin names its repository.** Its `package.json` now says where
   the plugin comes from, which plugin stores such as DeckyHub read to know
   whose release it is (GitHub #183); a release checks that it is there.
-- **`--help` after a command only explains it.** Most commands did not know
-  the flag and went ahead: `opensave daemon --help` started a daemon,
+- **Asking for help on a command only explains it.** Most commands did not know
+  `--help` and went ahead: `opensave daemon --help` started a daemon,
   `opensave remove <game> --help` stopped tracking the game, and `opensave
   prune --help` removed the snapshots over your limits. It now prints how that
   one command is used and does nothing else; `opensave help <command>` does
