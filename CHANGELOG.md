@@ -3,6 +3,15 @@
 All notable changes to OpenSave are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Backing up to Nextcloud and ownCloud over WebDAV works again.** Since 2.5.0
+  nothing arrived there. An upload goes up under a name of its own until all of
+  it is there, and that name ended in `.part`, which both keep for themselves
+  and refuse. What did not get through is sent by itself after you update.
+
 ## [2.5.1] — 2026-12-30
 
 OpenSave opens with a new interface; the one you know is a press away in

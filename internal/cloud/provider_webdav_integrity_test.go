@@ -91,7 +91,7 @@ func (d *faultWebDAV) serveHTTP(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodPut:
-		if !strings.HasPrefix(name, ".opensave-") || !strings.HasSuffix(name, partialSuffix) {
+		if !strings.HasPrefix(name, ".opensave-") || !strings.HasSuffix(name, stagingSuffix) {
 			d.t.Errorf("PUT used public or unowned staging name %q", name)
 		}
 		if r.Header.Get("If-None-Match") != "*" {
@@ -128,7 +128,7 @@ func (d *faultWebDAV) serveHTTP(w http.ResponseWriter, r *http.Request) {
 
 	case http.MethodGet:
 		body, exists := d.objects[name]
-		isTemp := strings.HasSuffix(name, partialSuffix)
+		isTemp := strings.HasSuffix(name, stagingSuffix)
 		status := d.tempGETStatus
 		if !isTemp {
 			status = d.finalGETStatus
@@ -282,7 +282,7 @@ func (d *faultWebDAV) temporaryCount() int {
 	defer d.mu.Unlock()
 	n := 0
 	for name := range d.objects {
-		if strings.HasPrefix(name, ".opensave-") && strings.HasSuffix(name, partialSuffix) {
+		if isStaging(name) {
 			n++
 		}
 	}
@@ -545,7 +545,8 @@ func TestWebDAVListHidesOwnedStagingObjects(t *testing.T) {
 		fmt.Fprint(w, `<?xml version="1.0"?>
 <D:multistatus xmlns:D="DAV:">
   <D:response><D:href>/dav/</D:href></D:response>
-  <D:response><D:href>/dav/.opensave-0123456789abcdef0123456789abcdef.part</D:href><D:propstat><D:prop><D:getcontentlength>10</D:getcontentlength></D:prop></D:propstat></D:response>
+  <D:response><D:href>/dav/.opensave-0123456789abcdef0123456789abcdef.tmp</D:href><D:propstat><D:prop><D:getcontentlength>10</D:getcontentlength></D:prop></D:propstat></D:response>
+  <D:response><D:href>/dav/.opensave-fedcba9876543210fedcba9876543210.part</D:href><D:propstat><D:prop><D:getcontentlength>10</D:getcontentlength></D:prop></D:propstat></D:response>
   <D:response><D:href>/dav/game__main__snap_108.zip</D:href><D:propstat><D:prop><D:getcontentlength>20</D:getcontentlength></D:prop></D:propstat></D:response>
 </D:multistatus>`)
 	}))
@@ -557,6 +558,49 @@ func TestWebDAVListHidesOwnedStagingObjects(t *testing.T) {
 	}
 	if len(files) != 1 || files[0].Name != "game__main__snap_108.zip" {
 		t.Fatalf("WebDAV listing exposed staging object: %+v", files)
+	}
+}
+
+// Nextcloud keeps two endings for itself, and answers 400 to a file sent to it
+// under a name with one of them (lib/private/Files/FilenameValidator.php);
+// ownCloud does so too. An upload is staged under a name of ours first, which
+// ended in one of the two: from 2.5.0 to 2.5.1 no backup arrived on either.
+func TestWebDAVNamesAreOnesNextcloudTakes(t *testing.T) {
+	dav := &xwebdav.Handler{Prefix: "/dav/", FileSystem: xwebdav.NewMemFS(), LockSystem: xwebdav.NewMemLS()}
+	forbidden := func(name string) bool {
+		name = strings.ToLower(name)
+		return strings.HasSuffix(name, ".part") || strings.HasSuffix(name, ".filepart")
+	}
+	var refused []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		to := r.URL.Path
+		if r.Method == "MOVE" {
+			to = r.Header.Get("Destination")
+		}
+		if (r.Method == http.MethodPut || r.Method == "MOVE") && forbidden(path.Base(to)) {
+			refused = append(refused, path.Base(to))
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		dav.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	p := webDAV{s: &Service{}, cfg: store.CloudConfig{URL: server.URL + "/dav/"}}
+	const name = "game__main__snap_110.zip"
+	content := []byte("a save on its way to a Nextcloud")
+	if err := uploadThroughWebDAV(t, p, name, content); err != nil {
+		t.Errorf("the backup did not arrive: %v (refused: %v)", err, refused)
+	}
+	files, err := p.list()
+	if err != nil || len(files) != 1 || files[0].Name != name {
+		t.Fatalf("there: %+v, %v; want %s and nothing else", files, err, name)
+	}
+	back := filepath.Join(t.TempDir(), "back.zip")
+	if err := p.download(name, back); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(back); err != nil || !bytes.Equal(got, content) {
+		t.Errorf("came back as %q, %v", got, err)
 	}
 }
 

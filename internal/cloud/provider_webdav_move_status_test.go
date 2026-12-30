@@ -47,7 +47,7 @@ func TestWebDAVMOVESuccessAndCleanup(t *testing.T) {
 				name := path.Base(r.URL.Path)
 				switch r.Method {
 				case http.MethodGet:
-					if strings.HasSuffix(name, ".part") {
+					if isStaging(name) {
 						stageGETs++
 					} else {
 						finalGETs++
