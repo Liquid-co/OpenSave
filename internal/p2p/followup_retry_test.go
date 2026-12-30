@@ -86,6 +86,8 @@ func waitIdle(t *testing.T, e *Engine) {
 // seconds for good: seen on a save of 238,000 files, at 1.3 cores and 1 GB.
 func TestFollowUpSuccessClearsTheRetry(t *testing.T) {
 	e, f := newFailsFirst(t)
+	// Marked, as after a sync that failed.
+	e.trackSyncOutcome(context.Background(), "g", map[string]syncengine.Result{"p": {Status: "error"}})
 	peers := e.OnlinePeers()
 	done := make(chan struct{})
 	go func() { defer close(done); _, _ = e.Sync.SyncGame(context.Background(), "g", peers) }()
