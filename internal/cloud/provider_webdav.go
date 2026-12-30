@@ -169,8 +169,8 @@ func (p webDAV) request(method, target string, body io.Reader) (*http.Request, e
 }
 
 // stagingSuffix ends the name an upload has until all of it is there. It is
-// not partialSuffix: Nextcloud keeps ".part" and ".filepart" for itself, and
-// refuses whatever is sent to it under such a name, so no backup arrived there.
+// not partialSuffix: Nextcloud and ownCloud keep ".part" for themselves, and
+// refuse whatever is sent under such a name, so no backup arrived there.
 const stagingSuffix = ".tmp"
 
 // isStaging reports whether a name is that of an upload under way, or of one

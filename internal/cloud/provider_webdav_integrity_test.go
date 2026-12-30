@@ -562,9 +562,9 @@ func TestWebDAVListHidesOwnedStagingObjects(t *testing.T) {
 }
 
 // Nextcloud keeps two endings for itself, and answers 400 to a file sent to it
-// under a name with one of them (lib/private/Files/FilenameValidator.php). An
-// upload is staged under a name of ours first, which ended in one of the two:
-// from 2.5.0 to 2.5.1 no backup ever arrived on a Nextcloud.
+// under a name with one of them (lib/private/Files/FilenameValidator.php);
+// ownCloud does so too. An upload is staged under a name of ours first, which
+// ended in one of the two: from 2.5.0 to 2.5.1 no backup arrived on either.
 func TestWebDAVNamesAreOnesNextcloudTakes(t *testing.T) {
 	dav := &xwebdav.Handler{Prefix: "/dav/", FileSystem: xwebdav.NewMemFS(), LockSystem: xwebdav.NewMemLS()}
 	forbidden := func(name string) bool {
