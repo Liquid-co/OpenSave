@@ -474,3 +474,114 @@ func TestUndecided_AnsweredThere(t *testing.T) {
 		t.Errorf("still asked after it was answered there (%d changes told, want 1)", told)
 	}
 }
+
+// "Keep mine" was said about one device's save, and then about another's. If
+// the first of them takes the other's, what it holds is still a save declined
+// here, and not a newer one to take: it replaced the one that was kept.
+func TestUndecided_DeclinedOnOneDeviceAndTakenByAnother(t *testing.T) {
+	env, third := twoPeers(t)
+	write(t, env.localDir, "save.dat", "mine")
+	for _, d := range []struct {
+		peer Peer
+		save string
+	}{{env.peer, "theirs"}, {third, "the third's"}} {
+		write(t, env.remoteDir, "save.dat", d.save)
+		syncWith(t, env, d.peer, "conflict")
+		if _, err := env.engine.ResolveConflict(context.Background(), "game1", d.peer.ID, "keep-local"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The first device now holds the third's.
+	syncOnce(t, env, "triggered_peer_pull")
+	syncOnce(t, env, "triggered_peer_pull")
+	if got := readSave(t, env.localDir, "save.dat"); got != "mine" {
+		t.Errorf("save.dat is %q, want the one that was kept", got)
+	}
+	// A save never declined is taken as before.
+	write(t, env.remoteDir, "save.dat", "theirs, played on")
+	if _, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil {
+		t.Fatal(err)
+	}
+	if got := readSave(t, env.localDir, "save.dat"); got != "theirs, played on" {
+		t.Errorf("save.dat is %q, want the newer one of the other device", got)
+	}
+}
+
+// The same for another save location of the game.
+func TestUndecided_ALocationDeclinedOnOneDeviceAndTakenByAnother(t *testing.T) {
+	env, third := twoPeers(t)
+	here, there := t.TempDir(), t.TempDir()
+	env.engine.Transport = &rootsTransport{fakeTransport: env.transport, roots: map[string]string{"config": there}}
+	if err := env.store.AddGameRoot("game1", "config", here); err != nil {
+		t.Fatal(err)
+	}
+	write(t, here, "config.ini", "shared")
+	write(t, there, "config.ini", "shared")
+	syncOnce(t, env, "in_sync")
+	syncWith(t, env, third, "in_sync")
+	write(t, here, "config.ini", "mine")
+	for _, d := range []struct {
+		peer Peer
+		save string
+	}{{env.peer, "theirs"}, {third, "the third's"}} {
+		write(t, there, "config.ini", d.save)
+		syncWith(t, env, d.peer, "in_sync")
+		if err := env.engine.ResolveRootConflict(context.Background(), "game1", d.peer.ID, "config", "keep-local"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	syncOnce(t, env, "in_sync") // the save itself is the same on both
+	if got := readSave(t, here, "config.ini"); got != "mine" {
+		t.Errorf("config.ini is %q, want the one that was kept", got)
+	}
+}
+
+// A device that had this one's save and then went over to one declined here
+// made the later choice, and is followed.
+func TestUndecided_DeclinedHereAndChosenThereLater(t *testing.T) {
+	env, third := twoPeers(t)
+	write(t, env.localDir, "save.dat", "mine")
+	write(t, env.remoteDir, "save.dat", "the third's")
+	syncWith(t, env, third, "conflict")
+	if _, err := env.engine.ResolveConflict(context.Background(), "game1", third.ID, "keep-local"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, env.remoteDir, "save.dat", "mine")
+	syncOnce(t, env, "in_sync")
+	mine := env.store.GetAgreedHash("game1", env.peer.ID)
+	write(t, env.remoteDir, "save.dat", "the third's")
+	m, err := delta.BuildManifest(env.remoteDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.transport.agreed = map[string]Agreed{delta.PrimaryRoot: {Agreement: store.Agreement{
+		Hash: mine, Count: env.store.AgreementWith("game1", env.peer.ID, delta.PrimaryRoot).Count, Since: []string{mine, m.ManifestHash()}}}}
+	syncOnce(t, env, "updated")
+	if got := readSave(t, env.localDir, "save.dat"); got != "the third's" {
+		t.Errorf("save.dat is %q, want what the other device went on with", got)
+	}
+}
+
+// And once the device it was declined on has moved on, to this one's save, the
+// other that took it before still holds a save declined here.
+func TestUndecided_DeclinedOnADeviceThatHasMovedOn(t *testing.T) {
+	env, third := twoPeers(t)
+	write(t, env.localDir, "save.dat", "mine")
+	for _, d := range []struct {
+		peer Peer
+		save string
+	}{{env.peer, "theirs"}, {third, "the third's"}} {
+		write(t, env.remoteDir, "save.dat", d.save)
+		syncWith(t, env, d.peer, "conflict")
+		if _, err := env.engine.ResolveConflict(context.Background(), "game1", d.peer.ID, "keep-local"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, env.remoteDir, "save.dat", "mine")
+	syncWith(t, env, third, "in_sync")
+	write(t, env.remoteDir, "save.dat", "the third's")
+	syncOnce(t, env, "triggered_peer_pull")
+	if got := readSave(t, env.localDir, "save.dat"); got != "mine" {
+		t.Errorf("save.dat is %q, want the one that was kept", got)
+	}
+}

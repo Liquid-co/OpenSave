@@ -30,14 +30,16 @@ import (
 
 // stillDeclined reports whether the peer still holds exactly the copy of one
 // save location that "Keep mine" declined, and clears the note once it
-// doesn't. root is "" for the main save folder.
+// doesn't. That it was declined is still known then: another device can have
+// taken the copy (declineAsBefore). root is "" for the main save folder.
 func (e *Engine) stillDeclined(gameID string, peer Peer, root, localHash, remoteHash string) bool {
+	e.Store.NoLongerDeclined(gameID, root, localHash, keptBoth+localHash)
 	declined := strings.TrimPrefix(e.Store.PeerNote(gameID, peer.ID, store.DeclinedNote(root)), keptBoth)
 	if declined == "" {
 		return false
 	}
 	if remoteHash != declined || remoteHash == localHash {
-		e.Store.ClearPeerNote(gameID, peer.ID, store.DeclinedNote(root))
+		e.Store.PeerMovedOn(gameID, peer.ID, root)
 		e.questionsChanged(gameID)
 		return false
 	}

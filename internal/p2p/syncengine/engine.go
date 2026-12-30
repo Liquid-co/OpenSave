@@ -1078,6 +1078,15 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		return Result{Status: "conflict", PeerID: peer.ID, PeerName: peer.Name}, nil
 	}
 
+	// The peer took the save of a third device, one that "Keep mine" declined
+	// here. Against what the two last agreed on it reads as a newer save, and
+	// taken as one it replaced the save that was kept. Unless the peer had this
+	// device's save and went on from it: then that is the later choice.
+	if side == unknownBehind && !aligned && !sameFiles(localManifest, remoteData.Manifest) &&
+		e.declineAsBefore(gameID, peer, delta.PrimaryRoot, localManifest, remoteData.Manifest, remoteData) {
+		return Result{Status: "triggered_peer_pull", Direction: "push", PeerID: peer.ID, PeerName: peer.Name}, nil
+	}
+
 	// 5. Classification.
 	// The agreed base goes in too: it is what lets an mtime tie be settled by
 	// which side actually moved, rather than always going to the remote.
