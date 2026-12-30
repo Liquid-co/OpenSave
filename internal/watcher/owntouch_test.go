@@ -104,6 +104,71 @@ func TestOwnNewFolders_AreNotSnapshotted(t *testing.T) {
 	}
 }
 
+// A folder OpenSave has just removed for another device, made again by the
+// game, which saves into it before it is watched. The save counted as
+// OpenSave's too: no snapshot, and nothing sent.
+func TestFolderRemovedByASync_MadeAgainByTheGame(t *testing.T) {
+	saveDir := t.TempDir()
+	slot := filepath.Join(saveDir, "profiles", "slot1")
+	if err := os.MkdirAll(slot, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	col := newCollector()
+	eng := New(col.callbacks())
+	defer eng.Stop()
+	if err := eng.Watch("game1", saveDir); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	owntouch.MarkRemoved(slot)
+	if err := os.Remove(slot); err != nil {
+		t.Fatal(err)
+	}
+	// Past the burst that belongs to the removal.
+	time.Sleep(4 * time.Second)
+	before := col.snapshotCount()
+
+	if err := os.MkdirAll(slot, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(slot, "data.sav"), []byte("played"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if !waitFor(t, 10*time.Second, func() bool { return col.snapshotCount() > before && col.changedCount() > 0 }) {
+		t.Fatal("what the game saved into the folder was taken for OpenSave's own")
+	}
+}
+
+// The game saves while the watcher reads the folder after a sync's changes.
+// The save was in what it read, so it was recorded with them, and by the time
+// its own event came there was nothing new to see.
+func TestGameSavesWhileOwnChangesAreRead(t *testing.T) {
+	saveDir := t.TempDir()
+	col := newCollector()
+	cb := col.callbacks()
+	pulled := filepath.Join(saveDir, "pulled.sav")
+	var saved atomic.Bool
+	cb.SyncWritingNow = func(string) bool { // asked just before the folder is read
+		if _, err := os.Stat(pulled); err == nil && !saved.Swap(true) {
+			_ = os.WriteFile(filepath.Join(saveDir, "slot1.sav"), []byte("played"), 0o666)
+		}
+		return false
+	}
+	eng := New(cb)
+	defer eng.Stop()
+	if err := eng.Watch("game1", saveDir); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	owntouch.Mark(pulled)
+	if err := os.WriteFile(pulled, []byte("theirs"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if !waitFor(t, 10*time.Second, func() bool { return col.changedCount() > 0 }) {
+		t.Fatal("the game's save was taken for OpenSave's own")
+	}
+}
+
 // While a sync is writing the game, the watcher looks at what changed only
 // once it has finished — never at a save half-way between two states — and a
 // change of the game's is still snapshotted then.
@@ -153,5 +218,56 @@ func TestMixedChanges_AreSnapshotted(t *testing.T) {
 	}
 	if !waitFor(t, 10*time.Second, func() bool { return col.snapshotCount() >= 1 }) {
 		t.Fatal("a burst including the game's own change was not snapshotted")
+	}
+}
+
+// Until the watcher has recorded a change of OpenSave's own (ownSettle), the
+// recorded hash is of the save before it, and whoever compares the two is told
+// so. A change of the game's own is one, recorded or not.
+func TestSettling_UntilTheChangeIsRecorded(t *testing.T) {
+	for name, own := range map[string]bool{"the game saved": false, "a sync wrote": true} {
+		t.Run(name, func(t *testing.T) {
+			saveDir := t.TempDir()
+			col := newCollector()
+			cb := col.callbacks()
+			var recorded atomic.Bool
+			set := cb.SetLastManifestHash
+			cb.SetLastManifestHash = func(gameID, hash string) error {
+				err := set(gameID, hash)
+				recorded.Store(true)
+				return err
+			}
+			eng := New(cb)
+			defer eng.Stop()
+			if err := eng.Watch("game1", saveDir); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(time.Second)
+			if eng.Settling("game1") {
+				t.Fatal("settling with nothing changed")
+			}
+			path := filepath.Join(saveDir, "slot1.sav")
+			if own {
+				owntouch.Mark(path)
+			}
+			if err := os.WriteFile(path, []byte("new"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			if settling := waitFor(t, time.Second, func() bool { return eng.Settling("game1") }); settling != own {
+				t.Fatalf("settling = %v right after the change, want %v", settling, own)
+			}
+			if !own {
+				return
+			}
+			for end := time.Now().Add(10 * time.Second); eng.Settling("game1"); {
+				if time.Now().After(end) {
+					t.Fatal("still settling long after the change")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if !recorded.Load() {
+				t.Error("said to have settled before the change was recorded")
+			}
+		})
 	}
 }

@@ -1,9 +1,11 @@
 <script>
+  import { holdsLayer } from '../lib/dialogs.js';
   // Draws whatever lib/contextmenu.js was asked to open. Kept inside the
   // window: a menu opened near the right or bottom edge flips to the other
   // side of the pointer instead of running off it.
   import { tick } from 'svelte';
   import { contextMenu, closeMenu } from '../lib/contextmenu.js';
+  import { toPage, pageSize } from '../lib/pagesize.js';
 
   let el;
   let pos = { left: 0, top: 0 };
@@ -18,17 +20,14 @@
   // where the pointer is, a menu near the right edge is squeezed to fit the
   // space left there, and the flip is worked out from that squeezed size.
   async function place(menu) {
-    const zoom = Number(document.documentElement.style.zoom) || 1;
-    const x = menu.x / zoom;
-    const y = menu.y / zoom;
+    const { left: x, top: y } = toPage({ left: menu.x, top: menu.y, width: 0, height: 0 });
     pos = { left: 0, top: 0, measuring: true };
     await tick();
     if (!el) return;
     // offsetWidth, not the bounding box: the opening animation scales it.
     const width = el.offsetWidth;
     const height = el.offsetHeight;
-    const vw = window.innerWidth / zoom;
-    const vh = window.innerHeight / zoom;
+    const { width: vw, height: vh } = pageSize();
     pos = {
       left: x + width > vw - 8 ? Math.max(8, x - width) : x,
       top: y + height > vh - 8 ? Math.max(8, y - height) : y
@@ -70,7 +69,7 @@
 {#if $contextMenu}
   <!-- Anywhere outside the menu closes it, the way a system menu does. -->
   <div class="catcher" role="presentation" on:mousedown={closeMenu} on:contextmenu|preventDefault={closeMenu} on:wheel={closeMenu}></div>
-  <div class="menu" class:measuring={pos.measuring} role="menu" bind:this={el} style="left: {pos.left}px; top: {pos.top}px">
+  <div class="menu" use:holdsLayer class:measuring={pos.measuring} role="menu" bind:this={el} style="left: {pos.left}px; top: {pos.top}px">
     {#each $contextMenu.items as item}
       {#if item === null}
         <div class="sep" role="separator"></div>
@@ -98,7 +97,7 @@
     padding: 5px;
     background: var(--bg-raised);
     border: 1px solid var(--border-strong);
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round, 1));
     box-shadow: var(--shadow);
     animation: pop 0.1s ease-out;
   }
@@ -119,11 +118,11 @@
     width: 100%;
     padding: 7px 10px;
     border: none;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round, 1));
     background: transparent;
     color: var(--text);
     font: inherit;
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     text-align: left;
     white-space: nowrap;
     cursor: pointer;
@@ -146,7 +145,7 @@
     flex: 1;
   }
   .hint-text {
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   button.danger {
@@ -159,5 +158,12 @@
     height: 1px;
     margin: 5px 6px;
     background: var(--border);
+  }
+  /* On the Steam Deck: rows a thumb lands on. */
+  :global([data-deck='on']) button {
+    min-height: 44px;
+    padding: 0 14px;
+    gap: 12px;
+    font-size: var(--text-base);
   }
 </style>

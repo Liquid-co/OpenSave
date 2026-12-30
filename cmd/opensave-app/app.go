@@ -10,6 +10,7 @@ import (
 	goruntime "runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	opensave "github.com/opensave/opensave"
@@ -43,11 +44,25 @@ type App struct {
 	// the address, the boot error, the version updated from — is read only
 	// after this, never while it is being written (see started).
 	ready chan struct{}
+
+	// ui is the classic interface or the new one (interface.go).
+	ui *interfaces
+
+	// window remembers the window's size and place (window.go).
+	window *windowMemory
+	// hidden is whether the window is in the tray.
+	hidden atomic.Bool
+
+	// pads reads controllers for the page where the browser engine should not
+	// (pads.go).
+	pads *padWatcher
 }
 
 // NewApp creates the App shell (daemon boots in startup).
 func NewApp() *App {
-	return &App{ready: make(chan struct{})}
+	a := &App{ready: make(chan struct{}), window: newWindowMemory("")}
+	a.pads = newPadWatcher(a.tellController)
+	return a
 }
 
 // startupWait is how long the window waits for startup before saying it is
@@ -78,6 +93,10 @@ func (a *App) startup(ctx context.Context) {
 		a.quitFromTray()
 		return
 	}
+	// Before anything that takes time: the window is shown once its page is in.
+	a.hidden.Store(launchedHidden())
+	a.window.putBack()
+	go a.window.watch(a.lookAtWindow)
 
 	d, err := daemon.New(daemon.Options{})
 	if err != nil {
@@ -202,11 +221,33 @@ func (a *App) onSecondInstanceLaunch(data options.SecondInstanceData) {
 			return
 		}
 	}
+	a.raise()
+}
+
+// raise brings the window up and to the front, from the tray or from being
+// minimised. It must not change its size on the way: Wails' un-minimise on
+// Windows is "restore", which takes a window filling the screen back to a
+// small one, and showing a minimised window restores it there already.
+func (a *App) raise() {
+	a.hidden.Store(false)
 	runtime.WindowShow(a.ctx)
-	runtime.WindowUnminimise(a.ctx)
+	if goruntime.GOOS != "windows" {
+		runtime.WindowUnminimise(a.ctx)
+	}
+}
+
+// closing is asked before the window closes; true keeps OpenSave running.
+func (a *App) closing(ctx context.Context) bool {
+	a.lookBeforeItGoes()
+	if a.beforeClose(ctx) {
+		return true
+	}
+	a.window.done()
+	return false
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.pads.watch(false)
 	a.stopTray()
 	if a.server != nil {
 		a.server.Stop()
@@ -224,7 +265,7 @@ func (a *App) AppInfo() map[string]string {
 		"buildTime": strconv.FormatInt(version.BuildTimeMs(), 10),
 		"tagline":   "Peer-to-peer game save sync",
 		"license":   "MIT",
-		"copyright": "© 2026 Siva Prakash & OpenSave contributors",
+		"copyright": "© 2026 Siva Prakash, Omar VF & OpenSave contributors",
 		"tech":      "Go + Wails",
 	}
 }
@@ -309,6 +350,65 @@ func (a *App) SelectFile(title string) string {
 		return ""
 	}
 	return file
+}
+
+// SelectExecutable opens the native file picker for a game's program, in
+// dir when that is a folder here.
+func (a *App) SelectExecutable(title, dir string) string {
+	if title == "" {
+		title = "Select program"
+	}
+	if info, err := os.Stat(dir); dir == "" || err != nil || !info.IsDir() {
+		dir = ""
+	}
+	file, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title:            title,
+		DefaultDirectory: dir,
+		Filters:          programFilters(goruntime.GOOS),
+	})
+	if err != nil {
+		return ""
+	}
+	return file
+}
+
+// programFilters is what the program picker offers, by system. Windows knows
+// programs by extension, and launching opens a shortcut or batch file the way
+// a double click would. macOS lets an app bundle be chosen as it is, and
+// Linux programs have no extension to filter on: there every file is shown,
+// since a filter would hide the very file wanted.
+func programFilters(goos string) []runtime.FileFilter {
+	if goos != "windows" {
+		return nil
+	}
+	return []runtime.FileFilter{
+		{DisplayName: "Programs (*.exe;*.bat;*.cmd;*.lnk;*.url)", Pattern: "*.exe;*.bat;*.cmd;*.lnk;*.url"},
+		{DisplayName: "All files", Pattern: "*.*"},
+	}
+}
+
+// SaveThemeFile asks where to keep a theme (lib/customthemes.js
+// exportTheme) and writes it there. Returns the path written, or "" when
+// the dialog was closed.
+func (a *App) SaveThemeFile(name, content string) (string, error) {
+	if len(content) > 64*1024 {
+		return "", fmt.Errorf("a theme is never that large")
+	}
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "Export theme",
+		DefaultFilename: name,
+		Filters:         []runtime.FileFilter{{DisplayName: "OpenSave theme (*.opensave-theme)", Pattern: "*.opensave-theme"}},
+	})
+	if err != nil || path == "" {
+		return "", err
+	}
+	if filepath.Ext(path) == "" {
+		path += ".opensave-theme"
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // SelectBackupFile opens the native file picker filtered to .sscb
@@ -410,14 +510,35 @@ func (a *App) ShowWindow() {
 	if a.ctx == nil {
 		return
 	}
-	runtime.WindowShow(a.ctx)
-	runtime.WindowUnminimise(a.ctx)
+	a.raise()
 }
 
 // Window controls for the custom title bar.
 // UserBusy reports whether a full-screen game or presentation has the screen,
 // for the frontend to hold back a chime and a window raise. See quiet_*.go.
 func (a *App) UserBusy() bool { return userIsBusy() }
+
+// SystemAccent is the accent colour chosen in the operating system, as
+// "#rrggbb", or "" where there is none to read (Appearance offers it only
+// when there is one).
+func (a *App) SystemAccent() string { return systemAccent() }
+
+// Interface says which interface the window shows, "classic" or "new", and
+// which this build has: Settings offers the other only when there is one.
+func (a *App) Interface() map[string]any {
+	return map[string]any{"current": a.ui.Current(), "available": a.ui.Available()}
+}
+
+// UseInterface switches the window to the classic or the new interface and
+// keeps the choice for the next launch. The window reloads into it; games,
+// saves and settings are the same in both (interface.go).
+func (a *App) UseInterface(name string) error {
+	if err := a.ui.Use(name); err != nil {
+		return err
+	}
+	runtime.WindowReloadApp(a.ctx)
+	return nil
+}
 
 func (a *App) WindowMinimise() { runtime.WindowMinimise(a.ctx) }
 func (a *App) WindowToggleMaximise() {

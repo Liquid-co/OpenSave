@@ -16,13 +16,56 @@
      included (lib/appearance.js). These are the violet's. */
   --on-accent: #fff;
   --accent-text: var(--accent);
+  /* The accent on the smallest labels, lighter so they read. */
+  --accent-label: #a78af7;
+  /* A primary button's fill: the accent, moved just enough that its label
+     reads at 4.5:1 (lib/appearance.js accentFill). These are the violet's. */
+  --accent-fill: #825de5;
+  --accent-fill-hover: #7554ce;
 
-  --radius: 10px;
-  --radius-lg: 14px;
-  --sidebar-w: 252px;
-  --titlebar-h: 36px;
-  --statusbar-h: 28px;
-  font-size: 14px;
+  --radius-sm: calc(6px * var(--round, 1));
+  --radius: calc(10px * var(--round, 1));
+  --radius-lg: calc(14px * var(--round, 1));
+  --radius-xl: calc(20px * var(--round, 1));
+  /* A hundredth of the window, whatever size the page is drawn at: Settings →
+     Appearance → Size zooms the page, and the plain vh and vw with it, so
+     80vh of a page at 125% is the whole window. */
+  --vh: calc(1vh / var(--zoom, 1));
+  --vw: calc(1vw / var(--zoom, 1));
+  --sidebar-w: 224px;
+  --sidebar-w-icons: 64px;
+  --titlebar-h: 44px;
+  --statusbar-h: 34px;
+  /* The type scale every redesigned page draws from: no size in between. */
+  --text-xs: 0.786rem; /* 11px */
+  --text-sm: 0.857rem; /* 12px */
+  --text-md: 0.929rem; /* 13px */
+  --text-base: 1rem; /* 14px */
+  --text-lg: 1.143rem; /* 16px */
+  --text-xl: 1.429rem; /* 20px */
+  --text-2xl: 2rem; /* 28px */
+  font-size: var(--text-base);
+}
+
+/* The Steam Deck layout (lib/decklayout.js) is read at arm's length: every
+   size on the type scale a step larger. */
+:root[data-deck='on'] {
+  font-size: 1.125rem;
+}
+/* What a thumb presses: nothing under 44px tall. */
+:root[data-deck='on'] .btn {
+  min-height: 44px;
+}
+:root[data-deck='on'] .btn.small {
+  min-height: 38px;
+}
+:root[data-deck='on'] :where(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea) {
+  min-height: 44px;
+}
+/* Dialogs stop short of the button hints along the bottom. */
+:root[data-deck='on'] .overlay,
+:root[data-deck='on'] .backdrop[role='presentation'] {
+  padding-bottom: 68px;
 }
 
 /* Dark is the default and the design's home. */
@@ -40,7 +83,7 @@
   --text-dim: #a4a4ad;
   /* 4.6:1 against a card. It was #5e5e66, 2.8:1, which is where every hint
      and date in the app lived — present, and hard to read. */
-  --text-faint: #85858f;
+  --text-faint: #868690;
   --success: #4ade80;
   --success-rgb: 74, 222, 128;
   --warn: #fbbf24;
@@ -48,12 +91,26 @@
   --danger: #e05d5d;
   --danger-rgb: 224, 93, 93;
   --danger-text: #f3a5a5;
+  --heart-rgb: 255, 82, 98; /* asking for support: a warmer red than danger */
   --btn-bg: rgba(255, 255, 255, 0.06);
   --btn-bg-hover: rgba(255, 255, 255, 0.1);
   --btn-border: rgba(255, 255, 255, 0.07);
   --shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
   --shadow-lift: 0 18px 34px -14px rgba(0, 0, 0, 0.9);
   --overlay: rgba(0, 0, 0, 0.62);
+  /* Which device is which, in Activity's bars and dots: a fixed order,
+     checked for colour-blind separation on the card (#17171a). */
+  --device-0: #3987e5;
+  --device-1: #d95926;
+  --device-2: #199e70;
+  --device-3: #c98500;
+  --device-4: #d55181;
+  --device-other: #6b6b75;
+  /* Something on its way that needs nothing from you: an upload waiting. */
+  --info: #7cc4ff;
+  --info-rgb: 124, 196, 255;
+  /* A panel the page's art shows through (the game page's timeline). */
+  --glass: rgba(23, 23, 26, 0.72);
 }
 
 :root[data-theme='light'] {
@@ -67,7 +124,7 @@
   --border-strong: #cfcfda;
   --text: #17171c;
   --text-dim: #4f4f5a;
-  --text-faint: #6c6c78;
+  --text-faint: #696974;
   --success: #15803d;
   --success-rgb: 21, 128, 61;
   --warn: #b45309;
@@ -75,12 +132,22 @@
   --danger: #dc2626;
   --danger-rgb: 220, 38, 38;
   --danger-text: #b91c1c;
+  --heart-rgb: 214, 32, 58;
   --btn-bg: rgba(20, 20, 40, 0.05);
   --btn-bg-hover: rgba(20, 20, 40, 0.09);
   --btn-border: rgba(20, 20, 40, 0.08);
   --shadow: 0 16px 40px rgba(20, 20, 40, 0.16);
   --shadow-lift: 0 16px 30px -14px rgba(20, 20, 40, 0.35);
   --overlay: rgba(20, 20, 30, 0.38);
+  --device-0: #2a78d6;
+  --device-1: #eb6834;
+  --device-2: #1baf7a;
+  --device-3: #eda100;
+  --device-4: #e87ba4;
+  --device-other: #a1a1aa;
+  --info: #1d6fb8;
+  --info-rgb: 29, 111, 184;
+  --glass: rgba(255, 255, 255, 0.78);
 }
 
 * {
@@ -97,7 +164,12 @@ body,
 }
 
 body {
-  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Cantarell', 'Ubuntu', sans-serif;
+  /* What a page lays itself out by when the window is narrow:
+     @container app (max-width: …), not @media, which does not know the page
+     is drawn larger and so has less room. */
+  container: app / inline-size;
+  /* A theme can choose another (lib/customthemes.js FONTS). */
+  font-family: var(--font-ui, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Cantarell', 'Ubuntu', sans-serif);
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -107,6 +179,12 @@ body {
 input,
 textarea {
   user-select: text;
+}
+
+/* A button has a font of its own (Arial, on Windows) unless told otherwise,
+   which the names on the covers were drawn in. */
+button {
+  font-family: inherit;
 }
 
 /* One focus ring for everything that takes the keyboard. Components that
@@ -144,7 +222,7 @@ input[type='radio'] {
     box-shadow 0.13s ease;
 }
 input[type='checkbox'] {
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round, 1));
 }
 input[type='radio'] {
   border-radius: 50%;
@@ -202,7 +280,7 @@ input[type='radio']:disabled {
   display: flex;
   align-items: center;
   gap: 11px;
-  font-size: 0.92rem;
+  font-size: var(--text-md);
   color: var(--text);
   cursor: pointer;
   padding: 4px 0;
@@ -265,11 +343,11 @@ input[type='radio']:disabled {
   height: 34px;
   padding: 0 14px;
   border: 1px solid var(--btn-border);
-  border-radius: 9px;
+  border-radius: calc(9px * var(--round, 1));
   background: var(--btn-bg);
   color: var(--text);
   font: inherit;
-  font-size: 0.9rem;
+  font-size: var(--text-md);
   font-weight: 500;
   cursor: pointer;
   transition:
@@ -296,7 +374,7 @@ input[type='radio']:disabled {
   flex-shrink: 0;
 }
 .btn.primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   border-color: transparent;
   color: var(--on-accent);
   box-shadow:
@@ -304,7 +382,7 @@ input[type='radio']:disabled {
     0 1px 2px rgba(0, 0, 0, 0.25);
 }
 .btn.primary:hover {
-  background: var(--accent-hover);
+  background: var(--accent-fill-hover);
 }
 .btn.danger {
   background: rgba(var(--danger-rgb), 0.14);
@@ -327,8 +405,8 @@ input[type='radio']:disabled {
 .btn.small {
   height: 28px;
   padding: 0 10px;
-  font-size: 0.84rem;
-  border-radius: 7px;
+  font-size: var(--text-sm);
+  border-radius: calc(7px * var(--round, 1));
   gap: 6px;
 }
 .btn.icon {
@@ -355,11 +433,11 @@ input[type='radio']:disabled {
   gap: 7px;
   padding: 9px 14px 11px;
   border: none;
-  border-radius: 8px 8px 0 0;
+  border-radius: calc(8px * var(--round, 1)) calc(8px * var(--round, 1)) 0 0;
   background: transparent;
   color: var(--text-dim);
   font: inherit;
-  font-size: 0.92rem;
+  font-size: var(--text-md);
   font-weight: 500;
   cursor: pointer;
   transition:
@@ -380,7 +458,7 @@ input[type='radio']:disabled {
   right: 10px;
   bottom: -1px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: calc(2px * var(--round, 1));
   background: var(--accent);
 }
 
@@ -403,7 +481,7 @@ input[type='radio']:disabled {
 }
 .slide-underline {
   height: 2px;
-  border-radius: 2px;
+  border-radius: calc(2px * var(--round, 1));
   background: var(--accent);
 }
 .slide-fill {
@@ -411,7 +489,7 @@ input[type='radio']:disabled {
 }
 .slide-bar {
   width: 3px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 calc(3px * var(--round, 1)) calc(3px * var(--round, 1)) 0;
   background: var(--accent);
 }
 /* The moving mark stands in for each item's own. */
@@ -449,33 +527,71 @@ input[type='radio']:disabled {
   margin-bottom: 16px;
 }
 .field label {
-  font-size: 0.85rem;
+  font-size: var(--text-md);
   color: var(--text-dim);
-  font-weight: 500;
+  font-weight: 600;
+}
+/* Every text field, number box, select and text area, wherever it is: one
+   look, the same as the app's own Select (components/ui/Select.svelte).
+   They used to be styled only inside a .field, and everywhere else were
+   left as the browser draws them — a white-edged box from another program.
+   :where() keeps this at no weight at all, so a component that draws its
+   own (the search boxes) still does. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'])),
+:where(select),
+:where(textarea) {
+  min-height: 36px;
+  padding: 7px 12px;
+  background-color: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: calc(9px * var(--round, 1));
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  outline: none;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s,
+    background-color 0.12s;
+}
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'])):hover:not(:focus, :disabled, [readonly]),
+:where(select):hover:not(:focus, :disabled),
+:where(textarea):hover:not(:focus, :disabled, [readonly]) {
+  background-color: var(--bg-hover);
+}
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'])):focus,
+:where(select):focus,
+:where(textarea):focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.16);
+}
+:where(input, textarea)::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+:where(input, select, textarea):disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+:where(input[readonly]) {
+  background-color: transparent;
+}
+/* A number's own up and down buttons, quieter: the system draws them light
+   on a dark box. */
+input[type='number']::-webkit-inner-spin-button {
+  opacity: 0.45;
 }
 .field input,
 .field select,
 .field textarea {
-  padding: 8px 12px;
-  background-color: var(--bg);
-  border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  color: var(--text);
-  font: inherit;
-  font-size: 0.93rem;
-  outline: none;
-  transition: border-color 0.12s;
-}
-.field input:focus,
-.field select:focus,
-.field textarea:focus {
-  border-color: var(--accent);
+  min-height: 38px;
+  font-size: var(--text-base);
 }
 /* Explanatory text under a control. Global, not only inside .field: a hint
    under a switch sits outside any .field, and there it was drawn as body
    text — full size and full brightness, louder than the setting it explains. */
 .hint {
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
   color: var(--text-faint);
   line-height: 1.5;
 }
@@ -526,7 +642,7 @@ select {
   gap: 5px;
   padding: 2px 9px;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 .badge.online {
@@ -543,7 +659,7 @@ select {
 }
 
 h2.page-title {
-  font-size: 1.4rem;
+  font-size: var(--text-xl);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -573,7 +689,7 @@ h2.page-title {
 
 /* Placeholder shapes while something loads, in place of the word Loading. */
 .skeleton {
-  border-radius: 8px;
+  border-radius: calc(8px * var(--round, 1));
   background: linear-gradient(90deg, var(--bg-hover) 25%, var(--bg-active) 50%, var(--bg-hover) 75%);
   background-size: 200% 100%;
   animation: skeleton 1.3s ease-in-out infinite;
@@ -604,10 +720,11 @@ h2.page-title {
 }
 
 /* A page arriving: a short rise, so the change of place is felt. */
+/* Movement only, no fade: the page is readable from its first frame, so a
+   slow frame never leaves the new page blank. */
 @keyframes arrive {
   from {
-    opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
 }
 
@@ -684,6 +801,11 @@ h2.page-title {
 .focus-ring.on {
   opacity: 1;
 }
+/* On the Steam Deck, read at arm's length: heavier, with a glow. */
+:root[data-deck='on'] .focus-ring {
+  border-width: 3px;
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb), 0.25);
+}
 .focus-ring.jump {
   transition: none;
 }
@@ -694,4 +816,106 @@ h2.page-title {
 /* Room for the ring when a selected control is scrolled into view. */
 :root[data-focus-ring='on'] :focus {
   scroll-margin: 12px;
+}
+
+/* ── Windows high contrast (forced colours) ──────────────────────────────
+   Windows draws every colour from a short palette of its own and gives most
+   backgrounds the page's: a state shown by a fill alone, the switch that is
+   on, the segment picked, the page you are on, the save you chose, would
+   simply vanish. Each is drawn in the system's own Highlight instead, bars
+   that are only a fill keep it, and focus is always a Highlight ring. */
+@media (forced-colors: active) {
+  [aria-checked='true'],
+  [aria-selected='true'],
+  [aria-pressed='true'],
+  [aria-current='page'],
+  .pick.on {
+    outline: 2px solid Highlight !important;
+    outline-offset: 1px;
+  }
+  /* Small controls fill as well, the way Windows draws its own. */
+  .sw.on,
+  .seg button.on,
+  [role='option'][aria-selected='true'],
+  [role='tab'][aria-selected='true'],
+  nav [aria-current='page'] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  .sw.on *,
+  .seg button.on *,
+  [role='option'][aria-selected='true'] *,
+  [role='tab'][aria-selected='true'] *,
+  nav [aria-current='page'] * {
+    color: HighlightText !important;
+  }
+  .sw {
+    border: 1px solid ButtonText !important;
+  }
+  .sw .knob {
+    forced-color-adjust: none;
+    background: ButtonText !important;
+  }
+  .sw.on .knob {
+    background: HighlightText !important;
+  }
+  /* How many, in the sidebar and on the bell. */
+  .nav-badge,
+  .bell .badge {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  nav [aria-current='page'] .nav-badge {
+    background: HighlightText !important;
+    color: Highlight !important;
+  }
+  /* The switch in a .check row is one too. */
+  .check input[type='checkbox'] {
+    border: 1px solid ButtonText;
+    padding: 2px;
+  }
+  .check input[type='checkbox']::after {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+  .check input[type='checkbox']:checked {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .check input[type='checkbox']:checked::after {
+    background: HighlightText;
+  }
+  /* The sliding marks are a background under the item; the item is filled now. */
+  .seg-mark,
+  .tab-mark {
+    visibility: hidden;
+  }
+  .bar > *,
+  .fill,
+  .run {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+  .bar,
+  .lane {
+    border: 1px solid GrayText;
+  }
+  /* A radio's dot is a fill too. */
+  .radio {
+    border-color: CanvasText !important;
+  }
+  .on .radio::after {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+  .btn,
+  .tag {
+    border: 1px solid ButtonText;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
 }

@@ -96,7 +96,9 @@
             <li><strong>Saves &amp; snapshots</strong> stay on your own machine, in the folders you
               configure under Settings → Storage.</li>
             <li><strong>Peer-to-peer sync</strong> transfers save data directly between your paired
-              devices — over your LAN, or over the internet through a relay.</li>
+              devices — over your LAN, or over the internet through a relay. From OpenSave
+              2.5.1, paired devices also tell each other when a game was played and for how
+              long, so Activity can show it. That goes to your own devices and nowhere else.</li>
             <li><strong>The relay</strong> (whether the default public relay or one you self-host)
               only routes WebSocket frames between paired devices. It writes no save to disk and
               keeps nothing once a device disconnects.</li>
@@ -120,7 +122,8 @@
           </p>
           <ul>
             <li><strong>Update check</strong> — queries the GitHub Releases API to see whether a
-              newer version exists. Sends nothing about you.</li>
+              newer version exists, and if one does, downloads its list of changes from GitHub.
+              Sends nothing about you.</li>
             <li><strong>Game names (Auto-scan)</strong> — asks Steam's public store API to turn a
               detected App ID into a display name.</li>
             <li><strong>Save-path database (Auto-scan)</strong> — downloads the
@@ -175,10 +178,14 @@
         <a href="https://github.com/Liquid-co/OpenSave/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
         <a href="https://github.com/Liquid-co/OpenSave/issues" target="_blank" rel="noopener">Report a bug</a>
       </nav>
-      <p class="footer-note">MIT licensed. No accounts. No telemetry. Made for people who love their saves.</p>
+      <p class="footer-note">MIT licensed. No accounts. No telemetry. Made for people who love their saves.<br>Created by Siva Prakash and Omar VF.</p>
     </div>
   </footer>
 
   <script src="app.js?v=3"></script>
+
+  <!-- Counts visits to this website. No cookies. Nothing in the app. -->
+  <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+  <script defer src="/_vercel/insights/script.js"></script>
 </body>
 </html>

@@ -37,11 +37,11 @@ func TestMappedRootReportGenerationSurvivesRemoveReadd(t *testing.T) {
 	if now["config"] <= old["config"] {
 		t.Fatalf("reused generation: %v then %v", old, now)
 	}
-	ok, err := s.SetSyncStateForRootIfMapped("generation", "peer", "config", old["config"], []string{"old.sav"}, nil)
+	ok, err := s.SetSyncStateForRootIfMapped("generation", "peer", "config", "main", old["config"], []string{"old.sav"}, nil)
 	if err != nil || ok {
 		t.Fatalf("accepted stale report: %v %v", ok, err)
 	}
-	ok, err = s.SetSyncStateForRootIfMapped("generation", "peer", "config", now["config"], []string{"new.sav"}, nil)
+	ok, err = s.SetSyncStateForRootIfMapped("generation", "peer", "config", "main", now["config"], []string{"new.sav"}, nil)
 	if err != nil || !ok {
 		t.Fatalf("rejected current report: %v %v", ok, err)
 	}
@@ -169,7 +169,7 @@ func TestLegacyRootGenerationMigration(t *testing.T) {
 			t.Fatal("migration changed removal tombstone")
 		}
 	}
-	ok, err := s.SetSyncStateForRootIfMapped("upgrade", "peer", "legacy", 1, []string{"save.bin"}, nil)
+	ok, err := s.SetSyncStateForRootIfMapped("upgrade", "peer", "legacy", "main", 1, []string{"save.bin"}, nil)
 	if err != nil || !ok {
 		t.Fatalf("migrated immediate ack: %v %v", ok, err)
 	}
@@ -183,7 +183,7 @@ func TestLegacyRootGenerationMigration(t *testing.T) {
 	if err := s.AddGameRoot("upgrade", "legacy", filepath.Join(t.TempDir(), "replacement")); err != nil {
 		t.Fatal(err)
 	}
-	ok, err = s.SetSyncStateForRootIfMapped("upgrade", "peer", "legacy", 1, []string{"stale.bin"}, nil)
+	ok, err = s.SetSyncStateForRootIfMapped("upgrade", "peer", "legacy", "main", 1, []string{"stale.bin"}, nil)
 	if err != nil || ok {
 		t.Fatalf("accepted pre-remap migration token: %v %v", ok, err)
 	}

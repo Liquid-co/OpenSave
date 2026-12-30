@@ -113,7 +113,7 @@ func TestFailsafeRounds_DoNotQueueBehindARunningSync(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, f := newFailsFirst(t)
-			e.trackSyncOutcome("g", map[string]syncengine.Result{"p": {Status: "error"}})
+			e.trackSyncOutcome(context.Background(), "g", map[string]syncengine.Result{"p": {Status: "error"}})
 			peers := e.OnlinePeers()
 			done := make(chan struct{})
 			go func() { defer close(done); _, _ = e.Sync.SyncGame(context.Background(), "g", peers) }()

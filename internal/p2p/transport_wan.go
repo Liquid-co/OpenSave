@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/opensave/opensave/internal/p2p/syncengine"
+	"github.com/opensave/opensave/internal/store"
 )
 
 // wanTransport tunnels the sync protocol through the relay RPC channel.
@@ -32,12 +33,16 @@ type manifestRequestBody struct {
 	AppID    string `json:"appId,omitempty"`
 	CoverURL string `json:"coverUrl,omitempty"`
 	Held     string `json:"held,omitempty"`
+	// NewFolders and AutoSync as in syncengine.ManifestQuery.
+	NewFolders []string        `json:"newFolders,omitempty"`
+	AutoSync   *store.AutoSync `json:"autoSync,omitempty"`
 }
 
 func (t *wanTransport) FetchManifest(ctx context.Context, peer syncengine.Peer, gameID string, q syncengine.ManifestQuery) (syncengine.ManifestResponse, error) {
 	body := manifestRequestBody{
 		Name: q.Name, SavePath: q.SavePath, IsFile: q.IsFile,
-		AppID: q.AppID, CoverURL: q.CoverURL, Held: q.Held,
+		AppID: q.AppID, CoverURL: q.CoverURL, Held: q.Held, NewFolders: q.NewFolders,
+		AutoSync: q.AutoSync,
 	}
 	// The peer holds its answer while a sync is writing the save, for up to
 	// ServeSettleWait, before it has the usual time to send it.
@@ -115,23 +120,15 @@ func (t *wanTransport) TriggerPeerPull(peer syncengine.Peer, gameID string) {
 // room — no base64, no compression, one flat list of paths per sync, next to
 // the game id and the device name.
 //
-// It travels as a bare send rather than through Request, which is exactly how
-// it kept its plaintext while every routed payload was being sealed around it.
+// And signed like any other request (buildSyncEvent). It used to be a bare send
+// of its own, which is how it first kept its plaintext, and then went without
+// a signature, while every routed payload was sealed and signed around it.
 func (t *wanTransport) ReportSyncEvent(peer syncengine.Peer, gameID, eventType string, data map[string]any) {
 	raw, err := json.Marshal(data)
 	if err != nil {
 		return
 	}
-	msg := RelayMessage{
-		Type: "sync-event", To: peer.ID, From: t.wan.localPeerID(),
-		GameID: gameID, EventType: eventType,
-	}
-	if sealed, ok := t.wan.engine.sealForPeer(peer.ID, raw); ok {
-		msg.SealedData = sealed
-	} else {
-		msg.Data = raw
-	}
-	t.wan.send(msg)
+	t.wan.send(t.wan.buildSyncEvent(peer.ID, gameID, eventType, raw))
 }
 
 // routingTransport picks LAN or WAN per peer.

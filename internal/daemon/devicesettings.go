@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"strings"
+
 	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/presets"
 	"github.com/opensave/opensave/internal/store"
@@ -13,14 +15,15 @@ import (
 //
 // Worked out once per run and kept: the database is read when first needed,
 // and a game's answer only changes when its name, App ID or folder does —
-// which makes it a different key here. A database update takes effect at the
-// next start, where adoptExclusionView carries every recorded hash over.
+// which makes it a different key here. A database update is read again once
+// it is indexed (refreshDeviceSettings), and adoptExclusionView carries every
+// recorded hash over, as at start.
 //
 // First needed while the daemon starts, before the window can open, so it does
 // not wait for the database to be rebuilt: that parses the whole manifest,
 // about a minute, and is due after an update changes the index format and
 // after every weekly manifest download. The rebuild runs in the background and
-// is what the next start reads.
+// is read within a minute of being done.
 
 type devSettingsCache struct {
 	loaded   bool
@@ -55,6 +58,22 @@ func (d *Daemon) IgnoreText(game store.Game) string {
 		return game.SyncIgnore
 	}
 	return d.P2P.Sync.IgnoreText(game)
+}
+
+// RestoreIgnoreText is what a restore of a game leaves alone: the rules it is
+// synced under (IgnoreText), then the game's restore list, read after them —
+// so a line there adds a file a restore leaves alone, even one that syncs,
+// and a "!" line makes restores write a file back that does not sync. With no
+// restore list it is IgnoreText itself.
+func (d *Daemon) RestoreIgnoreText(game store.Game) string {
+	text := d.IgnoreText(game)
+	if strings.TrimSpace(game.RestoreIgnore) == "" {
+		return text
+	}
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	return text + "# restores only (restore list)\n" + game.RestoreIgnore
 }
 
 // DeviceSettings returns the patterns for a game's device settings, whether

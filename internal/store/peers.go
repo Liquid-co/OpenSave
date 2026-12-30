@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // NullString wraps sql.NullString so it serializes on the wire as a plain
@@ -230,6 +232,9 @@ func (s *Store) UnpairPeer(id string) error {
 	if _, err := tx.Exec(`DELETE FROM peer_notes WHERE peer_id = ?`, id); err != nil {
 		return fmt.Errorf("delete notes for peer %s: %w", id, err)
 	}
+	if _, err := tx.Exec(`DELETE FROM agreed_states WHERE peer_id = ?`, id); err != nil {
+		return fmt.Errorf("delete what was agreed with peer %s: %w", id, err)
+	}
 	// Offers this device never answered. An offer is a request to place a
 	// game so it can sync with the device that asked; once that device is
 	// unpaired there is nothing to sync it with, and leaving the row would
@@ -298,16 +303,13 @@ type GamePeerSyncState struct {
 // written, and UntrackGame removes the row itself.
 const gameIsTracked = `EXISTS (SELECT 1 FROM games WHERE id = ?)`
 
+// gameIsOnBranch is gameIsTracked for a record of what is shared on one branch.
+const gameIsOnBranch = `EXISTS (SELECT 1 FROM games WHERE id = ? AND active_branch = ?)`
+
 // GetAgreedHash returns the last-convergence manifest hash for a
 // game+peer ("" if never converged).
 func (s *Store) GetAgreedHash(gameID, peerID string) string {
-	var hash string
-	if err := s.db.Get(&hash,
-		`SELECT agreed_hash FROM game_peer_sync_state WHERE game_id = ? AND peer_id = ?`,
-		gameID, peerID); err != nil {
-		return ""
-	}
-	return hash
+	return s.GetAgreedHashForRoot(gameID, peerID, "")
 }
 
 // SetAgreedHash records the manifest hash both sides verifiably held.
@@ -320,7 +322,11 @@ func (s *Store) GetAgreedHash(gameID, peerID string) string {
 // backwards onto it, silently discarding the newer agreement and pushing over
 // the peer's copy instead of raising a conflict.
 func (s *Store) SetAgreedHash(gameID, peerID, hash string) error {
-	_, err := s.db.Exec(`
+	return s.SetAgreedHashForRoot(gameID, peerID, "", hash)
+}
+
+func setMainAgreed(tx *sqlx.Tx, gameID, peerID, hash string) error {
+	_, err := tx.Exec(`
 		INSERT INTO game_peer_sync_state (game_id, peer_id, last_synced_files, last_synced_dirs, agreed_hash)
 		SELECT ?, ?, '[]', '[]', ? WHERE `+gameIsTracked+`
 		ON CONFLICT(game_id, peer_id) DO UPDATE SET
@@ -384,6 +390,11 @@ func (s *Store) GetSyncState(gameID, peerID string) (files, dirs []string, err e
 // after a successful sync — matches the JS app's Set-replace-in-full
 // approach rather than incremental row-level tracking.
 func (s *Store) SetSyncState(gameID, peerID string, files, dirs []string) error {
+	return s.setSyncState(gameID, peerID, files, dirs, gameIsTracked, gameID)
+}
+
+// setSyncState is SetSyncState where a condition on the game holds.
+func (s *Store) setSyncState(gameID, peerID string, files, dirs []string, where string, args ...any) error {
 	if files == nil {
 		files = []string{}
 	}
@@ -400,11 +411,11 @@ func (s *Store) SetSyncState(gameID, peerID string, files, dirs []string) error 
 	}
 	_, err = s.db.Exec(`
 		INSERT INTO game_peer_sync_state (game_id, peer_id, last_synced_files, last_synced_dirs)
-		SELECT ?, ?, ?, ? WHERE `+gameIsTracked+`
+		SELECT ?, ?, ?, ? WHERE `+where+`
 		ON CONFLICT(game_id, peer_id) DO UPDATE SET
 			last_synced_files = excluded.last_synced_files,
 			last_synced_dirs = excluded.last_synced_dirs`,
-		gameID, peerID, string(filesJSON), string(dirsJSON), gameID)
+		append([]any{gameID, peerID, string(filesJSON), string(dirsJSON)}, args...)...)
 	if err != nil {
 		return fmt.Errorf("set sync state %s/%s: %w", gameID, peerID, err)
 	}

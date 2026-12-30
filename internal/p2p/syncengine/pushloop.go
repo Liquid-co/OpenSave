@@ -58,6 +58,10 @@ func (e *Engine) NoteTriggered(gameID, peerID string) {
 		e.triggered = map[string]time.Time{}
 	}
 	e.triggered[loopKey(gameID, peerID)] = time.Now()
+	if e.timesAsked == nil {
+		e.timesAsked = map[string]int{}
+	}
+	e.timesAsked[loopKey(gameID, peerID)]++
 }
 
 // pushLoop is told the decision of a sync with a peer, and reports whether the

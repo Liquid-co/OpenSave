@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "dev:classic": "vite --config classic/vite.config.js",
+    "build": "vite build && vite build --config classic/vite.config.js",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"

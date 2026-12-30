@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/opensave/opensave/internal/delta"
@@ -25,6 +26,11 @@ import (
 //     keep the peer's state beside it on a new "conflict-<peer>-<id>"
 //     branch, so both survive; switch between them later.
 func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution string) (branchName string, err error) {
+	done := e.answering(gameID, delta.PrimaryRoot)
+	if done == nil {
+		return "", ErrAnswering
+	}
+	defer done()
 	e.mu.Lock()
 	conflict := e.activeConflicts[gameID]
 	e.mu.Unlock()
@@ -43,14 +49,19 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		// see both sides still differing from the stale base and re-conflict
 		// immediately — the "keep looping" bug.
 		e.Log("info", fmt.Sprintf("conflict on %q resolved: keep LOCAL — our version becomes the shared state", gameID))
-		if err := e.markResolvedLocal(ctx, gameID, peer); err != nil {
+		declined, err := e.markResolvedLocal(ctx, gameID, peer)
+		if err != nil {
 			return "", err
 		}
 		// Until the peer has taken it, its save is still the one declined
 		// here, and this device's next sync must not take that back
-		// (choices.go, GitHub #81).
-		if conflict.remoteHash != "" {
-			_ = e.Store.SetPeerNote(gameID, peer.ID, store.NoteDeclined, conflict.remoteHash)
+		// (choices.go, GitHub #81). The save it has now: it can have been
+		// played on since the question came up.
+		if declined == "" {
+			declined = conflict.remoteHash
+		}
+		if declined != "" {
+			_ = e.Store.SetPeerNote(gameID, peer.ID, store.NoteDeclined, declined)
 		}
 		e.clearConflict(gameID)
 		e.Transport.TriggerPeerPull(peer, gameID)
@@ -71,13 +82,26 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		// Non-destructive: snapshot the local version first so "keep theirs"
 		// can always be undone from the Snapshots tab. (merge-branch never
 		// replaces this device's save, so needs no such copy.)
-		if _, err := e.Snapshots.CreateBeforeReplacing(gameID, fmt.Sprintf("This device's version (before keeping %s's)", peer.Name)); err != nil {
-			e.Log("warn", fmt.Sprintf("safety snapshot before keep-remote failed: %v", err))
+		kept, err := e.Snapshots.CreateBeforeReplacing(gameID, fmt.Sprintf("This device's version (before keeping %s's)", peer.Name))
+		if err != nil {
+			return "", fmt.Errorf("this device's version could not be kept first, so nothing was changed: %w", err)
 		}
-		if err := e.overwriteLocalWithRemote(ctx, gameID, peer, remoteData, "Resolved conflict: Overwrite with remote"); err != nil {
+		// The record of the version given up goes before it does: closed
+		// part-way, or snapshotted before this is done, the next save made here
+		// would claim to carry on from it (saverecord.go).
+		if was, _, err := e.Store.GetCloudHead(gameID); err == nil && was.Snapshot != "" && e.ForgetSaveRecord != nil {
+			e.ForgetSaveRecord(gameID, was.Snapshot)
+		}
+		replacing := time.Now()
+		if err := e.overwriteLocalWithRemote(ctx, gameID, peer, remoteData, kept.ID, "Resolved conflict: Overwrite with remote"); err != nil {
 			return "", err
 		}
 		e.markResolvedConverged(gameID, peer)
+		// An emptied one was taken on purpose, and is not asked about again.
+		e.noteEmptiedByPeer(gameID, replacing)
+		// The save here is the peer's from now on, and so is its record, if the
+		// peer sent one that fits.
+		e.noteSameSave(ctx, gameID, peer, remoteData, true)
 		e.clearConflict(gameID)
 		return "", nil
 
@@ -115,9 +139,13 @@ func (e *Engine) ResolveConflict(ctx context.Context, gameID, peerID, resolution
 		// From here it is "keep mine": this device's version becomes the
 		// shared one, and the peer is asked to take it — which, if it has
 		// changes of its own, asks the person there in turn.
-		if err := e.markResolvedLocal(ctx, gameID, peer); err != nil {
+		if _, err := e.markResolvedLocal(ctx, gameID, peer); err != nil {
 			return "", err
 		}
+		// And the peer's version, on its branch now, must not be taken by this
+		// device's next sync (choices.go).
+		kept := filterManifest(remoteData.Manifest, e.rulesFor(gameID))
+		_ = e.Store.SetPeerNote(gameID, peer.ID, store.NoteDeclined, keptBoth+kept.ManifestHash())
 		e.clearConflict(gameID)
 		e.Transport.TriggerPeerPull(peer, gameID)
 		return created, nil
@@ -149,13 +177,14 @@ func (e *Engine) markResolvedConverged(gameID string, peer Peer) {
 		e.Log("warn", fmt.Sprintf("record resolution: build manifest failed: %v", err))
 		return
 	}
+	agreed := filterManifest(local, e.rulesFor(gameID)).ManifestHash() // as a sync compares it
 	e.persistLineage(gameID, peer.ID, local, local)
-	_ = e.Store.SetAgreedHash(gameID, peer.ID, local.ManifestHash())
+	_ = e.Store.SetAgreedHash(gameID, peer.ID, agreed)
 	e.recordSynced(gameID, peer.ID)
 	_ = e.Store.SetLastManifestHash(gameID, e.contentHashOf(gameID, local, game.SavePath))
 	e.Transport.ReportSyncEvent(peer, gameID, "in-sync", map[string]any{
 		"peerName":     e.deviceName(),
-		"manifestHash": local.ManifestHash(),
+		"manifestHash": agreed,
 	})
 }
 
@@ -185,20 +214,25 @@ func (e *Engine) markResolvedConverged(gameID string, peer Peer) {
 // the two saves as they stand; a file only this device has is new to the
 // peer, not deleted by it, and goes over on the next sync. If the peer cannot
 // be asked, nothing is recorded as shared, so nothing can be read as deleted.
-func (e *Engine) markResolvedLocal(ctx context.Context, gameID string, peer Peer) error {
+//
+// It returns the hash of the save the peer has now, "" if it cannot be asked.
+func (e *Engine) markResolvedLocal(ctx context.Context, gameID string, peer Peer) (peerHash string, err error) {
 	game, err := e.Store.GetGame(gameID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	e.touchSaveMtimes(gameID, game.SavePath)
 	local, err := delta.BuildManifest(game.SavePath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var files, dirs []string
 	if remote, err := e.peerStateForResolution(ctx, gameID, peer); err == nil {
 		files, dirs = IntersectLineage(local, remote.Manifest)
+		e.noteAsking(gameID, peer, delta.PrimaryRoot, remote)
+		peerHash = filterManifest(remote.Manifest, e.rulesFor(gameID)).ManifestHash()
 	} else {
+		e.noteAsking(gameID, peer, delta.PrimaryRoot, ManifestResponse{})
 		e.Log("info", fmt.Sprintf("could not read %s's save while resolving %q (%v) — nothing is recorded as shared, so nothing it lacks is taken as deleted", peer.Name, gameID, err))
 	}
 	rules := e.rulesFor(gameID)
@@ -207,10 +241,13 @@ func (e *Engine) markResolvedLocal(ctx context.Context, gameID string, peer Peer
 	if err := e.Store.SetSyncState(gameID, peer.ID, files, dirs); err != nil {
 		e.Log("warn", fmt.Sprintf("persist sync lineage failed: %v", err))
 	}
-	_ = e.Store.SetAgreedHash(gameID, peer.ID, local.ManifestHash())
+	_ = e.Store.SetAgreedHash(gameID, peer.ID, filterManifest(local, rules).ManifestHash())
 	_ = e.Store.SetLastManifestHash(gameID, e.contentHashOf(gameID, local, game.SavePath))
-	e.recordSynced(gameID, peer.ID)
-	return nil
+	// The device, not the game: the peer holds its own version until it takes
+	// this one, which it may ask its user about first. The game is stamped once
+	// it has (SyncGame).
+	_ = e.Store.UpdatePeerLastSynced(peer.ID, syncedNow())
+	return peerHash, nil
 }
 
 // touchSaveMtimes bumps every file's mtime under root to now without
@@ -259,6 +296,45 @@ func (e *Engine) clearConflict(gameID string) {
 	}
 }
 
+// foundSame ends what was open between this device and a peer about a save
+// location that both hold the same of: the note of a save that was declined,
+// which the peer has replaced, and the question which of the two to keep. That
+// one had been answered on the other device, and stood here until the next
+// sync, up to a minute, for somebody to answer again.
+func (e *Engine) foundSame(gameID string, peer Peer, root, hash string) {
+	e.stillDeclined(gameID, peer, root, hash, hash)
+	if root != delta.PrimaryRoot {
+		if c := e.rootConflict(gameID, root); c != nil && c.Peer.ID == peer.ID {
+			e.clearRootConflict(gameID, root)
+		}
+		return
+	}
+	e.mu.Lock()
+	c := e.activeConflicts[gameID]
+	e.mu.Unlock()
+	if c != nil && c.Peer.ID == peer.ID {
+		e.clearConflict(gameID)
+	}
+}
+
+// forgetDeletionsOf forgets what was deleted here of the paths of a save
+// location that are back in it, or about to be.
+func (e *Engine) forgetDeletionsOf(gameID, root string, paths []string) {
+	deleted := e.recordedDeletions(gameID, root)
+	if len(deleted) == 0 {
+		return
+	}
+	var back []string
+	for _, p := range paths {
+		if _, was := deleted[p]; was {
+			back = append(back, p)
+		}
+	}
+	if err := e.Store.ClearDeletedFiles(gameID, root, back); err != nil {
+		e.Log("warn", fmt.Sprintf("could not forget %d deletion(s) in %s: %v", len(back), gameID, err))
+	}
+}
+
 // peerStateForResolution asks the peer for the save a resolution is about to
 // take. Asked before this device writes anything: if the peer is itself
 // part-way through a write it makes this wait, and this device's save should
@@ -269,12 +345,22 @@ func (e *Engine) peerStateForResolution(ctx context.Context, gameID string, peer
 	if err != nil {
 		return ManifestResponse{}, err
 	}
-	remoteData, err := e.Transport.FetchManifest(ctx, peer, gameID, ManifestQuery{Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL})
+	isFile, _ := delta.ResolveLocalSaveFilePath(game.SavePath)
+	remoteData, err := e.fetchManifest(ctx, peer, gameID, ManifestQuery{Name: game.Name, SavePath: game.SavePath, IsFile: isFile, AppID: game.AppID, CoverURL: game.CoverURL})
 	if isSettling(err) {
 		return ManifestResponse{}, fmt.Errorf("%s is still finishing a sync of this game — try again in a moment", peer.Name)
 	}
+	if isShapeMismatch(err) {
+		return ManifestResponse{}, fmt.Errorf("nothing was changed: it is a single file here, and a folder holding other files on %s", peer.Name)
+	}
 	if err != nil {
 		return ManifestResponse{}, fmt.Errorf("fetch remote manifest: %w", err)
+	}
+	// Taking the peer's save writes every file it lists into this one; a
+	// single file has room for one (shape.go). The folder side may have gained
+	// files since the conflict was raised.
+	if why := e.mainShapeClash(ctx, gameID, game, remoteData); why != "" {
+		return ManifestResponse{}, fmt.Errorf("nothing was changed: %s", why)
 	}
 	return remoteData, nil
 }
@@ -352,8 +438,9 @@ func (e *Engine) keepPeersVersion(ctx context.Context, gameID string, peer Peer,
 // overwriteLocalWithRemote makes the local save byte-identical to the
 // peer's state as remoteData describes it: delete local-only files, pull
 // every added/changed file, then mirror the peer's latest snapshot. The
-// caller holds the write gate.
-func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, peer Peer, remoteData ManifestResponse, mirrorComment string) error {
+// caller holds the write gate. kept is the ID of the snapshot it took of the
+// save here.
+func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, peer Peer, remoteData ManifestResponse, kept, mirrorComment string) error {
 	game, err := e.Store.GetGame(gameID)
 	if err != nil {
 		return err
@@ -363,27 +450,50 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 	// path through them a given conflict resolution happens to take.
 	defer delta.InvalidateRoot(game.SavePath)
 
-	localManifest, err := delta.BuildManifest(game.SavePath)
+	unfiltered, err := delta.BuildManifest(game.SavePath)
 	if err != nil {
 		return err
 	}
+	// What this device leaves out of syncing is its own, whichever save is
+	// chosen. It was deleted with the rest, or replaced by the peer's.
+	rules := e.rulesFor(gameID)
+	localManifest := filterManifest(unfiltered, rules)
+	remoteData.Manifest = filterManifest(remoteData.Manifest, rules)
 
-	// Local-only files are deleted (remote is the source of truth here).
-	for relPath := range localManifest.Files {
-		if _, onRemote := remoteData.Manifest.Files[relPath]; onRemote {
-			continue
+	// Once the peer's files are here, not before: a fetch that fails leaves the
+	// save as it was, and the question open.
+	var filesToPull, onlyHere, dirsOnlyHere []string
+	var change replacing
+	clear := func() error {
+		if err := e.waitUntilFree(primaryRootOf(game), filesToPull, onlyHere); err != nil {
+			return err
 		}
-		if !delta.IsSafePath(game.SavePath, relPath) {
-			continue
+		change = e.replacing(gameID, delta.PrimaryRoot, kept, remoteData.Manifest, filesToPull, remoteData.Manifest.Dirs)
+		// Local-only files are deleted (remote is the source of truth here),
+		// and the folders that leaves empty.
+		if err := e.applyLocalDeletions(gameID, primaryRootOf(game), localManifest,
+			Decision{FilesToDeleteLocally: onlyHere, DirsToDeleteLocally: dirsOnlyHere}); err != nil {
+			return err
 		}
-		full := filepath.Join(game.SavePath, filepath.FromSlash(relPath))
-		_ = os.Chmod(full, 0o666)
-		owntouch.MarkRemoved(full)
-		_ = os.Remove(full)
+
+		// What was deleted here and is in the save that was chosen comes back
+		// with it. Still remembered as deleted, it was skipped, and then deleted
+		// by the next sync on the device whose save had just been chosen.
+		e.forgetDeletionsOf(gameID, delta.PrimaryRoot, pathsOf(remoteData.Manifest))
+		return nil
 	}
 
+	for relPath := range localManifest.Files {
+		if _, onRemote := remoteData.Manifest.Files[relPath]; !onRemote {
+			onlyHere = append(onlyHere, relPath)
+		}
+	}
+	for _, dir := range localManifest.Dirs {
+		if !slices.Contains(remoteData.Manifest.Dirs, dir) && !dirKeepsDeviceLocal(dir, unfiltered, rules, game.SavePath) {
+			dirsOnlyHere = append(dirsOnlyHere, dir)
+		}
+	}
 	// Pull everything that's new or different.
-	var filesToPull []string
 	for relPath, remoteFile := range remoteData.Manifest.Files {
 		if localFile, ok := localManifest.Files[relPath]; ok && localFile.Hash == remoteFile.Hash {
 			continue
@@ -392,13 +502,19 @@ func (e *Engine) overwriteLocalWithRemote(ctx context.Context, gameID string, pe
 	}
 
 	if len(filesToPull) > 0 {
-		if err := e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, remoteData, filesToPull); err != nil {
-			return err
-		}
-	} else if remoteData.LatestSnapshot != nil {
+		err := e.pullFiles(ctx, peer, gameID, game, primaryRootOf(game), localManifest, remoteData, filesToPull, clear)
+		change.over(err)
+		return err
+	}
+	err = e.placeNow(game, clear)
+	change.over(err)
+	if err != nil {
+		return err
+	}
+	if remoteSnap, ok := mirrorOf(remoteData); ok {
 		// Nothing to transfer but still record the shared history entry.
-		e.recordMirrorSnapshot(gameID, game, peer, *remoteData.LatestSnapshot,
-			fmt.Sprintf("Synced from peer: %s (%s)", peer.Name, mirrorComment))
+		e.recordMirrorSnapshot(gameID, game, peer, remoteSnap,
+			fmt.Sprintf(MirrorCommentPrefix+"%s (%s)", peer.Name, mirrorComment), remoteData, true)
 	}
 	return nil
 }

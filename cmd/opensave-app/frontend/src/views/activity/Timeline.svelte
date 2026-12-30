@@ -3,6 +3,7 @@
   // last played and when it was last snapshotted and synced, and then the
   // timeline itself — syncs with your other devices, snapshots, play
   // sessions, restores. See lib/timeline.js and internal/daemon/activity.go.
+  import Select from '../../components/ui/Select.svelte';
   import { onDestroy } from 'svelte';
   import ArrowDownToLine from 'lucide-svelte/icons/arrow-down-to-line';
   import ArrowUpFromLine from 'lucide-svelte/icons/arrow-up-from-line';
@@ -12,16 +13,35 @@
   import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
   import Camera from 'lucide-svelte/icons/camera';
   import Gamepad2 from 'lucide-svelte/icons/gamepad-2';
+  import RefreshCw from 'lucide-svelte/icons/refresh-cw';
+  import RefreshCwOff from 'lucide-svelte/icons/refresh-cw-off';
+  import FileCog from 'lucide-svelte/icons/file-cog';
   import Dot from 'lucide-svelte/icons/dot';
   import CoverImage from '../../components/CoverImage.svelte';
   import FilterTabs from '../../components/ui/FilterTabs.svelte';
   import { api, gameCover } from '../../lib/api.js';
+  import { keeps } from '../../lib/place.js';
   import { games, navigate, activityTick } from '../../lib/stores.js';
-  import { t } from '../../lib/i18n.js';
+  import { t, dateLocale } from '../../lib/i18n.js';
   import { timeAgoParts } from '../../lib/timeago.js';
   import { playLength, fmtSize } from '../../lib/format.js';
-  import { snapshotKind, whenLabel } from '../../lib/snapshots.js';
-  import { TIMELINE_FILTERS, byDay, filterItems, playedWhere, runs } from '../../lib/timeline.js';
+  import { kindWords, snapshotKind, whenLabel } from '../../lib/snapshots.js';
+  import { TIMELINE_FILTERS, byDay, filterItems, runs } from '../../lib/timeline.js';
+  import { gatedFlip } from '../../lib/motion.js';
+
+  // Each entry keeps its key while the list changes around it, so one that
+  // arrives comes in at the top and the rest move down to make room, rather
+  // than every row taking the next one's words. Two entries alike in every
+  // way are told apart by their order.
+  function keyed(list) {
+    const seen = new Map();
+    return list.map((run) => {
+      const base = `${run.item.gameId}|${run.item.kind}|${run.item.atMs}|${run.count}`;
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      return { run, key: `${base}|${n}` };
+    });
+  }
 
   // timeAgo's facts as a catalog key and its params, ready for $t.
   const agoKey = (iso, now = Date.now()) => {
@@ -65,33 +85,50 @@
         const at = (item.detail ?? '').split('|')[1];
         return { title: at ? { key: 'activity.event.restoredWhen', params: { when: whenLabel(at, now) } } : { key: 'activity.event.restored', params: {} }, detail: null };
       }
+      case 'undone':
+        return { title: { key: 'activity.event.undone', params: {} }, detail: { key: 'activity.event.undoneWhy', params: {} } };
       case 'cloud-pulled':
         return { title: { key: 'activity.event.cloudPulled', params: { device } }, detail: null };
       case 'emptied':
         return {
-          title: { key: 'activity.event.emptied', params: {} },
+          title: { key: 'activity.event.emptied', params: { where } },
           detail: item.files ? { key: 'activity.event.keptElsewhere', params: { n: item.files } } : null
         };
       case 'conflict':
         return { title: { key: 'activity.event.conflict', params: { device, where } }, detail: { key: 'activity.event.neededDecision', params: {} } };
+      case 'auto-sync-off':
+        return {
+          title: device ? { key: 'activity.event.autoSyncOff', params: { device } } : { key: 'activity.event.autoSyncOffHere', params: {} },
+          detail: { key: 'activity.event.onAllDevices', params: {} }
+        };
+      case 'auto-sync-on':
+        return {
+          title: device ? { key: 'activity.event.autoSyncOn', params: { device } } : { key: 'activity.event.autoSyncOnHere', params: {} },
+          detail: { key: 'activity.event.onAllDevices', params: {} }
+        };
+      case 'sync-list':
+        return {
+          title: device ? { key: 'activity.event.syncList', params: { device } } : { key: 'activity.event.syncListHere', params: {} },
+          detail: { key: 'activity.event.onAllDevices', params: {} }
+        };
       case 'played':
         return {
           title: item.durationMs ? { key: 'activity.event.playedFor', params: { length: playLength(item.durationMs) } } : { key: 'activity.event.played', params: {} },
-          detail: { key: 'activity.event.onThisDevice', params: {} }
+          detail: device ? { key: 'activity.event.onDevice', params: { device } } : { key: 'activity.event.onThisDevice', params: {} }
         };
       case 'snapshot': {
         if (item.device) return { title: { key: 'activity.event.keptCopy', params: { device } }, detail: null };
         const why = snapshotKind({ comment: item.comment, isSystemAuto: item.auto }, now);
         if (why.kind === 'manual')
           return {
-            title: { key: 'activity.event.snapshotManual', params: { comment: why.title } },
+            // One taken without a note of its own is only called a snapshot.
+            title: why.title === 'Snapshot' ? { key: 'snapshots.kind.snapshot', params: {} } : { key: 'activity.event.snapshotManual', params: { comment: why.title } },
             detail: { key: 'activity.event.takenByYou', params: {} }
           };
         if (why.kind === 'auto') return { title: { key: 'activity.event.saveChanged', params: {} }, detail: null };
         if (why.kind === 'start') return { title: { key: 'activity.event.trackingStart', params: {} }, detail: null };
-        // A safety or other kind's title is the daemon's own comment, which
-        // only exists in English: shown as it came.
-        return { title: { text: why.title }, detail: null };
+        // What the daemon wrote, in the reader's words where they are known.
+        return { title: kindWords(why).title, detail: null };
       }
       default:
         return { title: { text: item.kind }, detail: null };
@@ -107,6 +144,9 @@
     alert: TriangleAlert,
     camera: Camera,
     play: Gamepad2,
+    sync: RefreshCw,
+    syncOff: RefreshCwOff,
+    files: FileCog,
     dot: Dot
   };
   const initials = (name = '') => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
@@ -114,15 +154,21 @@
   // the catalog's "never" rather than throw on toISOString().
   const iso = (ms) => (ms == null || ms === '' ? null : new Date(ms).toISOString());
 
-  let report = null;
+  /** One device's name, or '' for every device (the page's filter). */
+  export let device = '';
+
+  const was = keeps('timeline', () => ({ report, filter, gameId }));
+  let report = was?.report ?? null;
   let error = '';
   let loadingMore = false;
-  let filter = 'all';
-  let gameId = '';
+  let filter = was?.filter ?? 'all';
+  let gameId = was?.gameId ?? '';
 
   async function load() {
     try {
-      report = await api.get('/api/activity?limit=150');
+      // As many as are shown already, once older ones have been asked for.
+      const shownNow = Math.min(500, Math.max(150, report?.items.length ?? 0));
+      report = await api.get(`/api/activity?limit=${shownNow}`);
       error = '';
     } catch (e) {
       error = e.message;
@@ -159,10 +205,14 @@
     clearInterval(tick);
   });
 
-  $: standing = (report?.games ?? [])
-    .filter((g) => $games[g.gameId])
-    .sort((a, b) => (b.lastPlayedAt || b.lastSnapshotAt || 0) - (a.lastPlayedAt || a.lastSnapshotAt || 0));
-  $: shown = filterItems((report?.items ?? []).filter((it) => $games[it.gameId]), filter, gameId);
+  // One device's events, or every device's: an event with no device of its
+  // own happened here.
+  $: here = report?.device ?? '';
+  $: shown = filterItems(
+    (report?.items ?? []).filter((it) => $games[it.gameId] && (!device || (it.device || here) === device)),
+    filter,
+    gameId
+  );
   $: days = byDay(runs(shown, new Date(now)), new Date(now));
 </script>
 
@@ -171,56 +221,18 @@
 {:else if !report}
   <div class="skeleton" style="height: 220px"></div>
 {:else}
-  {#if standing.length}
-    <div class="card standing">
-      <div class="row header" aria-hidden="true">
-        <span>{$t('activity.timeline.colGame')}</span><span>{$t('activity.timeline.colLastPlayed')}</span><span>{$t('activity.timeline.colLastSnapshot')}</span><span>{$t('activity.timeline.colLastSynced')}</span><span>{$t('activity.timeline.colPlayedHere')}</span>
-      </div>
-      {#each standing as g (g.gameId)}
-        {@const game = $games[g.gameId]}
-        {@const wPlayed = agoKey(iso(g.lastPlayedAt), now)}
-        {@const wSnapshot = agoKey(iso(g.lastSnapshotAt), now)}
-        {@const wSynced = agoKey(iso(g.lastSyncedAt), now)}
-        <button class="row" on:click={() => navigate('game', { gameId: g.gameId })} title={$t('activity.timeline.openGameTitle', { name: game.name })}>
-          <span class="game">
-            <span class="thumb"><span class="initials">{initials(game.name)}</span><CoverImage src={gameCover(game)} alt="" /></span>
-            <span class="name">{game.name}</span>
-          </span>
-          <span class="cell">
-            {#if g.lastPlayedAt}
-              <span class="main">{playedWhere(g, report.device)}</span>
-              <span class="sub">{wPlayed.text ?? $t(wPlayed.key, wPlayed.params)}</span>
-            {:else if game.installed === 'not-found'}<span class="none" title={$t('activity.timeline.notFoundTitle')}>{$t('activity.timeline.notFoundHere')}</span>
-            {:else}<span class="none">—</span>{/if}
-          </span>
-          <span class="cell">
-            {#if g.lastSnapshotAt}<span class="main">{wSnapshot.text ?? $t(wSnapshot.key, wSnapshot.params)}</span>{:else}<span class="none">{$t('home.summary.noneYet')}</span>{/if}
-          </span>
-          <span class="cell">
-            {#if g.lastSyncedAt}
-              <span class="main">{g.lastSyncedWith || $t('activity.timeline.anotherDevice')}</span>
-              <span class="sub">{wSynced.text ?? $t(wSynced.key, wSynced.params)}</span>
-            {:else}<span class="none">{$t('activity.timeline.notYet')}</span>{/if}
-          </span>
-          <span class="cell">
-            {#if g.playtimeMs}
-              <span class="main">{playLength(g.playtimeMs)}</span>
-              <span class="sub">{$t('activity.timeline.sessions', { n: g.sessions })}</span>
-            {:else}<span class="none">—</span>{/if}
-          </span>
-        </button>
-      {/each}
-    </div>
-  {/if}
-
   <div class="filters">
     <FilterTabs options={Object.entries(TIMELINE_FILTERS).map(([id]) => [id, $t('activity.filter.' + id)])} bind:value={filter} />
-    <select bind:value={gameId} aria-label={$t('activity.timeline.showOneGameAria')}>
-      <option value="">{$t('activity.timeline.everyGame')}</option>
-      {#each Object.values($games).sort((a, b) => a.name.localeCompare(b.name)) as game (game.id)}
-        <option value={game.id}>{game.name}</option>
-      {/each}
-    </select>
+    <Select
+      bind:value={gameId}
+      label={$t('activity.timeline.showOneGameAria')}
+      options={[
+        { value: '', label: $t('activity.timeline.everyGame') },
+        ...Object.values($games)
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((g) => ({ value: g.id, label: g.name }))
+      ]}
+    />
   </div>
 
   {#if days.length === 0}
@@ -229,18 +241,18 @@
     {#each days as day (day.key)}
       <h4 class="day">{day.day === 'Today' ? $t('activity.day.today') : day.day === 'Yesterday' ? $t('activity.day.yesterday') : day.day}</h4>
       <div class="card entries">
-        {#each day.runs as run}
+        {#each keyed(day.runs) as { run, key }, i (key)}
           {@const game = $games[run.item.gameId]}
           {@const said = eventSay(run.item, new Date(now), $t)}
-          <button class="entry tone-{run.said.tone}" on:click={() => navigate('game', { gameId: run.item.gameId })}>
+          <button class="entry tone-{run.said.tone}" style="--i: {Math.min(i, 10)}" animate:gatedFlip on:click={() => navigate('game', { gameId: run.item.gameId })}>
             <span class="kind"><svelte:component this={ICONS[run.said.icon] ?? Dot} size={15} /></span>
             <span class="thumb"><span class="initials">{initials(game.name)}</span><CoverImage src={gameCover(game)} alt="" /></span>
             <span class="what">
               <span class="line"><span class="gname">{game.name}</span> {said.title.text ?? $t(said.title.key, said.title.params)}{#if run.count > 1}<span class="count">×{run.count}</span>{/if}</span>
               {#if said.detail}<span class="sub">{said.detail.text ?? $t(said.detail.key, said.detail.params)}</span>{/if}
             </span>
-            <span class="clock" title={new Date(run.item.atMs).toLocaleString()}>
-              {new Date(run.item.atMs).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+            <span class="clock" title={new Date(run.item.atMs).toLocaleString(dateLocale())}>
+              {new Date(run.item.atMs).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })}
             </span>
           </button>
         {/each}
@@ -255,68 +267,8 @@
 {/if}
 
 <style>
-  .standing {
-    padding: 6px 8px;
-    margin-bottom: 18px;
-  }
-  .row {
-    display: grid;
-    grid-template-columns: minmax(180px, 1.4fr) 1fr 0.8fr 1fr 0.8fr;
-    gap: 12px;
-    align-items: center;
-    width: 100%;
-    padding: 8px;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .row:not(.header):hover {
-    background: var(--bg-hover);
-  }
-  .row.header {
-    cursor: default;
-    padding-top: 6px;
-    padding-bottom: 4px;
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: var(--text-faint);
-  }
-  .game {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .name {
-    font-weight: 600;
-    font-size: 0.88rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .cell {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .main {
-    font-size: 0.84rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .sub {
-    font-size: 0.76rem;
-    color: var(--text-faint);
-  }
-  .none {
-    font-size: 0.82rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .thumb {
@@ -324,7 +276,7 @@
     flex: none;
     width: 30px;
     height: 30px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round, 1));
     overflow: hidden;
     background: var(--bg-hover);
     display: grid;
@@ -350,17 +302,9 @@
     flex-wrap: wrap;
     margin-bottom: 10px;
   }
-  select {
-    padding: 6px 10px;
-    background-color: var(--bg);
-    border: 1px solid var(--border-strong);
-    border-radius: 8px;
-    color: var(--text);
-    font-size: 0.85rem;
-  }
   .day {
     margin: 16px 0 8px;
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     font-weight: 600;
     color: var(--text-faint);
   }
@@ -374,7 +318,7 @@
     width: 100%;
     padding: 7px 8px;
     border: none;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round, 1));
     background: transparent;
     color: var(--text);
     font: inherit;
@@ -404,7 +348,7 @@
     flex-direction: column;
   }
   .line {
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
     color: var(--text-dim);
   }
   .gname {
@@ -413,12 +357,12 @@
   }
   .count {
     margin-left: 6px;
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .clock {
     flex: none;
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     color: var(--text-faint);
   }
   .more {
@@ -432,6 +376,17 @@
   }
   .empty p {
     color: var(--text-faint);
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
+  }
+  /* In, one after another down the day: a short rise, movement only. One
+     that arrives later comes in the same way, at the top. */
+  .entry {
+    animation: entry-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 28ms);
+  }
+  @keyframes entry-in {
+    from {
+      transform: translateY(8px);
+    }
   }
 </style>

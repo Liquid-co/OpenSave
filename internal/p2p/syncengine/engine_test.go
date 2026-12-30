@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/opensave/opensave/internal/delta"
-	"github.com/opensave/opensave/internal/snapshot"
 	"github.com/opensave/opensave/internal/store"
 )
 
@@ -21,6 +20,7 @@ type fakeTransport struct {
 	mu           sync.Mutex
 	remoteDir    string
 	remoteBranch string
+	branchSince  *int64 // when the peer was switched to it; nil for an older version
 	latestSnap   *SnapshotInfo
 	manifestErr  error // when set, FetchManifest returns it (peer-missing sim)
 
@@ -53,11 +53,32 @@ type fakeTransport struct {
 	// heldByPeer answers a manifest request asking whether the peer has held
 	// this device's save (ManifestQuery.Held, heldstate.go).
 	heldByPeer func(filesHash string) bool
+	// record is the peer's record of its save (saverecord.go), when it sends one.
+	record *SaveRecord
+	// agreed is what the peer says of the states it has held (behind.go).
+	agreed map[string]Agreed
+	// takesDeletions is whether the peer can be given the files it is to delete
+	// with the save, and toDelete what it asks to have deleted (handover.go).
+	takesDeletions bool
+	toDelete       map[string]ToDelete
+	// autoSync is what the peer answers of its "Sync automatically" switch,
+	// nil as an older version does; asked is every request (autosync.go).
+	autoSync *store.AutoSync
+	asked    []ManifestQuery
+	// syncList is what the peer answers of its list of files that shouldn't
+	// sync, nil as an older version does (synclist.go).
+	syncList *store.SyncList
+	// undecided is which of the peer's questions are about this device, nil as
+	// an older version answers (undecided.go).
+	undecided []string
+	// undecidedCopies is the copies the peer is asking about, by location.
+	undecidedCopies map[string]string
 }
 
 func (f *fakeTransport) FetchManifest(ctx context.Context, peer Peer, gameID string, q ManifestQuery) (ManifestResponse, error) {
 	f.mu.Lock()
 	f.manifestCalls++
+	f.asked = append(f.asked, q)
 	busy := f.busyFor > 0
 	if busy {
 		f.busyFor--
@@ -80,7 +101,7 @@ func (f *fakeTransport) FetchManifest(ctx context.Context, peer Peer, gameID str
 	if branch == "" {
 		branch = "main"
 	}
-	return ManifestResponse{Manifest: m, ActiveBranch: branch, LatestSnapshot: f.latestSnap, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
+	return ManifestResponse{Manifest: m, ActiveBranch: branch, BranchSince: f.branchSince, LatestSnapshot: f.latestSnap, SaveRecord: f.record, Agreed: f.agreed, TakesDeletions: f.takesDeletions, ToDelete: f.toDelete, AutoSync: f.autoSync, SyncList: f.syncList, Undecided: f.undecided, UndecidedCopies: f.undecidedCopies, HeldYours: q.Held != "" && f.heldByPeer != nil && f.heldByPeer(q.Held)}, nil
 }
 
 func (f *fakeTransport) FetchBlocks(ctx context.Context, peer Peer, ref FileRef, blockIndices []int, blockSize int) ([]BlockData, error) {
@@ -182,7 +203,7 @@ func setupEngine(t *testing.T) *engineEnv {
 	}
 
 	transport := &fakeTransport{remoteDir: remoteDir}
-	eng := New(s, snapshot.New(s), transport)
+	eng := New(s, keepingNothing(s), transport)
 	return &engineEnv{engine: eng, store: s, transport: transport, localDir: localDir, remoteDir: remoteDir, peer: peer}
 }
 
@@ -368,6 +389,38 @@ func TestSync_ConflictDetectedAndResolvedKeepRemote(t *testing.T) {
 	}
 	if len(env.engine.ActiveConflicts()) != 0 {
 		t.Error("conflict should be cleared after resolution")
+	}
+}
+
+// The files a device leaves out of syncing stay its own when the other's save is
+// chosen, and a folder only the save given up had goes with it.
+func TestConflict_KeepRemoteLeavesExcludedFilesAlone(t *testing.T) {
+	env := setupEngine(t)
+	if err := env.store.SetSyncIgnoreForTest("game1", "settings.ini\ncontrols.ini", 0); err != nil {
+		t.Fatal(err)
+	}
+	write(t, env.localDir, "save.dat", "local version")
+	write(t, env.localDir, "extra/more.dat", "local")
+	write(t, env.localDir, "settings.ini", "this screen")
+	write(t, env.localDir, "controls.ini", "these keys")
+	write(t, env.remoteDir, "save.dat", "remote version")
+	write(t, env.remoteDir, "settings.ini", "that screen")
+	if err := env.store.UpdatePeerLastSynced(env.peer.ID, "2026-01-01T00:00:00.000Z"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := env.engine.SyncWithPeer(context.Background(), "game1", env.peer); err != nil || res.Status != "conflict" {
+		t.Fatalf("setup: %+v, %v", res, err)
+	}
+	if _, err := env.engine.ResolveConflict(context.Background(), "game1", env.peer.ID, "keep-remote"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"save.dat": "remote version", "settings.ini": "this screen", "controls.ini": "these keys"} {
+		if got, _ := os.ReadFile(filepath.Join(env.localDir, name)); string(got) != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(env.localDir, "extra")); err == nil {
+		t.Error("a folder of the save given up is still there")
 	}
 }
 
