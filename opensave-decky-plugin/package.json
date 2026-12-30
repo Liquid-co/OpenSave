@@ -1,6 +1,6 @@
 {
   "name": "opensave-decky-plugin",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "description": "OpenSave — peer-to-peer game save sync, in Game Mode",
   "type": "module",
   "scripts": {
@@ -8,6 +8,10 @@
     "watch": "rollup -c -w"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Liquid-co/OpenSave"
+  },
   "devDependencies": {
     "@decky/rollup": "^1.0.2",
     "@decky/ui": "^4.11.0",

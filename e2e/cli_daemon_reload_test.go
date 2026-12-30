@@ -52,7 +52,8 @@ func TestCLIDaemonReload_AddingAGameReachesTheRunningDaemon(t *testing.T) {
 }
 
 // The reverse: switching auto-sync off must stop the running daemon watching
-// it, or the setting appears to apply and does nothing until a restart.
+// it, or the setting appears to apply and does nothing until a restart. And
+// switched on again, what changed meanwhile is noticed.
 func TestCLIDaemonReload_TurningAutoSyncOffStopsTheWatch(t *testing.T) {
 	c := newCLI(t)
 	c.startDaemon()
@@ -64,9 +65,16 @@ func TestCLIDaemonReload_TurningAutoSyncOffStopsTheWatch(t *testing.T) {
 	}
 
 	c.mustRun("game", "off-switch", "set", "auto-sync", "false")
-	if !waitForLog(t, c, "0 started, 1 stopped", 20*time.Second) {
-		raw, _ := os.ReadFile(filepath.Join(c.home, ".opensave", "opensave.log"))
-		t.Errorf("turning auto-sync off did not stop the running daemon's watch:\n%s", raw)
+	if err := os.WriteFile(filepath.Join(dir, "save.sav"), []byte("played while off"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	const kept = `auto-snapshot created for "off-switch"`
+	if waitForLog(t, c, kept, 8*time.Second) {
+		t.Fatal("turning auto-sync off did not stop the running daemon's watch: the change was snapshotted")
+	}
+	c.mustRun("game", "off-switch", "set", "auto-sync", "true")
+	if !waitForLog(t, c, kept, 30*time.Second) {
+		t.Error("turned on again, the running daemon does not watch the save")
 	}
 }
 
@@ -125,5 +133,28 @@ func TestCLIDaemonReload_WithoutARunningDaemonTheCommandStillSucceeds(t *testing
 	}
 	if !strings.Contains(c.mustRun("status"), "No Daemon") {
 		t.Error("the game was not tracked when no daemon was running")
+	}
+}
+
+// A save folder set from the CLI, with the app running and without. With it,
+// the change is the app's to make: a sync of the game may be under way there.
+func TestCLIDaemonReload_AChangedSaveFolderIsTheRunningDaemons(t *testing.T) {
+	for _, running := range []bool{true, false} {
+		c := newCLI(t)
+		if running {
+			c.startDaemon()
+		}
+		c.mustRun("add", "Mover", c.saveDir("old", map[string]string{"save.sav": "start"}))
+		fresh := c.saveDir("elsewhere", map[string]string{"save.sav": "another"})
+		c.mustRun("game", "mover", "set", "path", fresh)
+		if out := c.mustRun("status", "--json"); !strings.Contains(out, "elsewhere") {
+			t.Errorf("running %v: the save folder did not change:\n%s", running, out)
+		}
+		if running && !waitForLog(t, c, `elsewhere" (directory mode)`, 20*time.Second) {
+			t.Error("the running daemon does not watch the new folder")
+		}
+		if out, code := c.run("game", "mover", "set", "path", filepath.Join(c.home, "nowhere")); code == 0 {
+			t.Errorf("running %v: a folder that is not there was accepted:\n%s", running, out)
+		}
 	}
 }

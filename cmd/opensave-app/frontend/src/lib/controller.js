@@ -13,8 +13,22 @@
 import { get, writable } from 'svelte/store';
 import { LAYERS, moveFocus } from './spatial.js';
 import { isTyping, PAGES } from './shortcuts.js';
+import { browserPads } from './padsource.js';
 
 export const CONTROLLER_MODES = { auto: 'Automatic', on: 'On', off: 'Off' };
+
+/** Out of whatever is open over the page, as Escape is, or else `back` a page.
+ *  B, and the mouse's back button. `typing`: in a text field, only out of it. */
+export function backOut(back, { doc = globalThis.document, typing = false } = {}) {
+  const target = doc.activeElement ?? doc.body;
+  // Asked before Escape goes out: by the time it has, whatever was open is
+  // closed, and this would close it and go back a page too.
+  const open = !!doc.querySelector(LAYERS) || (typing && isTyping(target));
+  const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+  if (open || typing) target.dispatchEvent(esc);
+  // Nothing open to close: go back to where you came from.
+  if (!open && !esc.defaultPrevented) back?.();
+}
 
 /** Whether a controller has been used since the app opened. */
 export const padUsed = writable(false);
@@ -27,20 +41,27 @@ export function controllerOn(mode, { deviceType = 'desktop', used = false } = {}
 }
 
 // Standard gamepad mapping.
-const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, back: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
+const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
+// The right stick scrolls: past this much tilt, by up to SCROLL_MAX pixels a frame.
+const SCROLL_DEAD = 0.2;
+const SCROLL_MAX = 22;
 const REPEAT_FIRST = 380;
 const REPEAT_EVERY = 110;
 const STICK = 0.6;
 
 /**
  * Starts listening. `isOn()` says whether navigation is on right now;
- * `mayUsePad()` whether the controller may be read at all (not when the mode
- * is Off); `actions` carries what the buttons do that is not moving focus:
- * {back, menu, palette, page(delta)}. Returns a function that stops it, with
- * `refresh()` on it to call when what `mayUsePad()` says has changed.
+ * `wantsPad()` whether a controller can do anything here at all (not when
+ * controller navigation is set to Off); `actions` carries what the buttons do
+ * that is not moving focus:
+ * {back, menu, palette, start, page(delta), trigger(delta), scroll(dy)};
+ * `start` (the Menu button) does what `palette` does unless given; `trigger`
+ * is L2/R2, and `scroll` the right stick, by pixels. Returns a function that
+ * stops it, whose `wake()` checks again whether to read the pad (call it when
+ * `wantsPad()` may have changed).
  */
-export function startController({ isOn, mayUsePad = () => true, actions, win = globalThis.window, doc = globalThis.document }) {
-  if (!win) return () => {};
+export function startController({ isOn, wantsPad = () => true, actions, win = globalThis.window, doc = globalThis.document, pads = browserPads(win) }) {
+  if (!win) return Object.assign(() => {}, { wake() {} });
 
   // What is moving focus: the pad or the arrow keys, or a pointer. The focus
   // ring shows for the first only (app.css).
@@ -76,16 +97,23 @@ export function startController({ isOn, mayUsePad = () => true, actions, win = g
     return true;
   }
 
-  // The pad is polled: the Gamepad API has no events for buttons, only for
-  // arrival and departure. And only while OpenSave is the window in use. Read
-  // from the background, it drove OpenSave from a game being played (A pressed
-  // whatever was selected here), and an Xbox controller on Microsoft's
-  // wireless adapter switched itself off moments after reconnecting
-  // (GitHub #191). So nothing touches the Gamepad API — not a read, not even
-  // a listener — unless the window is shown, focused, and the mode is not Off.
+  // The pad is polled while one is connected: `pads` tells of one arriving,
+  // not of what is pressed on it.
+  //
+  // And only while OpenSave is the window in use, and a controller can do
+  // something in it. Presses are reported with another window in front too, so
+  // a game played beside or over OpenSave drove it as well; and an Xbox
+  // controller on the Xbox Wireless Adapter powered itself off a moment after
+  // every reconnection while OpenSave read it in the background (GitHub #191,
+  // see padsource.js). So with OpenSave not in front, or controller navigation
+  // off, the polling stops and so does waiting for a pad to arrive; both start
+  // again when OpenSave comes back.
   let frame = 0;
-  let active = false;
+  // The first frame after coming back: what is down then was pressed
+  // elsewhere, and is taken as held, not as a new press.
+  let resumed = false;
   const held = new Map(); // button -> {since, last}
+  const wanted = () => doc.hasFocus() && doc.visibilityState !== 'hidden' && wantsPad();
   function pressed(pad, b) {
     return !!pad.buttons[b]?.pressed;
   }
@@ -105,26 +133,26 @@ export function startController({ isOn, mayUsePad = () => true, actions, win = g
     }
   }
   function poll(now) {
-    if (!wanted()) {
-      pause();
-      return;
-    }
+    frame = 0;
+    if (!wanted()) return sleep();
     frame = win.requestAnimationFrame(poll);
-    const pads = win.navigator.getGamepads?.() ?? [];
-    const pad = [...pads].find((p) => p && p.connected);
-    if (!pad) return;
+    const pad = pads.read().find((p) => p && p.connected);
+    if (!pad) return held.clear();
     const down = new Set();
     const stick = stickDir(pad);
     for (const dir of ['up', 'down', 'left', 'right']) {
       if (pressed(pad, PAD[dir]) || stick === dir) down.add(dir);
     }
-    for (const name of ['a', 'b', 'x', 'y', 'lb', 'rb', 'start', 'back']) {
+    for (const name of ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'start', 'back']) {
       if (pressed(pad, PAD[name])) down.add(name);
     }
-    // A button already down when OpenSave came to the front was pressed for
-    // something else (the game being left): held, not a new press.
-    if (fresh) {
-      fresh = false;
+    // Back in front: what is down was pressed while another window was in
+    // use — every A pressed in a game would otherwise press whatever was
+    // selected here. It is remembered as held, so a button still down on
+    // coming back is not taken for a new press.
+    if (resumed) {
+      resumed = false;
+      held.clear();
       for (const name of down) held.set(name, { since: now, last: now });
       return;
     }
@@ -137,33 +165,33 @@ export function startController({ isOn, mayUsePad = () => true, actions, win = g
         case 'down':
         case 'left':
         case 'right':
-          fire(name, now, true, () => regain() || moveFocus(name, doc));
+          fire(name, now, true, () => {
+            // A field that owns a list (search's results): up and down go
+            // through the list, as its arrow keys do.
+            const el = doc.activeElement;
+            if (ownsList(el) && (name === 'up' || name === 'down')) return press(el, name === 'up' ? 'ArrowUp' : 'ArrowDown');
+            regain() || moveFocus(name, doc);
+          });
           break;
         case 'a':
           fire(name, now, false, () => {
             if (regain()) return;
             const el = doc.activeElement;
+            if (ownsList(el)) return press(el, 'Enter');
             if (el && el !== doc.body) el.click();
           });
           break;
         case 'b':
-          fire(name, now, false, () => {
-            const target = doc.activeElement ?? doc.body;
-            // Asked before Escape goes out: by the time it has, whatever was
-            // open is closed, and B would close it and go back a page too.
-            const open = !!doc.querySelector(LAYERS) || isTyping(target);
-            const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
-            target.dispatchEvent(esc);
-            // Nothing open to close: go back to where you came from.
-            if (!open && !esc.defaultPrevented) actions.back?.();
-          });
+          fire(name, now, false, () => backOut(actions.back, { doc, typing: true }));
           break;
         case 'x':
           fire(name, now, false, () => actions.menu?.(doc.activeElement));
           break;
         case 'y':
-        case 'start':
           fire(name, now, false, () => actions.palette?.());
+          break;
+        case 'start':
+          fire(name, now, false, () => (actions.start ?? actions.palette)?.());
           break;
         case 'lb':
           fire(name, now, false, () => actions.page?.(-1));
@@ -171,47 +199,63 @@ export function startController({ isOn, mayUsePad = () => true, actions, win = g
         case 'rb':
           fire(name, now, false, () => actions.page?.(1));
           break;
+        case 'lt':
+          fire(name, now, true, () => actions.trigger?.(-1));
+          break;
+        case 'rt':
+          fire(name, now, true, () => actions.trigger?.(1));
+          break;
       }
     }
     for (const b of [...held.keys()]) if (!down.has(b)) held.delete(b);
+    // The right stick: reading a long page without moving the selection.
+    const ry = pad.axes[3] ?? 0;
+    if (isOn() && Math.abs(ry) > SCROLL_DEAD) {
+      const tilt = (Math.abs(ry) - SCROLL_DEAD) / (1 - SCROLL_DEAD);
+      actions.scroll?.(Math.sign(ry) * Math.round(tilt * tilt * SCROLL_MAX + 2));
+    }
   }
-  let fresh = false;
-  function wanted() {
-    return doc.visibilityState !== 'hidden' && doc.hasFocus() && mayUsePad();
-  }
-  function resume() {
-    if (active || !wanted()) return;
-    active = true;
-    fresh = true;
-    held.clear();
-    win.addEventListener('gamepadconnected', resume);
+  const arrived = (already) => {
+    if (frame || !wanted()) return;
+    resumed = already;
     frame = win.requestAnimationFrame(poll);
-  }
-  function pause() {
-    if (!active) return;
-    active = false;
-    win.removeEventListener('gamepadconnected', resume);
+  };
+  function sleep() {
+    pads.stop();
+    // What was down is forgotten too: the pad may arrive again rather than be
+    // there already on coming back, and a press remembered from before would
+    // swallow a new one, or repeat a direction at once.
+    held.clear();
     if (frame) win.cancelAnimationFrame(frame);
     frame = 0;
-    held.clear();
   }
-  const refresh = () => (wanted() ? resume() : pause());
-  win.addEventListener('focus', refresh);
-  win.addEventListener('blur', refresh);
-  doc.addEventListener('visibilitychange', refresh);
-  refresh();
+  function wake() {
+    if (!wanted()) return sleep();
+    pads.start(arrived);
+  }
+  win.addEventListener('focus', wake);
+  win.addEventListener('blur', sleep);
+  doc.addEventListener('visibilitychange', wake);
+  wake();
 
   const stop = () => {
-    pause();
     win.removeEventListener('keydown', onKey);
     win.removeEventListener('pointerdown', onPointer, true);
-    win.removeEventListener('focus', refresh);
-    win.removeEventListener('blur', refresh);
-    doc.removeEventListener('visibilitychange', refresh);
     doc.removeEventListener('focusin', onFocusIn);
+    win.removeEventListener('focus', wake);
+    win.removeEventListener('blur', sleep);
+    doc.removeEventListener('visibilitychange', wake);
+    sleep();
   };
-  stop.refresh = refresh;
-  return stop;
+  return Object.assign(stop, { wake });
+}
+
+/** A text field that owns a list it moves through by the arrow keys. */
+const ownsList = (el) => !!el?.matches?.('[role="combobox"], [aria-activedescendant]');
+
+/** A key as the keyboard would send it, to what has the focus. */
+function press(el, key) {
+  el.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }));
 }
 
 /** The page after (or before) the one showing, round the sidebar. */

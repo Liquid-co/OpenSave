@@ -111,9 +111,12 @@ CHANGED = ("updated", "updated_bidirectional", "deletions_synced", "triggered_pe
 WAITING = {
     "peer_awaiting_folder": "{who} is waiting for a folder to be chosen for it",
     "peer_holding": "{who} is holding it back: its save was emptied there",
+    "peer_asking": "{who} is asking which save to keep",
+    "peer_new_folder": "{who} keeps it in another save folder now, and is working out what that holds first",
     "peer_playing": "It's being played on {who} — its save comes over when that session ends",
     "peer_paused": "{who} has syncing paused",
     "unwritable": "Its save folder here can't be written to",
+    "shape_mismatch": "It's one file on one device and a folder on the other ({who}), so it isn't synced. OpenSave's Activity says what to do",
 }
 
 
@@ -272,16 +275,22 @@ class Plugin:
             decky.logger.error(f"sync_all failed: {e}")
             return {"success": False, "message": str(e), "counts": {}}
 
-    async def sync_game(self, game_id: str) -> dict:
-        """Sync one game. Used by the panel and by the launch/exit hooks.
+    async def sync_game(self, game_id: str, automatic: bool = False) -> dict:
+        """Sync one game: for the panel, and for the launch/exit hooks.
+
+        The hooks' syncs are automatic — nobody asked for one — and leave a
+        game alone that is set not to sync by itself ("skipped").
 
         A sync that did not happen carries its reason — "paused", "held",
         "offline" — so the hooks can stay quiet about a PC that is simply
         switched off instead of reporting a failure at every launch."""
         try:
-            answer = _request(f"/api/games/{game_id}/sync", method="POST", body={}, timeout=120) or {}
+            body = {"automatic": True} if automatic else {}
+            answer = _request(f"/api/games/{game_id}/sync", method="POST", body=body, timeout=120) or {}
             if answer.get("queued"):
                 return {"success": True, "outcome": "queued"}
+            if answer.get("skipped"):
+                return {"success": True, "outcome": "skipped"}
             outcome, detail = game_result(answer.get("results") or {})
             if outcome == "error":
                 decky.logger.error(f"sync_game({game_id}): {detail}")

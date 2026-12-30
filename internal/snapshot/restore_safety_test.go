@@ -152,7 +152,7 @@ func TestUnzipRoots_RefusesBeforeClearingAnyLocation(t *testing.T) {
 	archive := filepath.Join(t.TempDir(), "crafted.zip")
 	writeZip(t, archive, "archive.sav", RootPrefix+"config/", RootPrefix+"config/block", RootPrefix+"config/block/child.ini")
 
-	if _, err := UnzipRoots(archive, primary, map[string]string{"config": extra}); err == nil {
+	if _, err := UnzipRoots(archive, primary, map[string]string{"config": extra}, KeepNothing); err == nil {
 		t.Error("the archive was extracted")
 	}
 	if got := readOrMissing(t, filepath.Join(primary, "important.sav")); got != "LOCAL-PRIMARY" {

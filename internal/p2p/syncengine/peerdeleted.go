@@ -41,6 +41,7 @@ type peerDeletion struct {
 // the manifest entry of the file it removed. dir marks a folder, which has
 // no entry. Called after the removal succeeded.
 func (e *Engine) NotePeerDeletion(gameID, root, rel string, entry delta.FileEntry, dir bool) {
+	e.noteGone(gameID, root, rel) // behind.go
 	e.peerDelMu.Lock()
 	defer e.peerDelMu.Unlock()
 	if e.peerDeleted == nil {
@@ -62,8 +63,9 @@ func (e *Engine) NotePeerDeletion(gameID, root, rel string, entry delta.FileEntr
 // asBeforePeerDeletions is a location's manifest as it was before the
 // deletions other devices asked for lately: what they removed put back,
 // where this device has not got it again since. ok is false when there is
-// nothing to put back. Excluded paths stay out, as in the manifest given.
-func (e *Engine) asBeforePeerDeletions(gameID, root string, local delta.Manifest) (before delta.Manifest, ok bool) {
+// nothing to put back. Excluded paths stay out, as in the manifest given, and
+// so do those not in only, unless it is nil.
+func (e *Engine) asBeforePeerDeletions(gameID, root string, local delta.Manifest, only map[string]struct{}) (before delta.Manifest, ok bool) {
 	e.peerDelMu.Lock()
 	defer e.peerDelMu.Unlock()
 	deleted := e.peerDeleted[gameID+"\x00"+root]
@@ -87,6 +89,9 @@ func (e *Engine) asBeforePeerDeletions(gameID, root string, local delta.Manifest
 	now := time.Now()
 	for p, d := range deleted {
 		if now.Sub(d.at) > peerDeletionMemory || rules.Match(p) {
+			continue
+		}
+		if _, in := only[p]; only != nil && !in {
 			continue
 		}
 		if d.dir {
@@ -127,13 +132,24 @@ func directionBase(agreed string, judged, local delta.Manifest) string {
 // asking whether it changed since the agreed state: the one given, or — when
 // the only difference from the agreed state is deletions other devices asked
 // for — the agreed state itself, as it was before they arrived.
-func (e *Engine) unchangedButForPeerDeletions(gameID, root string, local delta.Manifest, agreed string) delta.Manifest {
+//
+// Of the deletions remembered, those of what this device shares with the peer:
+// the others are of files the two had agreed to be rid of by then, and with
+// them back it is no state the two ever agreed on. The record of what they
+// share can run behind, so all of them are tried too.
+func (e *Engine) unchangedButForPeerDeletions(gameID, peerID, root string, local delta.Manifest, agreed string) delta.Manifest {
 	if agreed == "" || local.ManifestHash() == agreed {
 		return local
 	}
-	if before, ok := e.asBeforePeerDeletions(gameID, root, local); ok && before.ManifestHash() == agreed {
-		e.Log("info", "this device's save differs from the agreed state only by deletions another device asked for — not a change of its own")
-		return before
+	files, dirs, err := e.Store.GetSyncStateForRoot(gameID, peerID, root)
+	if err != nil {
+		return local
+	}
+	for _, only := range []map[string]struct{}{toSet(append(files, dirs...)), nil} {
+		if before, ok := e.asBeforePeerDeletions(gameID, root, local, only); ok && before.ManifestHash() == agreed {
+			e.Log("info", "this device's save differs from the agreed state only by deletions another device asked for — not a change of its own")
+			return before
+		}
 	}
 	return local
 }

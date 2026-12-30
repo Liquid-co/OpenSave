@@ -3,6 +3,7 @@ package cliapp
 import (
 	"io"
 	"os"
+	"sync"
 	"testing"
 
 	"github.com/opensave/opensave/internal/store"
@@ -12,14 +13,19 @@ func quietly(t *testing.T, f func() int) int {
 	t.Helper()
 	outR, outW, _ := os.Pipe()
 	errR, errW, _ := os.Pipe()
+	// Read while f prints: a pipe holds a few KB, and f would wait for good
+	// on more than that, as the whole command reference is.
+	var read sync.WaitGroup
+	for _, r := range []*os.File{outR, errR} {
+		read.Go(func() { _, _ = io.Copy(io.Discard, r); _ = r.Close() })
+	}
 	origOut, origErr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = outW, errW
 	rc := f()
 	outW.Close()
 	errW.Close()
 	os.Stdout, os.Stderr = origOut, origErr
-	_, _ = io.ReadAll(outR)
-	_, _ = io.ReadAll(errR)
+	read.Wait()
 	return rc
 }
 

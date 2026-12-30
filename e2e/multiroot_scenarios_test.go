@@ -284,6 +284,74 @@ func TestMultiRootScenario_RollbackThroughTheAPIRestoresEveryLocation(t *testing
 	}
 }
 
+// A snapshot from before a location had any files, put back. The location is
+// empty again because somebody asked for that save: nobody is asked whether
+// its files were meant to go, and the other device follows.
+func TestMultiRootScenario_RollbackToWhenALocationWasEmpty(t *testing.T) {
+	a, b, gameID, aConfig, bConfig := twoLocationPair(t, "LocRollbackEmpty", nil)
+	testutil.SettleSync(t, gameID, a, b)
+	var snap struct {
+		ID string `json:"id"`
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/snapshot", map[string]string{"comment": "no settings yet"}, &snap)
+	a.WriteSave("save.sav", "primary v2")
+	writeIn(t, aConfig, "settings.ini", "v2")
+	if !testutil.WaitFor(45*time.Second, func() bool {
+		return readIn(bConfig, "settings.ini") == "v2" && b.ReadSave("save.sav") == "primary v2"
+	}) {
+		t.Fatal("setup: the settings never reached the other device")
+	}
+	testutil.SettleSync(t, gameID, a, b)
+	a.API(http.MethodPost, "/api/games/"+gameID+"/rollback", map[string]string{"snapshotId": snap.ID}, nil)
+	followed := testutil.WaitFor(20*time.Second, func() bool {
+		return readIn(bConfig, "settings.ini") == "" && b.ReadSave("save.sav") == "primary v1"
+	})
+	for _, d := range []*testutil.TestDaemon{a, b} {
+		if e := emptiedState(t, d, gameID); e != nil {
+			t.Errorf("%s asks whether the files were meant to go: %+v", d.Name(), e)
+		}
+	}
+	if !followed {
+		t.Errorf("the other device has save.sav %q and settings.ini %q", b.ReadSave("save.sav"), readIn(bConfig, "settings.ini"))
+	}
+	if got := readIn(aConfig, "settings.ini"); got != "" {
+		t.Errorf("settings.ini is back on the device that restored: %q", got)
+	}
+}
+
+// One from before the location was there says nothing about its files, so
+// restoring it does not answer for them: emptied, they are still asked about.
+func TestMultiRootScenario_RollbackToBeforeALocation(t *testing.T) {
+	a, b, gameID := pairAndTrack(t, "LocRollbackBefore", map[string]string{"save.sav": "primary v1"})
+	testutil.SettleSync(t, gameID, a, b)
+	var snap struct {
+		ID string `json:"id"`
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/snapshot", map[string]string{"comment": "one folder"}, &snap)
+	aConfig, bConfig := extraDir(t, a, "config"), extraDir(t, b, "config")
+	addRoot(t, b, gameID, "config", bConfig)
+	addRoot(t, a, gameID, "config", aConfig)
+	a.WriteSave("save.sav", "primary v2")
+	writeIn(t, aConfig, "settings.ini", "v2")
+	if !testutil.WaitFor(45*time.Second, func() bool {
+		return readIn(bConfig, "settings.ini") == "v2" && b.ReadSave("save.sav") == "primary v2"
+	}) {
+		t.Fatal("setup: the settings never reached the other device")
+	}
+	testutil.SettleSync(t, gameID, a, b)
+	time.Sleep(3 * time.Second) // a snapshot of both locations
+	if err := os.Remove(filepath.Join(aConfig, "settings.ini")); err != nil {
+		t.Fatal(err)
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/rollback", map[string]string{"snapshotId": snap.ID}, nil)
+	if !testutil.WaitFor(20*time.Second, func() bool { return emptiedState(t, a, gameID) != nil }) {
+		t.Error("not asked whether the settings were meant to go")
+	}
+	if got := readIn(bConfig, "settings.ini"); got != "v2" {
+		t.Errorf("the other device has settings.ini %q", got)
+	}
+}
+
 // Removing a location stops it syncing and leaves its files alone. The files
 // are the point: "remove" here means "stop covering this folder", and anyone
 // who reads it as "delete my mods" once will never trust the button again.
@@ -878,10 +946,11 @@ func TestIgnore_AddingARuleLaterShouldNotHoldUpTheSave(t *testing.T) {
 	}
 }
 
-// Exclusions govern syncing only. Snapshots keep everything, because
-// restoring empties the folder first — a file left out of snapshots would be
-// destroyed by the first rollback.
-func TestIgnore_ExcludedFilesAreStillSnapshottedAndRestored(t *testing.T) {
+// Exclusions govern syncing and what a restore changes. Snapshots keep
+// everything — a file left out of snapshots could never be brought back — and
+// a rollback leaves excluded files as they are, so restoring one on its own is
+// how it comes back.
+func TestIgnore_ExcludedFilesAreSnapshottedAndLeftAloneByRestores(t *testing.T) {
 	a := testutil.NewTestDaemon(t, "IgnoreSnap")
 	a.WriteSave("Progress.gs", "v1")
 	a.WriteSave("Config.gs", "my machine")
@@ -905,8 +974,13 @@ func TestIgnore_ExcludedFilesAreStillSnapshottedAndRestored(t *testing.T) {
 	if got := a.ReadSave("Progress.gs"); got != "v1" {
 		t.Errorf("save = %q, want v1", got)
 	}
+	if got := a.ReadSave("Config.gs"); got != "ruined" {
+		t.Errorf("the rollback changed the excluded file to %q — it must leave it as it is", got)
+	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/snapshot/"+snap.ID+"/restore-file",
+		map[string]string{"relPath": "Config.gs"}, nil)
 	if got := a.ReadSave("Config.gs"); got != "my machine" {
-		t.Errorf("the excluded file was not in the snapshot (%q) — restoring would have destroyed it", got)
+		t.Errorf("the excluded file was not in the snapshot (%q) — restoring it on its own must bring it back", got)
 	}
 }
 
@@ -983,10 +1057,9 @@ func TestIgnore_AppliesToExtraLocationsToo(t *testing.T) {
 }
 
 // The promise the whole exclusion feature rests on: a rule stops a file
-// travelling, and never stops it being backed up. Rollback empties a folder
-// before putting the snapshot back, so a file left out of snapshots would be
-// destroyed by the first restore — and the folders that just started applying
-// exclusions are exactly the ones where that has never been checked.
+// travelling, and never stops it being backed up — in the extra locations
+// too, which are the folders where that was checked last. A rollback leaves
+// the excluded file as it is, and the snapshot still holds it.
 func TestIgnore_ExcludedFilesInExtraLocationsAreStillSnapshotted(t *testing.T) {
 	td := testutil.NewTestDaemon(t, "IgnoreSnap")
 	td.WriteSave("save.dat", "v1")
@@ -1022,9 +1095,13 @@ func TestIgnore_ExcludedFilesInExtraLocationsAreStillSnapshotted(t *testing.T) {
 	if got := readIn(cfg, "settings.ini"); got != "shared v1" {
 		t.Errorf("the location's synced file was not restored: %q", got)
 	}
+	if got := readIn(cfg, "Config.gs"); got != "ruined" {
+		t.Errorf("the rollback changed the EXCLUDED file in the extra location to %q — it must leave it as it is", got)
+	}
+	td.API(http.MethodPost, "/api/games/"+gameID+"/snapshot/"+snap.ID+"/restore-file",
+		map[string]string{"relPath": ".opensave-locations/config/Config.gs"}, nil)
 	if got := readIn(cfg, "Config.gs"); got != "this machine only" {
-		t.Errorf("the EXCLUDED file in the extra location was not restored: %q — "+
-			"rollback empties the folder first, so anything missing from the snapshot is destroyed", got)
+		t.Errorf("the EXCLUDED file in the extra location was not in the snapshot: restoring it on its own gave %q", got)
 	}
 }
 
@@ -1157,10 +1234,9 @@ func TestMultiRootScenario_PutBackOfAnEmptiedLocationSurvivesALostReport(t *test
 			}
 		}
 	}
-	a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, nil)
 
-	// What a lost report leaves for the location: the base behind what the
-	// peer holds, and the push still on record.
+	// What a lost report left for the location: the base behind what the peer
+	// holds, and the push still on record.
 	m, err := delta.BuildManifest(bConfig)
 	if err != nil {
 		t.Fatal(err)
@@ -1171,6 +1247,7 @@ func TestMultiRootScenario_PutBackOfAnEmptiedLocationSurvivesALostReport(t *test
 	if err := a.Daemon.Store.SetPushedHashForRoot(gameID, b.NodeID(), "config", m.RootHash(delta.PrimaryRoot)); err != nil {
 		t.Fatal(err)
 	}
+	a.API(http.MethodPost, "/api/games/"+gameID+"/emptied", map[string]string{"answer": "restore"}, nil)
 
 	syncBothWays(t, gameID, a, b)
 	for rel, want := range files {

@@ -3,6 +3,353 @@
 All notable changes to OpenSave are documented here. This project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [2.5.1] — 2026-12-30
+
+OpenSave opens with a new interface; the one you know is a press away in
+Settings. Syncing is safer in many small ways: a save is whole again after a
+crash, a restored file stays, and a full disk no longer costs a save or a
+backup. Signing in to Google Drive and Dropbox works on Linux and the Steam
+Deck without pasting anything.
+
+Three of the fixes are security issues, so please update, and update every
+device.
+
+If you need to go back, 2.5.0 still reads what 2.5.1 writes.
+
+### Security
+
+- **A device's word that it has synced is checked.** Over the internet, anyone in
+  your sync room could send that message in another device's name. OpenSave
+  believed it, and a save could be deleted, or one you had restored could be
+  replaced. These messages are now signed by the device that sends them, and
+  refused if they are not. Update every device: one on 2.5.0 or older is not
+  protected until you do.
+- **A web page can no longer read from OpenSave.** While OpenSave was running, a
+  web page open in a browser on the same computer could make its own address
+  point at that computer, and read OpenSave's settings that way: the password
+  of a WebDAV cloud backup, the code of your internet sync room, and the names,
+  folders and file lists of your games. It could also start a sync, but not read
+  what is in a save, or change a save or a setting itself. Requests that come
+  in under a website's name are now refused. After updating, consider changing
+  your WebDAV password and your room code.
+- **A cloud sign-in is finished only by its own answer.** While OpenSave waited
+  for you to sign in to Google Drive, Dropbox or OneDrive, a web page could
+  send your browser to the address it was waiting on, with a code of the page's
+  own. That could end your sign-in, and if the provider had taken the code,
+  OpenSave would have been signed in to someone else's account and sent your
+  backups there. Such an answer is now ignored, and your sign-in stays open. If
+  you finish one by pasting, paste the whole address your browser lands on.
+
+### Changed
+
+- **"Sync automatically" is one switch for all your devices.** It was each
+  device's own: turned off on one, the game went on syncing with that very
+  device, because the others still had it on. Turning it off or on for a game
+  now does so on every paired device that has the game, and one that is away
+  follows when they are next in touch. The other device shows a note, and
+  Activity keeps who turned it. "Sync now" still works while it is off. Where
+  two devices have it differently when you update, off counts. A device on
+  2.5.0 or older keeps its own switch.
+- **"Files that shouldn't sync" is one list for all your devices.** It was each
+  device's own, so a file left out on one was still taken from there by the
+  others, which could then ask which save to keep over it. Changing the list on
+  one device now changes it on every paired device that has the game, and one
+  that is away follows when they are next in touch. Each device keeps its own
+  version of the files on it. When you update, a device without a list takes
+  the other's; two that differ both stay until you change either. The restore
+  list stays each device's own, and so does the list of a device on 2.5.0 or
+  older.
+- **Starting a different OpenSave replaces the one running.** On Windows,
+  starting a new build or a portable copy while another OpenSave ran, often
+  unseen in the tray, only brought back the old window. The one running is now
+  asked to quit, and the one you started takes its place. Starting the same
+  program twice still shows the window that is there. (#193)
+- **Restoring a snapshot leaves the files you excluded from syncing as they
+  are.** Restoring a snapshot, putting back an emptied save and switching
+  branches used to write every file in the snapshot, overwriting a device's
+  own settings and logs with old copies and deleting ones the snapshot did
+  not have. They now leave excluded files alone, as a cloud or backup-file
+  restore already did — including the settings files the game database names
+  for recognised games. Snapshots still capture these files: restore one on
+  its own from its snapshot to bring it back. Switching to a branch started
+  empty now also leaves them in place. Restores are also gentler on the files they
+  leave: nothing is copied aside and back, so their dates and read-only flags
+  stay as they were. The restore preview and `rollback --dry-run` say how many
+  files stay as they are; they, a restore from the CLI and putting back an
+  emptied save name the ones that are missing and will not be restored, and
+  how to bring one back.
+- **Sync and restore only the files you choose.** A switch in a game's
+  exclusions puts `*` at the top of the list, so everything is excluded except
+  the files you take back in — with a line such as `!*.sav`, or by unticking a
+  file in the list.
+
+### Added
+
+- **A new interface.** OpenSave opens with a redesigned interface, with the
+  same games, saves and settings as before. It has a page for every game with a
+  timeline of its last two weeks, new Library, Activity, Devices and Backups
+  pages, themes you can make yourself, a layout for the Steam Deck, and an
+  About page that shows your own games in motion, or a game of bricks: a
+  different one each time you open it. The one you know is still there: "Use
+  classic" under Settings → Appearance brings it back, and OpenSave remembers
+  which you chose.
+- **Closing the window can quit OpenSave.** A switch under Settings → General
+  says whether OpenSave stays in the system tray and goes on syncing when its
+  window is closed. It is on, as before; turned off, closing the window quits.
+  On macOS, which has no tray, closing always quits. (#194)
+- **Which snapshot you went back to.** After restoring an older snapshot, a
+  game's history in the new interface marks it "In use", and so does `opensave
+  snapshots`. The mark goes once the save changes.
+- **Why each snapshot was taken, as a picture.** In the new interface every
+  snapshot in a game's history shows whether it was your save changing, a
+  sync, the end of a session, a safety copy or you.
+- **Only the snapshots you marked.** A game's history in the new interface can
+  show just the pinned ones, those with a note, the safety copies or the ones
+  you took yourself.
+- **Going back keeps your place.** In the new interface, going back from a game
+  opens the page you came from, scrolled as you left it and with your search
+  still there. The mouse's back button and Alt+Left do the same. It can be
+  switched off in Settings, under Appearance.
+- **A game's tabs stay in reach.** Scrolled down its history in the new
+  interface, the tabs stay at the top of the window, with the game's name and
+  Play beside them.
+- **The save's folder is one press away.** In the new interface "Open folder"
+  is a button on a game's page, and the pencil and the star beside its name
+  are always there, not only under the pointer.
+- **Right-click a snapshot for its menu.** In the new interface it opens where
+  you press: files, compare and delete, the same as under its three dots.
+- **Which device a game was played on.** Paired devices tell each other when a
+  game was played and for how long, so Activity shows play on your other
+  devices too. Only the game and the two times are sent. A device on 2.5.0 or
+  older does not tell.
+- **Supporting OpenSave.** After 100 hours of play in all, the bell has a line
+  that leads to where you can donate, and again after 250, 500, 750 and 1,000.
+  It comes when nothing needs you, and goes when you put it away. The What's
+  new page has a line for it too.
+- **Fewer snapshots in the cloud than on this device.** The cloud goes on
+  keeping as many automatic snapshots of a game as this device does, or now
+  only the newest few, or all of them. Before that deletes anything you are
+  told how many copies go and how much space they take. Snapshots you pinned
+  stay, and so does the save a device is at. From a terminal it is
+  `opensave cloud keep 5`. (#122)
+- **A restore list, for when restores should differ from syncing.** Under a
+  game's exclusions, "Change what restores leave alone" — or `opensave ignore
+  <game> restore` — adds lines read after the exclusions, for restores on this
+  device only: a pattern keeps a file that syncs out of every rollback, and a
+  line starting with `!` makes restores write back one that does not sync.
+- **The window opens as you left it.** The same size, in the same place, and
+  filling the screen if it did. If the screen it was on is gone, it opens on
+  the one there is. On Linux and macOS it keeps its size, and the desktop
+  chooses the place.
+
+### Fixed
+
+- **Signing in to Google Drive or Dropbox no longer ends on an error page.**
+  After you approved, the browser was sent back to an address that Linux and the
+  Steam Deck do not let an app listen on, and that another program can hold on
+  any system, so the only way on was to paste the address by hand. OpenSave now
+  uses any free port. An OAuth app of your own, OneDrive included, keeps the
+  address you registered it with. (#39)
+- **A cloud sign-in finished from the terminal works.** `opensave cloud connect
+  --code` started a new sign-in first, and the provider then refused the code.
+- **A window filling the screen stays that way.** On Windows, closing it to
+  the tray and opening it again, or starting OpenSave a second time, made it
+  small.
+- **The window fits a small screen the first time too.** On Windows, on a small
+  laptop or a handheld, OpenSave opened larger than the screen, with its title
+  bar and the button to close it above the top edge.
+- **Backing up to the cloud no longer deletes your other devices' copies.**
+  After sending a snapshot, a device deletes its older copies of that game past
+  the number it keeps. It took every copy it did not know for one of its own,
+  so where two devices share a cloud, or a new PC was given the old one's, the
+  other's copies went too, ones taken by hand included. A device now deletes
+  only copies it sent itself, and never one of a pinned snapshot or of the save
+  a device is at. A copy that went up late, after an outage, also no longer
+  pushes out newer ones. Update every device that shares a cloud: one on 2.5.0
+  or older still cleans up the old way.
+- **A WebDAV server that breaks off its list of files is asked again.** Some
+  servers, rclone's among them, do so when a file goes while they are listing,
+  and the part they sent was taken for everything in the cloud.
+- **A changed save folder or a newly added game no longer replaces another
+  device's save.** Pointing a game at another folder replaced the other
+  device's save with what that folder held, and deleted the files it lacked.
+  And for a game added on two devices that already sync something else, each
+  with progress of its own, the newer save replaced the older one. A different
+  save is now asked about, an empty folder is filled, and a save that only
+  moved goes on syncing. If this happened to you, the save that was replaced is
+  in that device's history as "before sync replaced local files".
+- **Devices that are paired and share a cloud no longer ask about a save they
+  know.** A device that had been off was asked about a newer save in the cloud
+  that carried on from its own, and taking it led to a conflict nobody had
+  caused once both devices were on. Paired devices now tell each other which
+  save they are at.
+- **Changing the files that shouldn't sync keeps your progress.** Changed while
+  another device was off, the save here was taken for the one both had agreed
+  on, and that device's older save replaced it without a question. And a file
+  taken off the list, with another version on each device, was replaced on one
+  of them. The save now stays, and the file is asked about.
+- **Choosing the other device's save leaves the files you excluded alone.** It
+  wrote over them.
+- **A restored file stays.** A file deleted on one device and brought back from
+  a snapshot was deleted again on all of them with the next sync.
+- **An emptied save comes back as it last was.** Putting it back could bring an
+  older snapshot than the save it had been, and with it a file deleted long
+  before.
+- **After "Put them back", your next changes reach your other devices.** A
+  device could go on waiting for files that none of the others had any more,
+  and give none of them its save until they came.
+- **A restore changes nothing while a save file is open.** With the game
+  running, a restore or a switch of branches could write some of the files and
+  fail on the rest, and leave a save that was neither. It now says that the
+  save is in use, and leaves it as it is.
+- **A sync puts a save in place whole.** Broken off half way, it could leave
+  files of two different saves beside each other.
+- **A save is whole again after a crash.** When OpenSave was closed half way
+  through a restore, a switch of branch or a sync, by a crash or a power cut,
+  the save was left part old and part new. The next sync asked which save to
+  keep, or passed on as deleted the files a restore had not got round to. It
+  now puts the save back as it was as soon as it starts again, and Activity
+  says so.
+- **One answer to a question at a time.** Answered again in a second window or
+  in the terminal while the first answer was still being carried out, both
+  wrote into the save at once.
+- **A save made right after a sync is kept and sent.** One made in the moment
+  the sync ended could go unnoticed until the next change.
+- **Three or more devices come to the same save.** A question answered on one
+  could be asked again by the next, and a device could wait for a save that
+  another already had.
+- **A new branch keeps its save while a device is still on 2.5.0.** A device
+  on 2.5.0 or older that followed to a branch just made could take the folder
+  it had emptied for it for a save somebody deleted, and have the files deleted
+  on your other devices too, leaving the save only in the history. Nothing is
+  deleted on such a request any more. The older device can still ask about its
+  own empty folder: put the files back there, and update it.
+- **A branch you switch to stays.** With three devices, one that had not
+  followed yet could bring the others back, and fill a new empty branch with
+  the old save. And a branch just started empty is no longer asked about as a
+  save whose files were all deleted.
+- **Devices sync as soon as they are paired or back in reach.** It took up to a
+  minute.
+- **A newer save in the cloud is offered until you answer.** The question could
+  go away by itself while a file of the save was open.
+- **"Last played" counts a save that changed here** when OpenSave did not see
+  the game run, rather than naming the device it was last seen on.
+- **A space in a branch's name becomes a hyphen.** It was left out, and "before
+  boss" became "beforeboss".
+- **"Synced" is said only once both devices hold the same save.** It was said
+  as soon as the other device had been asked to take the save: after "keep
+  mine", for one, while that device still held its own version.
+- **A full disk no longer costs a save or a backup.** A snapshot or a backup
+  file that did not fit was cut short and mostly said to be made, and a backup
+  file made over an earlier one had emptied that first. Now only a whole one
+  is kept, and neither a restore nor taking another device's save goes ahead
+  unless the save it replaces could be kept first.
+- **A device's own settings files stay on it from the first day.** On a fresh
+  install, the files the game database names as a game's settings went on
+  syncing until OpenSave was restarted, and an update of the database counted
+  only from the next start. Both now count within a minute.
+- **Exporting a save never writes into the save itself.** `opensave export` of
+  a save in `Documents/Hades` to `Documents` opened each file for writing on
+  top of itself and left it empty. It is now refused, and a save folder that
+  is a link is exported from where it leads.
+- **Snapshots are never kept inside a save.** With the snapshots folder set to
+  one inside a save folder, every snapshot became part of the save. Settings
+  now refuses such a folder, and one that cannot be written to, and says why.
+- **The copy kept of a save from another device holds all of it.** It was made
+  as soon as the main folder had arrived, before the game's other save
+  locations, so going back to it put older files beside newer ones.
+- **An extra save location syncs as soon as it is added.** It waited for the
+  next change to the game's files.
+- **A game untracked on another device leaves its page.** The page stayed open
+  over a game that was no longer there. It now says what happened.
+- **An extra save location removed and added again under the same name starts
+  afresh.** A late answer about the old folder could be taken for one about
+  the new. (#140)
+- **Restoring one file of an extra save location puts it in that location.**
+  It went into a folder no game reads, and was said to be restored.
+- **New games keep as many snapshots as Settings says.** A game that came from
+  another device kept 5 whatever was set, and with "keep all" a new game kept
+  only the newest 20.
+- **Closing a game that does not sync automatically no longer syncs it.**
+  Neither does starting or closing one on a Steam Deck with the plugin. The
+  snapshot after playing is still taken.
+- **Quitting waits for an answer to a conflict that is being carried out,** as
+  it does for a sync.
+- **Editing a recognised game's exclusions no longer takes a snapshot of an
+  unchanged save.** For a game whose settings file the game database names,
+  every edit to its list — in the app or with `opensave ignore` — forgot the
+  record of the last snapshot, so the next change of any kind took a new one.
+- **A save that is one file on one device and a folder on the other no
+  longer overwrites either.** A single-file save — an emulator's battery
+  save, tracked with "Track a single file instead" — has room for one file,
+  and when the other device held that game as a folder with other files in
+  it (a game offered from one device and placed at a folder on the other,
+  GitHub #185), each of those files was written over the single file, and the
+  folder then lost the files the single file no longer listed. Such a pair
+  now syncs only while the folder holds nothing but that one file, as when an
+  offered single file is placed in an empty folder; otherwise nothing is
+  changed on either device, and both say why and what to do about it. The
+  same goes for extra save locations.
+- **A save file deleted while another program still has it open no longer
+  stops a sync.** On Windows such a file — a save the game has just replaced,
+  while an antivirus is still scanning it — stays listed for a moment and
+  refuses to be read, and OpenSave took it for a file it could not read and
+  skipped the whole sync. It is now read again for a moment, and taken as
+  deleted once it goes. A file that stays unreadable still stops the sync, as
+  before: leaving it out would tell the other device it had been deleted.
+- **OpenSave no longer reads the controller while it is in the background.**
+  It went on reading the gamepad with another window in front, or hidden in
+  the tray, and an Xbox controller on the Xbox Wireless Adapter turned itself
+  off a moment after every reconnection (GitHub #191). The controller is now
+  read only while OpenSave is the window in use, and not at all with
+  controller navigation set to Off. On Windows the app now also reads Xbox
+  controllers itself, as games do, instead of leaving it to the web view its
+  window is drawn with, which holds on to them until OpenSave quits.
+- **Down on a controller reaches a last row that isn't full.** In the Library,
+  pressing down above the empty end of the last row did nothing. It now goes to
+  the nearest game in that row, and the same holds for any control that isn't
+  straight above or below.
+- **The outline of a selected button stays with it.** With the keyboard or a
+  controller, a button scrolled out of sight left its outline on the title bar
+  or the status bar. It now ends where the page does.
+- **The Steam Deck's buttons work in OpenSave's window in Game Mode.** The
+  Flatpak was not allowed to see controllers, and the part of Linux that draws
+  the window leaves out Valve's altogether. OpenSave now reads the Deck's own,
+  and those Steam passes on, itself. The Flatpak asks for the use of devices
+  for it. In Desktop Mode, where Steam turns the D-pad, A and B into keys,
+  they worked before.
+- **The Decky plugin says why a save that is one file here and a folder there is
+  not synced,** rather than showing the name OpenSave has for it.
+- **The Decky plugin names its repository.** Its `package.json` now says where
+  the plugin comes from, which plugin stores such as DeckyHub read to know
+  whose release it is (GitHub #183); a release checks that it is there.
+- **Asking for help on a command only explains it.** Most commands did not know
+  `--help` and went ahead: `opensave daemon --help` started a daemon,
+  `opensave remove <game> --help` stopped tracking the game, and `opensave
+  prune --help` removed the snapshots over your limits. It now prints how that
+  one command is used and does nothing else; `opensave help <command>` does
+  the same.
+- **The CLI's banner shows on a light terminal.** Its "Open" was drawn in a
+  fixed near-white and vanished on a light background; it now uses the
+  terminal's own text colour.
+- **Dates and played times are in the language of the app,** not of the
+  computer.
+- **A device with brackets in its name keeps them.** "Steam Deck (docked)" was
+  "Steam Deck" in the activity list.
+- **Three hints in Settings say what is so.** Those on hosting a relay, on the
+  folder for saves that arrive and on Untrack all promised something else than
+  what happens. And before a game's copies are deleted from the cloud, OpenSave
+  says that your other devices' copies of it go too, as they always did.
+- **Enter on Cancel cancels.** With the keyboard on the Cancel button of a
+  question, such as whether to delete a snapshot, Enter answered yes. The
+  keyboard now also goes back to where it was once the question is answered,
+  and in Chinese the button is no longer in English.
+- **The Transfers panel closes when you press anywhere else.** It stayed over
+  the page until Transfers was pressed a second time.
+- **Pressing a button on a game's page keeps your place.** With a keyboard or
+  a controller, "Sync now" and the others lost it while they ran, and the next
+  press started again at the top.
+
 ## [2.5.0] — 2026-11-30
 
 Everything from 2.5.0-beta.1 below, now stable, and the fixes since.

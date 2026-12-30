@@ -4,6 +4,7 @@ import {
   DEFAULT_APPEARANCE,
   MAX_CUSTOM_ACCENTS,
   accentVars,
+  accentFill,
   applyAppearance,
   hexToHsv,
   hexToRgb,
@@ -37,6 +38,9 @@ const fakeRoot = () => {
     props,
     style: {
       zoom: '',
+      removeProperty: (k) => {
+        delete props[k];
+      },
       setProperty: (k, v) => {
         props[k] = v;
       }
@@ -60,17 +64,41 @@ const contrast = (a, b) => {
 describe('sanitizeAppearance', () => {
   it('keeps valid choices and replaces the rest, field by field', () => {
     expect(sanitizeAppearance({ theme: 'light', accent: 'teal', scale: 1.25, motion: false, controller: 'on' })).toEqual({
+      family: 'opensave',
       theme: 'light',
       accent: 'teal',
       customAccents: [],
       scale: 1.25,
       motion: false,
-      controller: 'on'
+      controller: 'on',
+      backdrop: 'cover',
+      backdropCycle: true,
+      coverColours: true,
+      customThemes: [],
+      sameLook: false,
+      deckLayout: 'auto', keepPlace: true
     });
     expect(sanitizeAppearance({ controller: 'sometimes' }).controller).toBe('auto');
+    expect(sanitizeAppearance({ sameLook: true }).sameLook).toBe(true);
+    expect(sanitizeAppearance({ sameLook: 'yes' }).sameLook).toBe(false);
+    // The accent glow is gone; whoever chose it gets no picture, not a cover.
+    expect(sanitizeAppearance({ backdrop: 'accent' }).backdrop).toBe('off');
+    expect(sanitizeAppearance({ backdrop: 'off' }).backdrop).toBe('off');
+    expect(sanitizeAppearance({ backdropCycle: false }).backdropCycle).toBe(false);
+    expect(sanitizeAppearance({ backdropCycle: 'no' }).backdropCycle).toBe(true);
+    expect(sanitizeAppearance({ coverColours: false }).coverColours).toBe(false);
+    expect(sanitizeAppearance({ coverColours: 'yes' }).coverColours).toBe(true);
+    expect(sanitizeAppearance({ backdrop: 'video' }).backdrop).toBe('cover');
     expect(sanitizeAppearance({ theme: 'sepia', accent: 'teal', scale: 3 })).toEqual({ ...DEFAULT_APPEARANCE, accent: 'teal' });
     expect(sanitizeAppearance({ scale: '1.1' }).scale).toBe(1.1);
     expect(sanitizeAppearance(null)).toEqual(DEFAULT_APPEARANCE);
+  });
+
+  it("keeps a theme it knows and its own accent, and starts anyone else on OpenSave's", () => {
+    expect(sanitizeAppearance({ family: 'frost', accent: 'theme' })).toMatchObject({ family: 'frost', accent: 'theme' });
+    expect(sanitizeAppearance({ family: 'solarized' }).family).toBe('opensave');
+    // Saved before themes: the same look as before.
+    expect(sanitizeAppearance({ theme: 'light', accent: 'teal' })).toMatchObject({ family: 'opensave', theme: 'light', accent: 'teal' });
   });
 
   it('keeps animations on unless they were switched off', () => {
@@ -85,7 +113,7 @@ describe('loadAppearance and saveAppearance', () => {
   it('round-trips, and falls back to the default when storage is garbled or refuses', () => {
     const s = memoryStorage();
     saveAppearance({ theme: 'system', accent: 'rose', scale: 0.9, motion: false, controller: 'off' }, s);
-    expect(loadAppearance(s)).toEqual({ theme: 'system', accent: 'rose', customAccents: [], scale: 0.9, motion: false, controller: 'off' });
+    expect(loadAppearance(s)).toEqual({ family: 'opensave', theme: 'system', accent: 'rose', customAccents: [], scale: 0.9, motion: false, controller: 'off', backdrop: 'cover', backdropCycle: true, coverColours: true, customThemes: [], sameLook: false, deckLayout: 'auto', keepPlace: true });
     // A picked colour, and the ones kept beside the presets, come back too.
     saveAppearance({ ...DEFAULT_APPEARANCE, accent: '#12AB34', customAccents: ['#ff0000', '#12ab34'] }, s);
     expect(loadAppearance(s)).toMatchObject({ accent: '#12ab34', customAccents: ['#ff0000', '#12ab34'] });
@@ -183,11 +211,33 @@ describe('accent colours', () => {
     expect(accentVars('yellow')['--on-accent']).not.toBe('#ffffff');
   });
 
+  it('fills primary buttons so their label reads at 4.5:1, for every accent', () => {
+    for (const [id, a] of Object.entries(ACCENTS)) {
+      const v = accentVars(id);
+      expect(contrast(v['--accent-fill'], v['--on-accent']), id).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(v['--accent-fill-hover'], v['--on-accent']), id + ' hover').toBeGreaterThanOrEqual(4.5);
+    }
+    // The violet's white label was 4.1:1 on the violet itself.
+    expect(contrast(ACCENTS.violet.hex, '#ffffff')).toBeLessThan(4.5);
+    expect(accentVars('violet')['--accent-fill']).not.toBe(ACCENTS.violet.hex);
+    // An accent that already reads is left as it is.
+    expect(accentFill('#5b21b6')).toBe('#5b21b6');
+  });
+
   it('keeps the accent readable as text on the page, in either theme', () => {
     for (const id of Object.keys(ACCENTS)) {
       expect(contrast(accentVars(id, 'dark')['--accent-text'], '#17171a'), `${id} on dark`).toBeGreaterThanOrEqual(3);
       expect(contrast(accentVars(id, 'light')['--accent-text'], '#ffffff'), `${id} on light`).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it('makes the accent a small label that reads, in either theme', () => {
+    for (const id of Object.keys(ACCENTS)) {
+      expect(contrast(accentVars(id, 'dark')['--accent-label'], '#17171a'), `${id} on dark`).toBeGreaterThanOrEqual(6);
+      expect(contrast(accentVars(id, 'light')['--accent-label'], '#ffffff'), `${id} on light`).toBeGreaterThanOrEqual(6);
+    }
+    // What the page starts with before the settings are read (app.css).
+    expect(accentVars('violet', 'dark')['--accent-label']).toBe('#a78af7');
   });
 
   it('leaves the accents there have always been exactly as they were', () => {
@@ -227,6 +277,50 @@ describe('applyAppearance', () => {
     expect(root.style.zoom).toBe('');
   });
 
+  it("puts a theme's colours and own accent on the page, and its background behind the window", () => {
+    const root = fakeRoot();
+    let windowBg = null;
+    applyAppearance({ ...DEFAULT_APPEARANCE, family: 'frost', theme: 'system', accent: 'theme' }, { root, prefersDark: true, setWindowBackground: (...rgb) => (windowBg = rgb) });
+    expect(root.dataset.theme).toBe('dark');
+    expect(root.dataset.look).toBe('frost');
+    expect(root.props['--bg']).toBe('#1c212b');
+    expect(root.props['--accent']).toBe('#88c0d0');
+    expect(windowBg).toEqual([28, 33, 43]);
+    applyAppearance({ ...DEFAULT_APPEARANCE, family: 'frost', theme: 'system', accent: 'theme' }, { root, prefersDark: false });
+    expect(root.dataset.look).toBe('frostDay');
+    expect(root.dataset.theme).toBe('light');
+    // A dark-only theme stays dark, whatever is asked.
+    applyAppearance({ ...DEFAULT_APPEARANCE, family: 'blackout', theme: 'light' }, { root });
+    expect(root.dataset.theme).toBe('dark');
+    expect(root.props['--bg']).toBe('#000000');
+  });
+
+  it("puts a theme of your own on the page — its corners, font, status colours and shadows — and takes them off again", () => {
+    const root = fakeRoot();
+    const mine = {
+      id: 'gold1',
+      name: 'Gold',
+      colours: { background: '#0f0d0a', panels: '#1a1712', text: '#f1e9da', quiet: '#b0a48f', accent: '#d8b052', onAccent: '', success: '#33cc66' },
+      roundness: 0.5,
+      shadows: 0,
+      font: 'mono'
+    };
+    applyAppearance({ ...DEFAULT_APPEARANCE, customThemes: [mine], family: 'custom:gold1', accent: 'theme' }, { root });
+    expect(root.dataset.look).toBe('custom:gold1');
+    expect(root.props['--bg']).toBe('#0f0d0a');
+    expect(root.props['--round']).toBe('0.5');
+    expect(root.props['--font-ui']).toContain('Cascadia Code');
+    expect(root.props['--success']).toBe('#33cc66');
+    expect(root.props['--success-rgb']).toBe('51, 204, 102');
+    expect(root.props['--shadow']).toContain('0.000');
+    applyAppearance(DEFAULT_APPEARANCE, { root });
+    for (const k of ['--round', '--font-ui', '--success', '--shadow']) expect(root.props[k], k).toBeUndefined();
+  });
+
+  it("forgets a theme of your own that is gone, and goes back to OpenSave's", () => {
+    expect(sanitizeAppearance({ family: 'custom:gone', customThemes: [] }).family).toBe('opensave');
+  });
+
   it('tells the page when marks on the accent must be dark, which an inline image cannot read from a variable', () => {
     const root = fakeRoot();
     applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'light', accent: 'yellow' }, { root });
@@ -234,5 +328,18 @@ describe('applyAppearance', () => {
     expect(root.props['--accent-text']).not.toBe(ACCENTS.yellow.hex); // darkened to read on white
     applyAppearance({ ...DEFAULT_APPEARANCE, accent: 'blue' }, { root });
     expect(root.dataset.onAccent).toBe('light');
+  });
+});
+
+describe("Windows' accent colour", () => {
+  it('is kept as a choice, and stands for the theme accent until Windows has answered', async () => {
+    const { SYSTEM_ACCENT, setSystemAccent, sanitizeAppearance, accentHex } = await import('./appearance.js');
+    expect(sanitizeAppearance({ accent: SYSTEM_ACCENT }).accent).toBe(SYSTEM_ACCENT);
+    setSystemAccent('');
+    expect(accentHex(SYSTEM_ACCENT, '#7c5cff')).toBe('#7c5cff');
+    expect(setSystemAccent('#4071CE')).toBe(true);
+    expect(accentHex(SYSTEM_ACCENT, '#7c5cff')).toBe('#4071ce');
+    expect(setSystemAccent('#4071ce')).toBe(false); // unchanged: nothing to redraw
+    setSystemAccent('');
   });
 });

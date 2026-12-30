@@ -19,6 +19,7 @@ import (
 	"github.com/opensave/opensave/internal/config"
 	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/drain"
+	"github.com/opensave/opensave/internal/ignore"
 	"github.com/opensave/opensave/internal/logging"
 	"github.com/opensave/opensave/internal/p2p"
 	"github.com/opensave/opensave/internal/p2p/syncengine"
@@ -78,9 +79,14 @@ type Daemon struct {
 	// Play sessions; see sessions.go.
 	sessions sessionState
 
+	// Saves that were put back; see inuse.go.
+	inUse inUseState
+
 	// Device settings; see devicesettings.go.
 	devMu sync.Mutex
 	dev   devSettingsCache
+	// devGen: the game database generation last read for them.
+	devGen uint64
 
 	// OnCloudOffers receives the saves from other devices' cloud backups
 	// that are waiting for an answer, whenever that list changes, and
@@ -114,6 +120,13 @@ type Daemon struct {
 	// (cloud_retry.go) is not sent alongside it.
 	sendingMu sync.Mutex
 	sending   map[string]bool
+	// tidyMu lets one clean-up of the cloud choose and delete at a time. See
+	// cloudcopies.go.
+	tidyMu sync.Mutex
+
+	// goingBack holds the games somebody is putting an older save back in, for
+	// as long as that takes (GoBackTo).
+	goingBack sync.Map
 
 	// held are the cloud copies of snapshots taken while syncing was paused,
 	// sent when it resumes. See pause.go.
@@ -172,6 +185,7 @@ func New(opts Options) (*Daemon, error) {
 		s.Close()
 		return fail(fmt.Errorf("initialize settings: %w", err))
 	}
+	repairSnapshotsFolder(s, paths, log)
 
 	snaps := snapshot.New(s)
 	snaps.Log = log.Log
@@ -198,12 +212,23 @@ func New(opts Options) (*Daemon, error) {
 	// A restore or a branch switch rewrites a save folder; nothing syncing it
 	// may read it half-way (syncengine/settle.go).
 	snaps.WriteGate = d.P2P.Sync.Writing
+	snaps.PlaceGate = d.P2P.Sync.Placing
+	// What every restore and branch switch leaves alone: the files this
+	// device's rules exclude from syncing, as the game's restore list adjusts
+	// them (snapshot.Keep, RestoreIgnoreText).
+	snaps.KeepFor = func(g store.Game) snapshot.Keep {
+		return snapshot.KeepMatching(ignore.Parse(d.RestoreIgnoreText(g)))
+	}
 	// How far a restore has come, for the window (restoreprogress.go).
 	snaps.OnRestoreProgress = d.noteRestoreProgress
 
 	// A paired peer untracking/re-tracking a game mirrors here.
 	d.P2P.OnUntrackRequest = d.untrackFromPeer
 	d.P2P.OnRetrackRequest = d.retrackFromPeer
+	// So does one turning its automatic syncing on or off (autosync.go).
+	d.P2P.Sync.OnAutoSyncTaken = d.autoSyncTaken
+	// And one changing which files don't sync (synclist.go).
+	d.P2P.Sync.ReplaceSyncList = d.takeSyncList
 	// A game tracked because a peer asked for it is set up as TrackGame would.
 	d.P2P.OnAutoTracked = d.adoptAutoTracked
 	// A Switch save a peer syncs goes into this device's own emulator profile.
@@ -223,37 +248,16 @@ func New(opts Options) (*Daemon, error) {
 			d.Scanner.SteamSaveLocation(appID, path)
 	}
 
-	// Every new snapshot mirrors to the configured cloud provider in the
-	// background; failures are logged, never fatal.
-	snaps.OnUpload = func(zipPath, remoteFileName string) {
-		// Tracked so Stop can wait for it. In a short-lived process —
-		// `opensave snapshot`, or the automatic backup taken by rollback and
-		// checkout — the process would otherwise exit before the copy
-		// finishes. The destination file has already been created and
-		// truncated by then, so what is left in the cloud is a zero-byte
-		// archive that looks like a backup. `cloud push` then skips it,
-		// because a file of that name exists, so it is never repaired.
-		// Reproduced with a local folder provider: of five snapshots taken in
-		// sequence, the last two uploaded as 0 bytes.
-		//
-		// Counted here, on the caller's goroutine, and only then moved to the
-		// background, so that Stop, once it has seen the snapshot finish,
-		// also sees its upload.
-		// Owed from now until it is up: a process that ends before then — a
-		// crash, or an installer stopping the app to update it — leaves it
-		// to be sent at the next cloud check rather than never.
-		d.noteUploadDue(zipPath, remoteFileName)
-		if d.P2P.Pause.Paused() {
-			d.holdUpload(zipPath, remoteFileName)
-			return
-		}
-		d.uploads.Add()
-		go d.runCloudUpload(zipPath, remoteFileName, log)
-	}
+	// Every new snapshot goes to the configured cloud provider in the
+	// background; failures are logged, never fatal. See cloudcopies.go.
+	snaps.OnUpload = d.queueUpload
 	d.P2P.Pause.OnResume(d.catchUpAfterPause)
 	// Which snapshot is each game's save, for reading the mirror back.
 	snaps.OnCreated = d.noteSnapshotForCloud
 	snaps.OnRestored = d.noteRestoreForCloud
+	// And when a direct sync changes it (saverecord.go).
+	d.P2P.Sync.TakeSaveRecord = d.takeSaveRecord
+	d.P2P.Sync.ForgetSaveRecord = d.forgetSaveRecord
 
 	d.Watcher = watcher.New(watcher.Callbacks{
 		IgnoreRules: func(gameID string) string {
@@ -304,13 +308,7 @@ func New(opts Options) (*Daemon, error) {
 				}
 				return
 			}
-			d.P2P.GoSync(func(ctx context.Context) {
-				ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-				defer cancel()
-				if _, err := d.P2P.SyncGame(ctx, gameID); err != nil && !errors.Is(err, syncengine.ErrPaused) && !errors.Is(err, syncengine.ErrHeld) {
-					d.Log.Log("info", fmt.Sprintf("post-snapshot sync for %s: %v", gameID, err))
-				}
-			})
+			d.SyncSoon(gameID)
 			if d.OnGameChanged != nil {
 				d.OnGameChanged(gameID)
 			}
@@ -332,6 +330,12 @@ func (d *Daemon) Start() error {
 	// Archives a snapshot or an import was writing when the process ended.
 	if n := d.Snapshots.RemoveStaleStaging(); n > 0 {
 		d.Log.Log("info", fmt.Sprintf("removed %d unfinished snapshot archive(s) left by an earlier run", n))
+	}
+
+	// Saves it was replacing when it ended, before anything reads them.
+	for _, undone := range d.Snapshots.UndoUnfinished() {
+		d.Log.Log("warn", fmt.Sprintf("OpenSave was closed while it was replacing the save of %q — put back as it was before (%d files)", undone.Game.Name, undone.Files))
+		d.P2P.Sync.RecordActivity(store.ActivityEvent{GameID: undone.Game.ID, Kind: store.ActivityUndone, Files: undone.Files})
 	}
 
 	games, err := d.Store.ListGames()
@@ -412,6 +416,7 @@ func (d *Daemon) Start() error {
 				return
 			case <-ticker.C:
 				d.ResyncWatchers()
+				d.refreshDeviceSettings()
 			}
 		}
 	})
@@ -468,6 +473,32 @@ func (d *Daemon) Start() error {
 				return
 			case <-ticker.C:
 				d.Store.Compact()
+			}
+		}
+	})
+
+	// Ask the paired devices for the play sessions they have ended since
+	// last asked, so Activity can say how long a game was played on each
+	// (p2p/playsessions.go): soon after start, then every few minutes.
+	d.P2P.GoSync(func(ctx context.Context) {
+		first := time.NewTimer(playSessionsFirstPull)
+		defer first.Stop()
+		select {
+		case <-ctx.Done():
+			return
+		case <-first.C:
+			d.P2P.PullPlaySessions(ctx)
+			d.P2P.PullLooks(ctx)
+		}
+		ticker := time.NewTicker(playSessionsPullInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				d.P2P.PullPlaySessions(ctx)
+				d.P2P.PullLooks(ctx)
 			}
 		}
 	})
@@ -621,82 +652,6 @@ func SteamCoverURL(appID string) string {
 	return "https://cdn.cloudflare.steamstatic.com/steam/apps/" + appID + "/header.jpg"
 }
 
-// runCloudUpload mirrors one snapshot to the configured cloud provider and
-// then trims that game's remote copies. Always started with d.uploads already
-// incremented by the caller, and it owns releasing that count.
-func (d *Daemon) runCloudUpload(zipPath, remoteFileName string, log *logging.Logger) {
-	defer d.uploads.Done()
-	if !d.startSending(remoteFileName) {
-		return // already being sent
-	}
-	defer d.doneSending(remoteFileName)
-
-	// Whole, even if it has been compacted since it was queued (a pause can
-	// hold an upload back for as long as it lasts).
-	archive, done, err := snapshot.OpenArchive(zipPath)
-	if err == nil {
-		err = d.Cloud.Upload(archive, remoteFileName)
-		done()
-	}
-	if err != nil {
-		if !cloud.IsNotConfigured(err) {
-			log.Log("error", fmt.Sprintf("cloud upload of %s failed: %v — it will be sent again once the cloud can be reached", remoteFileName, err))
-			d.noteUploadFailed(zipPath, remoteFileName)
-		}
-		return
-	}
-	_ = d.Store.ForgetCloudRetry(remoteFileName)
-	// Now that it is up there, say it is this device's save — if it is. A
-	// copy kept before a restore uploads the same way and is not.
-	if gameID, _, snapID, ok := snapshot.ParseExportEntryName(remoteFileName); ok {
-		d.cloudRd.heads.Lock()
-		rec, _, err := d.Store.GetCloudHead(gameID)
-		d.cloudRd.heads.Unlock()
-		if err == nil && rec.Snapshot == snapID {
-			_ = d.publishHead(gameID)
-		}
-	}
-	// Cloud-side retention mirrors the game's local snapshot limit: keep the
-	// newest maxSnapshots per branch, delete the rest.
-	gameID, branch, _, ok := snapshot.ParseExportEntryName(remoteFileName)
-	if !ok {
-		return
-	}
-	game, err := d.Store.GetGame(gameID)
-	if err != nil || game.MaxSnapshots <= 0 {
-		return
-	}
-	// Only automatic snapshots are candidates. Mirroring the local limit over
-	// every file would delete the user's deliberate snapshots from the cloud
-	// even though local retention now keeps them — leaving the backup thinner
-	// than the machine it is backing up.
-	//
-	// A remote file whose snapshot row is gone locally cannot be classified,
-	// so it stays a candidate: that is the pre-existing behaviour, and
-	// treating unknowns as protected would make cloud storage grow without
-	// bound.
-	//
-	// Safety copies upload too, and are not candidates either: counted here a
-	// run of syncs would thin out the cloud's history the way it once did the
-	// local one. They need no budget of their own here — local retention
-	// already holds them to theirs, and once one is pruned locally its remote
-	// file is an unknown and falls back into this one.
-	prefix := fmt.Sprintf("%s__%s__", gameID, branch)
-	_, _ = d.Cloud.PruneGameBranch(func(name string) bool {
-		if !strings.HasPrefix(name, prefix) {
-			return false
-		}
-		_, _, snapID, parsed := snapshot.ParseExportEntryName(name)
-		if !parsed {
-			return false
-		}
-		if snap, sErr := d.Store.GetSnapshot(snapID); sErr == nil && (!snap.IsSystemAuto || snap.Safety) {
-			return false // manual, or a safety copy: not the automatic budget's to spend
-		}
-		return true
-	}, game.MaxSnapshots)
-}
-
 // watchResyncInterval is how often the watch set is reconciled against the
 // database.
 //
@@ -805,15 +760,24 @@ func isDuplicateGameID(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: games.id")
 }
 
+// topologyWait is how long withRootTopology waits its turn. Less than the 30 s
+// a paired device waits for an answer, since tracking a game can be part of one.
+const topologyWait = 10 * time.Second
+
 // withRootTopology holds this process's mapping reservation across a path write.
 // A second process cannot see the reservation; the CLI must use the running
 // daemon's HTTP API instead of opening its own store.
+//
+// It waits its turn: a save location refused here is one nobody adds later, and
+// the game is busy for a moment after every snapshot and sync.
 func (d *Daemon) withRootTopology(gameID string, fn func() error) error {
 	if d.P2P == nil || d.P2P.Sync == nil {
 		return fmt.Errorf("root topology admission unavailable")
 	}
-	done, ok := d.P2P.Sync.TryTopologyMutation(gameID)
-	if !ok {
+	ctx, cancel := context.WithTimeout(context.Background(), topologyWait)
+	defer cancel()
+	done, err := d.P2P.Sync.WaitTopologyMutation(ctx, gameID, 0)
+	if err != nil {
 		return fmt.Errorf("cannot change save locations while a sync is active")
 	}
 	defer done()
@@ -892,6 +856,9 @@ func (d *Daemon) trackGameAdmitted(ctx context.Context, game store.Game, admissi
 		}
 		game.ID = id
 	}
+	if err := d.checkHoldsNoSnapshots(abs, game.ID); err != nil {
+		return store.Game{}, err
+	}
 
 	// Never clear tombstones or notify peers until the ownership decision
 	// has committed. Rejected or ambiguous writes must have no effects.
@@ -899,20 +866,7 @@ func (d *Daemon) trackGameAdmitted(ctx context.Context, game store.Game, admissi
 	if game.ActiveBranch == "" {
 		game.ActiveBranch = "main"
 	}
-	if game.MaxSnapshots == 0 {
-		// Inherit the global default retention limit.
-		game.MaxSnapshots = 20
-		if s, err := d.Store.GetSettings(); err == nil && s.DefaultMaxSnapshots > 0 {
-			game.MaxSnapshots = s.DefaultMaxSnapshots
-		}
-	}
-	if game.MaxManualSnapshots == 0 {
-		// Manual snapshots default to being kept forever; a global default is
-		// only applied when the user has set one.
-		if s, err := d.Store.GetSettings(); err == nil && s.DefaultMaxManualSnapshots > 0 {
-			game.MaxManualSnapshots = s.DefaultMaxManualSnapshots
-		}
-	}
+	game = d.Store.WithNewGameLimits(game)
 	if game.CoverURL == "" {
 		game.CoverURL = SteamCoverURL(game.AppID)
 	}
@@ -992,9 +946,9 @@ func (d *Daemon) trackGameAdmitted(ctx context.Context, game store.Game, admissi
 		// periodic reconcile. Honors the auto-sync-on-track setting.
 		if settings, err := d.Store.GetSettings(); err != nil || settings.AutoSyncOnTrack {
 			d.P2P.GoSync(func(ctx context.Context) {
-				syncCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+				syncCtx, cancel := context.WithTimeout(syncengine.Automatic(ctx), 10*time.Minute)
 				defer cancel()
-				if _, err := d.P2P.SyncGame(syncCtx, game.ID); err != nil {
+				if _, err := d.P2P.SyncGame(syncCtx, game.ID); err != nil && !errors.Is(err, syncengine.ErrAutoSyncOff) {
 					d.Log.Log("info", fmt.Sprintf("initial peer sync for %q: %v", game.Name, err))
 				}
 			})
@@ -1170,7 +1124,7 @@ func (d *Daemon) checkSavePathShape(abs string) error {
 				logging.Quote(abs), d.Paths.HomeDir)
 		}
 	}
-	return nil
+	return d.checkHoldsNoSnapshots(abs, "")
 }
 
 // ImportArchive records a backup's archive for a game that is tracked here as
@@ -1181,7 +1135,7 @@ func (d *Daemon) ImportArchive(gameID, branch, backupDir, stagingPath string) (s
 	if err := d.ensureBranch(gameID, branch); err != nil {
 		return store.Snapshot{}, err
 	}
-	return d.Snapshots.AdoptArchive(gameID, branch, backupDir, stagingPath, "Imported from backup")
+	return d.Snapshots.AdoptArchive(gameID, branch, backupDir, stagingPath, importedComment)
 }
 
 // ensureBranch creates a game's branch if it does not exist yet.
@@ -1197,6 +1151,10 @@ func (d *Daemon) ensureBranch(gameID, branch string) error {
 	}
 	return d.Store.CreateBranch(gameID, branch)
 }
+
+// importedComment is what a snapshot brought in from a backup file, or from the
+// cloud, says about itself.
+const importedComment = "Imported from backup"
 
 // EnsureImportedSnapshot registers a snapshot restored from an .sscb
 // backup: creates the branch if missing and inserts the metadata row
@@ -1220,7 +1178,7 @@ func (d *Daemon) EnsureImportedSnapshot(gameID, branch, snapID, zipPath string, 
 		GameID:       gameID,
 		BranchName:   branch,
 		Timestamp:    ts,
-		Comment:      "Imported from backup",
+		Comment:      importedComment,
 		IsSystemAuto: true,
 		ZipPath:      zipPath,
 		SizeBytes:    sizeBytes,
@@ -1236,11 +1194,16 @@ func snapIDToTimestamp(snapID string) string {
 	return time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
+// untrackSyncWait is how long untracking a game waits for a sync of it to
+// finish. One cut off by it writes nothing down, not even that it synced.
+const untrackSyncWait = 2 * time.Second
+
 // UntrackGame stops watching and removes a game. Snapshot zip files on
 // disk are intentionally kept (they're the user's backups); only metadata
 // is removed — same as the JS app.
 func (d *Daemon) UntrackGame(gameID string) error {
 	d.Watcher.Unwatch(gameID)
+	d.P2P.Sync.WaitSyncIdle(gameID, untrackSyncWait)
 	// Read before deleting: the tombstone remembers where this game was, so
 	// a later re-track puts it back there instead of guessing.
 	name, savePath := "", ""
@@ -1303,25 +1266,12 @@ func (d *Daemon) LinkGames(canonicalID, aliasID string) error {
 		// A name the canonical game already uses is left alone: it has its own
 		// folder for that name here, and the merged entry's path is no more
 		// authoritative than the one already chosen.
-		if mergedRoots, rootsErr := d.Store.ListGameRoots(aliasID); rootsErr == nil {
-			existing, _ := d.Store.GameRootPaths(canonicalID)
-			for _, root := range mergedRoots {
-				if _, taken := existing[root.Name]; taken {
-					continue
-				}
-				var addErr error
-				if root.Mapped() {
-					addErr = d.withRootTopology(canonicalID, func() error {
-						return d.Store.AddGameRoot(canonicalID, root.Name, root.Path)
-					})
-				} else {
-					addErr = d.Store.NoteGameRoot(canonicalID, root.Name)
-				}
-				if addErr != nil {
-					d.Log.Log("warn", fmt.Sprintf(
-						"linking %q: could not carry over its %q save location: %v", aliasID, root.Name, addErr))
-				}
-			}
+		//
+		// Read here and added once the entry is gone: a folder belongs to one
+		// game, and until then it is that entry's.
+		mergedRoots, err := d.Store.ListGameRoots(aliasID)
+		if err != nil {
+			return fmt.Errorf("read %q's save locations: %w", aliasID, err)
 		}
 
 		// Its history comes too, onto branches named after it: deleting the
@@ -1343,6 +1293,24 @@ func (d *Daemon) LinkGames(canonicalID, aliasID string) error {
 		d.Watcher.Unwatch(aliasID)
 		if err := d.Store.DeleteGame(aliasID); err != nil {
 			return err
+		}
+		existing, _ := d.Store.GameRootPaths(canonicalID)
+		for _, root := range mergedRoots {
+			if _, taken := existing[root.Name]; taken {
+				continue
+			}
+			var addErr error
+			if root.Mapped() {
+				addErr = d.withRootTopology(canonicalID, func() error {
+					return d.Store.AddGameRoot(canonicalID, root.Name, root.Path)
+				})
+			} else {
+				addErr = d.Store.NoteGameRoot(canonicalID, root.Name)
+			}
+			if addErr != nil {
+				d.Log.Log("warn", fmt.Sprintf(
+					"linking %q: could not carry over its %q save location: %v", aliasID, root.Name, addErr))
+			}
 		}
 		// The canonical game may have gained locations just now; its watch was
 		// set up before they existed.
@@ -1377,7 +1345,7 @@ func (d *Daemon) UnlinkGame(aliasID string) error {
 	}
 	restored := store.Game{
 		ID: aliasID, Name: alias.Name, SavePath: alias.SavePath, AppID: alias.AppID,
-		ActiveBranch: "main", AutoSync: true, MaxSnapshots: 20,
+		ActiveBranch: "main", AutoSync: true,
 	}
 	if restored.Name == "" {
 		restored.Name = aliasID
@@ -1403,6 +1371,7 @@ func (d *Daemon) UnlinkGame(aliasID string) error {
 // WITHOUT re-notifying (no loop).
 func (d *Daemon) untrackFromPeer(gameID string) {
 	d.Watcher.Unwatch(gameID)
+	d.P2P.Sync.WaitSyncIdle(gameID, untrackSyncWait)
 	// Remember where THIS device kept the game before the record goes. A
 	// re-track on the peer used to bring the game back by auto-tracking from
 	// the peer's manifest request, which invents a local folder by
@@ -1482,7 +1451,17 @@ func (d *Daemon) watchGame(gameID, savePath string) error {
 	if err != nil {
 		extra = nil // watch what we can rather than nothing
 	}
-	return d.Watcher.WatchWithLocations(gameID, savePath, extra)
+	if err := d.Watcher.WatchWithLocations(gameID, savePath, extra); err != nil {
+		return err
+	}
+	// Not for a game that is set not to sync by itself, as it is by now: a
+	// first watch waits for the first snapshot, and one of a large folder takes
+	// a while, and whoever turned the switch off meanwhile, here or on another
+	// device (autosync.go), found no watch to stop.
+	if game, err := d.Store.GetGame(gameID); err == nil && !game.AutoSync {
+		d.Watcher.Unwatch(gameID)
+	}
+	return nil
 }
 
 // RewatchGame restarts a game's watch, picking up any change to its set of

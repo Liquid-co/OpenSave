@@ -68,36 +68,31 @@ func zipRootsCapturing(primary string, extra map[string]string, outPath string, 
 		names = append(names, name)
 	}
 	sort.Strings(names) // stable entry order between runs
-
-	f, err := os.Create(outPath)
-	if err != nil {
+	if err := checkOutside(outPath, primary, extra); err != nil {
 		return nil, nil, err
 	}
-	defer f.Close()
-	w := newSnapshotWriter(f)
 
-	primarySkipped, primaryFiles, err := archiveInto(w, primary, "", "", reuse)
-	skipped = append(skipped, primarySkipped...)
-	captured = append(captured, primaryFiles...)
-	if err != nil {
-		w.Close()
-		return skipped, captured, fmt.Errorf("archive save folder: %w", err)
-	}
-
-	for _, name := range names {
-		path := extra[name]
-		if strings.TrimSpace(path) == "" {
-			continue
+	err = writeArchive(outPath, func(w *zip.Writer) error {
+		var err error
+		if skipped, captured, err = archiveInto(w, primary, "", "", reuse); err != nil {
+			return fmt.Errorf("archive save folder: %w", err)
 		}
-		sub, subFiles, subErr := archiveInto(w, path, RootPrefix+name+"/", name, reuse)
-		skipped = append(skipped, sub...)
-		captured = append(captured, subFiles...)
-		if subErr != nil {
-			// One unreadable location must not cost the snapshot of the save.
-			skipped = append(skipped, path)
+		for _, name := range names {
+			path := extra[name]
+			if strings.TrimSpace(path) == "" {
+				continue
+			}
+			sub, subFiles, subErr := archiveInto(w, path, RootPrefix+name+"/", name, reuse)
+			skipped = append(skipped, sub...)
+			captured = append(captured, subFiles...)
+			if subErr != nil {
+				// One unreadable location must not cost the snapshot of the save.
+				skipped = append(skipped, path)
+			}
 		}
-	}
-	return skipped, captured, w.Close()
+		return nil
+	})
+	return skipped, captured, err
 }
 
 // archiveInto writes one directory tree into an open zip under prefix.
@@ -124,9 +119,13 @@ func archiveInto(w *zip.Writer, sourcePath, prefix, root string, reuse *reuseSou
 		}
 	}
 
+	// WalkDir, not Walk: Walk's extra Lstat per entry opens every file on
+	// Windows, which on a save of a quarter-million files cost more than the
+	// archiving itself once unchanged files are copied (reuse.go).
 	sourcePath = delta.RealRoot(sourcePath) // a linked save folder is walked where it points (delta.RealRoot)
 	walkErr := filepath.WalkDir(sourcePath, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
+			// Unreadable subtree — record it and move on.
 			if path != sourcePath {
 				skipped = append(skipped, path)
 				return nil
@@ -142,10 +141,12 @@ func archiveInto(w *zip.Writer, sourcePath, prefix, root string, reuse *reuseSou
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
+			// Explicit directory entries keep empty dirs restorable.
 			_, err := w.CreateHeader(&zip.FileHeader{Name: prefix + rel + "/", Method: zip.Store})
 			return err
 		}
-		// OpenSave's own temporary file for a file being pulled (zip.go).
+		// OpenSave's own temporary file for a file being pulled: never part
+		// of the save, and gone by the time it is read.
 		if strings.HasSuffix(rel, delta.TmpSuffix) {
 			return nil
 		}
@@ -156,6 +157,10 @@ func archiveInto(w *zip.Writer, sourcePath, prefix, root string, reuse *reuseSou
 		}
 		hash, addErr := reuse.addFileEntry(w, path, prefix+rel, info)
 		if addErr != nil {
+			// The file, or the archive: a full disk is no file's fault.
+			if err := w.Flush(); err != nil {
+				return err
+			}
 			skipped = append(skipped, path)
 			return nil
 		}
@@ -212,12 +217,20 @@ func rootOfEntry(entry string) (string, bool) {
 // failure this whole layout exists to avoid, and it would do so during a
 // restore — the operation someone reaches for when things have already gone
 // wrong.
-func UnzipRoots(zipPath, primary string, extra map[string]string) (unplaced []string, err error) {
-	return UnzipRootsProgress(zipPath, primary, extra, nil)
+//
+// The files keep names are left as they are in every location: not removed,
+// not written over, not written when missing. A main save that is one file is
+// the save, and is never kept.
+func UnzipRoots(zipPath, primary string, extra map[string]string, keep Keep) (unplaced []string, err error) {
+	return UnzipRootsProgress(zipPath, primary, extra, keep, nil)
 }
 
 // UnzipRootsProgress is UnzipRoots telling progress how far it is.
-func UnzipRootsProgress(zipPath, primary string, extra map[string]string, progress Progress) (unplaced []string, err error) {
+func UnzipRootsProgress(zipPath, primary string, extra map[string]string, keep Keep, progress Progress) (unplaced []string, err error) {
+	keep, err = guardKeep(keep)
+	if err != nil {
+		return nil, err
+	}
 	// Every location this can write into, dropped from the hash cache. See
 	// UnzipTo for why this is defence in depth rather than the guard that is
 	// currently doing the work.
@@ -235,13 +248,22 @@ func UnzipRootsProgress(zipPath, primary string, extra map[string]string, progre
 	if err := CheckExtractable(zipPath); err != nil {
 		return nil, err
 	}
+	// And one that would have to write where a file it leaves alone stands.
+	if err := checkKeptClashes(zipPath, restoreTargets(primary, extra), isFilePath(primary), keep); err != nil {
+		return nil, err
+	}
+
+	// And one that would have to remove a file another program has open.
+	if err := checkFree(restoreTargets(primary, extra), keep); err != nil {
+		return nil, err
+	}
 
 	roots, err := ArchivedRoots(zipPath)
 	if err != nil {
 		return nil, err
 	}
 	if len(roots) == 0 {
-		return nil, UnzipToProgress(zipPath, primary, progress)
+		return nil, unzipTo(zipPath, primary, keep, progress)
 	}
 
 	r, err := zip.OpenReader(zipPath)
@@ -261,17 +283,18 @@ func UnzipRootsProgress(zipPath, primary string, extra map[string]string, progre
 	}
 	if primaryIsFile {
 		_ = os.Chmod(primary, 0o666)
+		markRemovedTree(primary)
 		if err := os.Remove(primary); err != nil {
 			return nil, fmt.Errorf("remove old save file: %w", err)
 		}
-		if err := os.MkdirAll(filepath.Dir(primary), 0o777); err != nil {
+		if err := mkdirMarked(filepath.Dir(primary)); err != nil {
 			return nil, err
 		}
 	} else {
-		if err := os.MkdirAll(primary, 0o777); err != nil {
+		if err := mkdirMarked(primary); err != nil {
 			return nil, err
 		}
-		if err := clearSavePathGuarded(primary); err != nil {
+		if err := clearSavePathGuarded(primary, keepIn(keep, "")); err != nil {
 			return nil, fmt.Errorf("clear %s: %w", primary, err)
 		}
 	}
@@ -297,10 +320,10 @@ func UnzipRootsProgress(zipPath, primary string, extra map[string]string, progre
 			}
 			target = path
 			if !cleared[name] {
-				if err := os.MkdirAll(target, 0o777); err != nil {
+				if err := mkdirMarked(target); err != nil {
 					return nil, err
 				}
-				if err := clearSavePathGuarded(target); err != nil {
+				if err := clearSavePathGuarded(target, keepIn(keep, name)); err != nil {
 					return nil, fmt.Errorf("clear %s: %w", target, err)
 				}
 				cleared[name] = true
@@ -308,10 +331,19 @@ func UnzipRootsProgress(zipPath, primary string, extra map[string]string, progre
 			entry = strings.TrimPrefix(f.Name, RootPrefix+name+"/")
 			if entry == "" {
 				// The location's own folder marker.
-				if err := os.MkdirAll(target, 0o777); err != nil {
+				if err := mkdirMarked(target); err != nil {
 					return nil, err
 				}
 				continue
+			}
+		}
+		if !f.FileInfo().IsDir() && (isRoot || !primaryIsFile) {
+			location := ""
+			if isRoot {
+				location = name
+			}
+			if keep(location, entry) {
+				continue // left as it is on disk, or missing (see Keep)
 			}
 		}
 		jobs = append(jobs, extractJob{f: f, destDir: target, rel: entry})

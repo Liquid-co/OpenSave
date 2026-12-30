@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -193,5 +194,22 @@ func TestAuditLive_ExtraRootNewFileNeedsNoSafetySnapshot(t *testing.T) {
 	syncTo(b, gameID, a.NodeID())
 	if got := readIn(bConfig, "new.ini"); got != "NEW FILE" {
 		t.Errorf("new file incorrectly blocked by unavailable safety snapshot: %q", got)
+	}
+}
+
+// The save itself, like its other folders: "Use theirs" says this device's
+// version is kept in the history, and does not replace one it could not keep.
+func TestKeepTheirs_StopsWhenTheSaveCannotBeKept(t *testing.T) {
+	a, b, gameID := conflictOnBoth(t, "KeepTheirsNoRoom")
+	auditBlockBackupE2E(t, a)
+	_, err := a.Daemon.P2P.Sync.ResolveConflict(context.Background(), gameID, b.NodeID(), "keep-remote")
+	if err == nil || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Errorf("keep theirs says %v, want that nothing was changed", err)
+	}
+	if got := a.ReadSave("slot1.sav"); got != "A-version" {
+		t.Errorf("the save holds %q, and there is no copy of what it was", got)
+	}
+	if !hasConflict(a, gameID) {
+		t.Error("the question is gone, though it was not answered")
 	}
 }

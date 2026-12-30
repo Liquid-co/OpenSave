@@ -2,6 +2,7 @@ package delta
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -106,5 +107,40 @@ func TestBuildManifest_DoesNotTreatAnUnreadableFileAsDeleted(t *testing.T) {
 	if _, listed := m.Files["locked.sav"]; !listed {
 		t.Error("a file that exists but could not be read was silently left out of the " +
 			"manifest — the peer would read that as a deletion and remove its own copy")
+	}
+}
+
+// On Windows a file being deleted is refused for a moment before it is gone.
+// One that may not be read is refused for good, and must still fail the build:
+// left out, it would read to the other device as deleted.
+func TestReadUnlessLeaving(t *testing.T) {
+	refused := &fs.PathError{Op: "open", Path: "slot1.sav", Err: fs.ErrPermission}
+	gone := &fs.PathError{Op: "open", Path: "slot1.sav", Err: fs.ErrNotExist}
+	answers := func(first error, times int, then error) (func() (FileEntry, error), *int) {
+		n := 0
+		return func() (FileEntry, error) {
+			n++
+			if n <= times {
+				return FileEntry{}, first
+			}
+			return FileEntry{Size: 7}, then
+		}, &n
+	}
+
+	read, _ := answers(refused, 2, gone)
+	if _, err := readUnlessLeaving(read); !os.IsNotExist(err) {
+		t.Errorf("a file on its way out reads as %v, want gone", err)
+	}
+	read, _ = answers(refused, 1, nil)
+	if entry, err := readUnlessLeaving(read); err != nil || entry.Size != 7 {
+		t.Errorf("a file refused once reads as %+v, %v", entry, err)
+	}
+	read, n := answers(refused, 1000, nil)
+	if _, err := readUnlessLeaving(read); !os.IsPermission(err) || *n != leavingTries+1 {
+		t.Errorf("a file that may not be read gives %v after %d tries, want it refused after %d", err, *n, leavingTries+1)
+	}
+	read, n = answers(gone, 1000, nil)
+	if _, err := readUnlessLeaving(read); !os.IsNotExist(err) || *n != 1 {
+		t.Errorf("a file already gone gives %v after %d tries, want one", err, *n)
 	}
 }

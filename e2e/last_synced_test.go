@@ -133,6 +133,42 @@ func TestLastSynced_PerGamePerPeer(t *testing.T) {
 	}
 }
 
+// "Keep mine" on one device: the other still holds its own version, and is
+// asking its user about it. The app said "synced just now" from that moment
+// on, over two different saves, and renewed it every minute.
+func TestLastSynced_KeepMineIsNotSyncedUntilTheOtherDeviceTakesIt(t *testing.T) {
+	a, b, gameID := conflictOnBoth(t, "StampKeep")
+	before := lastSyncedWith(a, gameID)[b.NodeID()]
+	answer := func(d, other *testutil.TestDaemon, resolution string) {
+		d.API(http.MethodPost, "/api/games/"+gameID+"/resolve-conflict", map[string]string{
+			"peerId": other.NodeID(), "resolution": resolution,
+		}, nil)
+	}
+	answer(a, b, "keep-local")
+	if !testutil.WaitFor(30*time.Second, func() bool { return !hasConflict(a, gameID) && hasConflict(b, gameID) }) {
+		t.Fatal("setup: A's answer never reached B as a question of its own")
+	}
+	for i := 0; i < 3; i++ {
+		if status, _ := syncTo(a, gameID, b.NodeID()); status != "triggered_peer_pull" {
+			t.Fatalf("setup: A's sync came to %q, want it to ask B again", status)
+		}
+		if now := lastSyncedWith(a, gameID)[b.NodeID()]; now != before {
+			t.Fatalf("B still holds %q, and A says they synced at %s (before: %q)", b.ReadSave("slot1.sav"), now, before)
+		}
+		time.Sleep(time.Second)
+	}
+
+	// B takes it: now they are the same, and both say so.
+	answer(b, a, "keep-remote")
+	if !testutil.WaitFor(45*time.Second, func() bool {
+		return b.ReadSave("slot1.sav") == "A-version" &&
+			lastSyncedWith(a, gameID)[b.NodeID()] > before && lastSyncedWith(b, gameID)[a.NodeID()] > before
+	}) {
+		t.Errorf("B holds %q; A says synced at %q, B at %q, both were %q before",
+			b.ReadSave("slot1.sav"), lastSyncedWith(a, gameID)[b.NodeID()], lastSyncedWith(b, gameID)[a.NodeID()], before)
+	}
+}
+
 // dashboard collects the games-update frames a daemon pushes to its own
 // app, the way the app receives them.
 type dashboard struct {

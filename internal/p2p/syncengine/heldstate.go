@@ -88,6 +88,10 @@ func (e *Engine) HeldState(gameID, key string) bool {
 	}
 	rules := e.rulesFor(gameID)
 	forgotten := e.Store.SyncForgottenAt(gameID)
+	// Nor one of the folder the game was in before this one.
+	if ms := e.Store.SaveFolderSince(gameID); ms > 0 && time.UnixMilli(ms).After(forgotten) {
+		forgotten = time.UnixMilli(ms)
+	}
 	for _, snap := range snaps {
 		if !forgotten.IsZero() {
 			at, err := time.Parse(time.RFC3339, snap.Timestamp)
@@ -129,7 +133,7 @@ func (e *Engine) heldBase(ctx context.Context, gameID string, peer Peer, q Manif
 		return remote.ManifestHash()
 	}
 	q.Held = manifestHeldKey(local)
-	again, err := e.Transport.FetchManifest(ctx, peer, gameID, q)
+	again, err := e.fetchManifest(ctx, peer, gameID, q)
 	if err == nil && again.HeldYours && sameFiles(filterManifest(again.Manifest, e.rulesFor(gameID)), remote) {
 		return local.ManifestHash()
 	}

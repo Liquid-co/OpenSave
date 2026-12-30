@@ -53,7 +53,7 @@
     flex: none;
     width: 44px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: calc(12px * var(--round, 1));
     background: #5865f2;
     color: #fff;
   }
@@ -65,12 +65,12 @@
     min-width: 0;
   }
   .title {
-    font-size: 1rem;
+    font-size: var(--text-base);
     font-weight: 700;
     letter-spacing: -0.01em;
   }
   .sub {
-    font-size: 0.82rem;
+    font-size: var(--text-xs);
     color: var(--text-dim);
     line-height: 1.45;
   }
@@ -79,7 +79,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     font-weight: 700;
     color: #fff;
     background: #5865f2;
@@ -106,20 +106,20 @@
   .compact .mark {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--round, 1));
   }
   .compact .title {
-    font-size: 0.9rem;
+    font-size: var(--text-md);
   }
   .compact .sub {
     display: none;
   }
   .compact .cta {
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     padding: 6px 13px;
   }
 
-  @media (max-width: 520px) {
+  @container app (max-width: 520px) {
     .discord-banner {
       flex-wrap: wrap;
     }

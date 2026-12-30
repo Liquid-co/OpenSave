@@ -28,6 +28,11 @@ describe('gameStatus', () => {
     expect(gameStatus(game(), { activity: { state: 'error' }, now }).state).toBe('error');
   });
 
+  it('tells a save that was refused from one that is tried again', () => {
+    expect(gameStatus(game(), { activity: { state: 'error', reason: 'shape' }, now })).toMatchObject({ state: 'error', refused: true });
+    expect(gameStatus(game(), { activity: { state: 'error', error: 'offline' }, now }).refused).toBeUndefined();
+  });
+
   it('says auto-sync is off rather than reporting a stale sync time', () => {
     const g = game({ autoSync: false, lastSyncedWith: { p1: minsAgo(3) } });
     expect(gameStatus(g, { peers: { p1: {} }, now }).state).toBe('paused');
@@ -71,6 +76,7 @@ describe('conflictedIds', () => {
     const ids = conflictedIds({ a: {} }, [{ gameId: 'b', root: 'config' }, { gameId: 'a', root: 'x' }]);
     expect([...ids].sort()).toEqual(['a', 'b']);
     expect(conflictedIds(null, null).size).toBe(0);
+    expect([...conflictedIds({ a: {} }, [], [{ gameId: 'c', root: '' }])].sort()).toEqual(['a', 'c']);
   });
 });
 
@@ -166,6 +172,9 @@ describe('SORTS', () => {
       rowOf(game({ id: 's', name: 'Moving' }), 'syncing')
     ];
     expect(names(sortRows(rows, 'attention'))).toEqual(['Clash', 'Failed', 'Moving', 'Fine']);
+    // One that needs you for a reason its state does not say.
+    const damaged = rows.map((r) => (r.game.name === 'Fine' ? { ...r, needsYou: true } : r));
+    expect(names(sortRows(damaged, 'attention'))).toEqual(['Clash', 'Fine', 'Failed', 'Moving']);
   });
 
   it('snapshots, size and added: largest or newest first', () => {
@@ -227,5 +236,21 @@ describe('librarySummary', () => {
       tone: 'muted',
       headline: '1 game has no snapshot yet'
     });
+  });
+});
+
+describe('Recently added', () => {
+  it('tells apart games tracked in the same second by their first snapshot', () => {
+    const game = (name, createdAt, firstMs) => ({
+      game: { id: name, name, createdAt, branches: { main: { snapshots: [{ timestamp: new Date(firstMs).toISOString() }, { timestamp: new Date(firstMs + 60_000).toISOString() }] } } },
+      status: {}
+    });
+    const rows = [
+      game('alpha', '2026-11-22 06:41:05', Date.UTC(2026, 10, 22, 6, 41, 5, 100)),
+      game('bravo', '2026-11-22 06:41:05', Date.UTC(2026, 10, 22, 6, 41, 5, 900)),
+      game('charlie', '2026-11-22 06:41:04', Date.UTC(2026, 10, 22, 6, 41, 4, 950)),
+      game('delta', '2026-11-22 06:41:06', Date.UTC(2026, 10, 22, 6, 41, 6, 0))
+    ];
+    expect(sortRows(rows, 'added').map((r) => r.game.name)).toEqual(['delta', 'bravo', 'alpha', 'charlie']);
   });
 });

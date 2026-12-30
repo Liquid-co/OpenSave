@@ -1,12 +1,25 @@
 // Central app state, fed by the daemon's init dump + live WS updates.
 import { writable, derived, get } from 'svelte/store';
 import { notifyPrefs } from './notifyprefs.js';
-import { arrivalMessage, arrivalNote, incompleteSnapshotsMessage, newGamesNote } from './notifications.js';
+import { arrivalMessage, arrivalNote, autoSyncNote, incompleteSnapshotsMessage, newGamesNote } from './notifications.js';
 import { toDesktop } from './notify.js';
 import { t } from './i18n.js';
+import { withLastSynced } from './lastsynced.js';
+import { createToasts, restoreKey } from './toasts.js';
+import { openSettings, closeSettings, settingsMenu } from './settingsmenu.js';
+import { restoreProgressText } from './restoreprogress.js';
+import { api } from './api.js';
+import { shownName, withShownNames } from './gamename.js';
+import { appearance } from './appearance.js';
+import { leave, takeBack } from './place.js';
 
+// In the reader's language, as of when it is said.
+const say = (key, params) => get(t)(key, params);
+const nameOf = (id) => get(games)[id]?.name ?? say('toast.aGame');
 // When each game's arrival was last said (lib/notifications.js).
 const arrivalShown = {};
+// The switches turned on other devices that a note is up about.
+const switchesSaid = {};
 // New games already told about, by folder, so a list that shrinks or comes
 // round again is not announced twice.
 const newGamesSeen = new Set();
@@ -44,6 +57,9 @@ export const conflicts = writable({});
 // have several folders disagreeing at once, so this cannot be keyed by
 // game id the way whole-game conflicts are.
 export const locationConflicts = writable([]);
+// Saves kept here, "Keep mine", that another device still has its own version
+// of and asks about there: [{gameId, root, peer: {id, name}}].
+export const waitingThere = writable([]);
 export const logEntries = writable([]);
 export const wsConnected = writable(false);
 export const syncActivity = writable({}); // gameId -> {state, peerName, percentage, ...}
@@ -64,7 +80,11 @@ setInterval(() => {
       if (entry.state === 'running' && age > SYNC_STALE_MS) {
         delete copy[gameId];
         changed = true;
-        toast(`Sync of ${get(games)[gameId]?.name ?? 'a game'} stalled — it will retry automatically`, 'error');
+        toast(say('toast.syncStalled', { name: nameOf(gameId) }), 'error', {
+          key: syncErrorKey(gameId),
+          game: gameId,
+          retry: () => syncGame(gameId)
+        });
       } else if ((entry.state === 'error' || entry.state === 'done') && age > SYNC_ERROR_LINGER_MS) {
         delete copy[gameId];
         changed = true;
@@ -73,10 +93,23 @@ setInterval(() => {
     return changed ? copy : s;
   });
 }, 30 * 1000);
-export const toasts = writable([]);
+// Feedback toasts (lib/toasts.js), drawn by components/Toasts.svelte.
+export const toasts = createToasts();
 export const cloudAuthEvent = writable(null); // {success, userEmail?, error?} from the OAuth callback
 export const cloudUploadEvent = writable(null); // {gameId, done, total, current, complete} while sync-local runs
+export const cloudTidiedEvent = writable(null); // {deleted, all} once older cloud copies have gone
 export const backupProgressEvent = writable(null); // {op, done, total, current, complete} while an .sscb export/import runs
+// The conflict the dialog is showing, {gameId, root}, or null. It opens only
+// when asked (navigate('conflict', …)), never by itself.
+// The operating system's accent colour, "#rrggbb", or '' when it has none
+// to offer (main.js reads it).
+export const systemAccentColour = writable('');
+// The newest shared look, when another device's was taken (p2p/look.go).
+export const lookEvent = writable(null);
+export const conflictOpen = writable(null);
+/** The toast that follows one answer to a conflict, from "Taking …" to how
+ *  it went, so the outcome replaces the wait rather than piling on it. */
+export const resolveToastKey = (gameId, root = '') => `resolve:${gameId}\u0000${root}`;
 export const conflictResolution = writable(null); // {gameId, resolution, branchName?, error?} when a background resolution finishes
 export const appUpdate = writable(null);
 // A newer version found by the update check ({latest, current, ...}), for
@@ -89,10 +122,31 @@ export const gameList = derived(games, ($games) =>
   Object.values($games).sort((a, b) => a.name.localeCompare(b.name))
 );
 
-export const conflictCount = derived(conflicts, ($c) => Object.keys($c).length);
 
+/** Goes to a page. Settings is not one: it opens as a menu over the page
+ *  you are on (lib/settingsmenu.js), and closing it leaves you there. */
 export function navigate(name, params = {}) {
-  view.set({ name, params });
+  if (name === 'settings') {
+    openSettings(params);
+    return;
+  }
+  // A conflict opens over whatever page is showing (components/ConflictDialog).
+  if (name === 'conflict') {
+    conflictOpen.set(params?.gameId ? { gameId: params.gameId, root: params.root ?? '' } : null);
+    return;
+  }
+  // Going to a page leaves Settings, which would otherwise stay over it.
+  if (get(settingsMenu)) closeSettings();
+  view.set(leave(get(view), { name, params }, { on: get(appearance).keepPlace }));
+}
+
+/** Back to the page this one was opened from, as it was left (lib/place.js).
+ *  With that off, or nowhere to go back to, it is the Library. */
+export function goBack() {
+  if (!get(appearance).keepPlace) return navigate('home');
+  const from = get(view);
+  const to = takeBack(from, get(games));
+  if (to.name !== from.name || to.params.gameId !== from.params?.gameId) view.set(to);
 }
 
 // In-app confirmation dialog (replaces window.confirm, which renders as
@@ -102,10 +156,10 @@ export const confirmRequest = writable(null); // {title, message, confirmText, c
 export function askConfirm(message, opts = {}) {
   return new Promise((resolve) => {
     confirmRequest.set({
-      title: opts.title ?? 'Are you sure?',
+      title: opts.title ?? say('confirm.title'),
       message,
-      confirmText: opts.confirmText ?? 'Confirm',
-      cancelText: opts.cancelText ?? 'Cancel',
+      confirmText: opts.confirmText ?? say('confirm.yes'),
+      cancelText: opts.cancelText ?? say('common.cancel'),
       danger: opts.danger ?? false,
       resolve
     });
@@ -117,19 +171,21 @@ export function answerConfirm(result) {
   req?.resolve(result);
 }
 
-let toastId = 0;
-/** Shows a message for a few seconds. `action` ({label, run}) adds a button
- *  to it — Undo, most often — and `ttl` says how long it stays. */
-export function toast(message, kind = 'info', { action = null, ttl = 0 } = {}) {
-  const id = ++toastId;
-  toasts.update((t) => [...t, { id, message, kind, action }]);
-  // Errors stay long enough to actually read the reason.
-  const life = ttl || (kind === 'error' ? 9000 : 4200);
-  setTimeout(() => dismissToast(id), life);
-  return id;
+/**
+ * Says what just happened. `kind` is success, info, warning, error or
+ * progress. Options (lib/toasts.js): `game` shows its cover; `title` and
+ * `detail` give the two lines (otherwise the message is split at its dash);
+ * `action` ({label, run}) is the one thing to do next; `retry` offers Try
+ * again on an error; `key` updates the toast already shown with that key;
+ * `progress` ({done, total}) draws a bar; `icon` replaces the kind's own;
+ * `ttl` says how long it stays. Returns its id.
+ */
+export function toast(message, kind = 'info', opts = {}) {
+  return toasts.show(message, kind, opts);
 }
+/** Takes a toast away without anything waiting on it going ahead. */
 export function dismissToast(id) {
-  toasts.update((t) => t.filter((x) => x.id !== id));
+  toasts.remove(id);
 }
 
 // Turn a raw sync error into a plain-language reason.
@@ -137,13 +193,24 @@ function friendlySyncError(raw) {
   if (!raw) return '';
   const m = String(raw).toLowerCase();
   if (m.includes('no space') || m.includes('not enough space') || m.includes('enospc') || m.includes('disk full'))
-    return 'not enough free storage to save the incoming files';
+    return say('syncError.space');
   if (m.includes('permission') || m.includes('access is denied') || m.includes('eacces'))
-    return 'the save folder is read-only or locked by another program';
+    return say('syncError.locked');
   if (m.includes('timeout') || m.includes('connection') || m.includes('reset') || m.includes('eof') || m.includes('refused'))
-    return 'the connection to the other device dropped';
+    return say('syncError.dropped');
   // Unknown error: show it, trimmed to something readable.
   return String(raw).slice(0, 160);
+}
+
+// Why a save that is one file on one device and a folder on the other is left
+// alone, and the way to the setting that changes it.
+async function explainShape(gameId) {
+  const open = await askConfirm(say('shapeClash.body'), {
+    title: say('shapeClash.title', { name: nameOf(gameId) }),
+    confirmText: say('shapeClash.open'),
+    cancelText: say('common.close')
+  });
+  if (open) navigate('game', { gameId, tab: 'settings' });
 }
 
 // Collections live in lib/collections.js, which needs this module for its
@@ -154,17 +221,22 @@ export function onCollections(fn) {
   collectionsIn = fn;
 }
 
+// Games under the names they are shown by (lib/gamename.js).
+const foundFromWire = (list) => (list ?? []).map((g) => ({ ...g, name: shownName(g.name) }));
+const calledHere = (id, name) => get(games)[id]?.name ?? shownName(name);
+const offersFromWire = (list) => (list ?? []).map((o) => ({ ...o, gameName: calledHere(o.gameId, o.gameName) }));
+
 /** Apply one WS message to the stores. */
 export function applyMessage(msg) {
   const { type, data } = msg;
   switch (type) {
     case 'init':
       settings.set(data.settings ?? null);
-      games.set(data.games ?? {});
+      games.set(withShownNames(data.games));
       applyPeersPayload(data, true);
       logEntries.set(data.logHistory ?? []);
-      cloudOffers.set(data.cloudOffers ?? []);
-      newGames.set(data.newGames ?? []);
+      cloudOffers.set(offersFromWire(data.cloudOffers));
+      newGames.set(foundFromWire(data.newGames));
       for (const g of data.newGames ?? []) newGamesSeen.add(g.savePath);
       syncPause.set(pauseFromWire(data.syncPause));
       collectionsIn(data.collections ?? []);
@@ -175,21 +247,25 @@ export function applyMessage(msg) {
       break;
     case 'sync-pause':
       syncPause.set(pauseFromWire(data));
+      // Errors stay until closed. One that said "syncing is paused on this
+      // device" (internal/syncpause) is over once it is not.
+      if (!get(syncPause).paused) for (const x of get(toasts)) if (x.kind === 'error' && /^syncing is paused/i.test(x.title)) toasts.remove(x.id);
       break;
     case 'new-games': {
-      const found = data ?? [];
+      const found = foundFromWire(data);
       const fresh = found.filter((g) => !newGamesSeen.has(g.savePath));
       for (const g of found) newGamesSeen.add(g.savePath);
       newGames.set(found);
-      if (fresh.length) toDesktop('newGames', newGamesNote(fresh));
+      if (fresh.length) toDesktop('newGames', newGamesNote(fresh, get(t)));
       break;
     }
     case 'cloud-offers':
-      cloudOffers.set(data ?? []);
+      cloudOffers.set(offersFromWire(data));
       break;
     case 'snapshots-incomplete':
       // Sent once per run of discarded automatic snapshots, so no rate limit.
-      toast(incompleteSnapshotsMessage(data, get(t)), 'error', {
+      toast(incompleteSnapshotsMessage({ ...data, gameName: calledHere(data.gameId, data.gameName) }, get(t)), 'error', {
+        game: data.gameId,
         action: { label: get(t)('common.open'), run: () => navigate('game', { gameId: data.gameId }) }
       });
       break;
@@ -198,24 +274,44 @@ export function applyMessage(msg) {
       // device had and this device had not changed since. Said out loud all
       // the same: a save that changes by itself should say who changed it.
       if (get(notifyPrefs).cloudPulled) {
-        toast(`Brought ${data.deviceName}'s newer save for “${data.gameName}” from the cloud`, 'success');
+        toast('', 'success', {
+          game: data.gameId,
+          title: say('toast.cloudPulled'),
+          detail: say('toast.cloudPulledFrom', { name: calledHere(data.gameId, data.gameName), device: data.deviceName })
+        });
         toDesktop('cloudPulled', {
-          title: data.gameName,
-          body: `Brought ${data.deviceName}'s newer save from the cloud`,
+          title: calledHere(data.gameId, data.gameName),
+          body: say('toast.cloudPulledBody', { device: data.deviceName }),
           game: get(games)[data.gameId]
         });
       }
       break;
-    case 'games-update':
-      games.set(data ?? {});
+    case 'games-update': {
+      const all = withShownNames(data);
+      games.set(all);
+      freshenPeers();
+      followRestores(all);
+      break;
+    }
+    case 'look':
+      // Another device's look, taken here (lib/sharedlook.js uses it).
+      lookEvent.set(data ?? null);
       break;
     case 'activity': {
       lastActivity.set(data);
       activityTick.update((n) => n + 1);
-      const said = get(notifyPrefs).arrivals ? arrivalMessage(data, get(games), arrivalShown) : null;
+      const switched = autoSyncNote(data, get(games), switchesSaid, get(t));
+      if (switched) toast(null, 'info', switched);
+      const said = get(notifyPrefs).arrivals ? arrivalMessage(data, get(games), arrivalShown, get(t)) : null;
       if (said) {
-        toast(said, 'info', { action: { label: 'Open', run: () => navigate('game', { gameId: data.gameId }) } });
-        toDesktop('arrivals', arrivalNote(data, get(games)));
+        const note = arrivalNote(data, get(games), get(t));
+        toast(said, 'received', {
+          game: data.gameId,
+          title: note?.body,
+          detail: note?.title,
+          action: { label: get(t)('common.open'), run: () => navigate('game', { gameId: data.gameId }) }
+        });
+        toDesktop('arrivals', note);
       }
       break;
     }
@@ -231,8 +327,10 @@ export function applyMessage(msg) {
     case 'sync-progress':
       syncActivity.update((s) => ({ ...s, [data.gameId]: { state: 'running', at: Date.now(), ...data.data } }));
       break;
-    case 'sync-complete':
+    case 'sync-complete': {
       syncActivity.update((s) => ({ ...s, [data.gameId]: { state: 'done', at: Date.now(), ...data.data } }));
+      const failed = get(toasts).find((x) => x.key === syncErrorKey(data.gameId));
+      if (failed) toasts.change(failed.id, { kind: 'success', title: say('toast.synced', { name: nameOf(data.gameId) }), detail: say('toast.syncedLater'), retry: null, action: null });
       setTimeout(
         () =>
           syncActivity.update((s) => {
@@ -243,35 +341,53 @@ export function applyMessage(msg) {
         4000
       );
       break;
+    }
     case 'sync-error': {
       syncActivity.update((s) => ({ ...s, [data.gameId]: { state: 'error', at: Date.now(), ...data.data } }));
-      const gameName = get(games)[data.gameId]?.name ?? 'a game';
       const reason = friendlySyncError(data.data?.error);
-      // Every failed sync is queued for automatic retry — reassure the user
+      // One file on one device, a folder of other files on the other: trying
+      // again changes nothing, so the toast says what does.
+      const shape = data.data?.reason === 'shape';
+      // Every other failed sync is queued for automatic retry — reassure the user
       // they don't need to manually re-sync. The retry loop re-fails every
       // ~20s while the cause persists, so rate-limit the toast per game.
       const now = Date.now();
-      if (now - (lastSyncErrorToast[data.gameId] ?? 0) > 60_000) {
+      // A toast still shown for it is brought up to date instead.
+      const shown = get(toasts).some((x) => x.key === syncErrorKey(data.gameId));
+      if (shown || now - (lastSyncErrorToast[data.gameId] ?? 0) > 60_000) {
         lastSyncErrorToast[data.gameId] = now;
-        toast(`Sync failed for “${gameName}”${reason ? ' — ' + reason : ''}. OpenSave will retry automatically.`, 'error');
+        toast('', 'error', {
+          key: syncErrorKey(data.gameId),
+          game: data.gameId,
+          title: say('toast.syncFailed', { name: nameOf(data.gameId) }),
+          detail: shape
+            ? say('shapeClash.short')
+            : reason
+              ? say('toast.triesAgainBecause', { reason: reason.charAt(0).toUpperCase() + reason.slice(1) })
+              : say('toast.triesAgain'),
+          action: shape ? { label: say('shapeClash.whatToDo'), run: () => explainShape(data.gameId) } : null,
+          retry: shape ? null : () => syncGame(data.gameId)
+        });
       }
       break;
     }
     case 'conflict-resolved': {
-      const gameName = get(games)[data.gameId]?.name ?? 'a game';
+      const name = nameOf(data.gameId);
       if (data.error) {
         toast(
-          `Couldn't apply your choice for “${gameName}” — ${friendlySyncError(data.error)}. The conflict is still open.`,
-          'error'
+          say('toast.choiceFailed', { name, error: friendlySyncError(data.error) }),
+          'error',
+          { game: data.gameId, key: resolveToastKey(data.gameId), action: { label: say('home.needs.review'), run: () => navigate('conflict', { gameId: data.gameId }) } }
         );
       } else {
         toast(
           data.resolution === 'merge-branch'
-            ? `Both versions kept for “${gameName}” — you carry on with yours, and the other device's is on branch "${data.branchName}"`
+            ? say('toast.keptBoth', { name, branch: data.branchName })
             : data.resolution === 'keep-remote'
-              ? `Now using the other device's version of “${gameName}” — yours is snapshotted if you change your mind`
-              : `Kept this device's version of “${gameName}”`,
-          'success'
+              ? say('toast.keptTheirs', { name })
+              : say('toast.keptMine', { name }),
+          'success',
+          { game: data.gameId, key: resolveToastKey(data.gameId) }
         );
       }
       conflictResolution.set(data ?? null);
@@ -282,18 +398,20 @@ export function applyMessage(msg) {
       // outcome arrives here rather than at the click. A failure has to be
       // said out loud: the folder stays out of sync until it is answered, and
       // a silent failure looks exactly like a silent success.
-      const name = get(games)[data.gameId]?.name ?? 'a game';
+      const name = nameOf(data.gameId);
       if (data.error) {
         toast(
-          `Couldn't apply your choice for the “${data.root}” folder of “${name}” — ${friendlySyncError(data.error)}. It's still waiting.`,
-          'error'
+          say('toast.folderChoiceFailed', { folder: data.root, name, error: friendlySyncError(data.error) }),
+          'error',
+          { game: data.gameId, key: resolveToastKey(data.gameId, data.root), action: { label: say('home.needs.review'), run: () => navigate('conflict', { gameId: data.gameId, root: data.root }) } }
         );
       } else {
         toast(
           data.resolution === 'keep-remote'
-            ? `Now using the other device's “${data.root}” folder for “${name}” — yours is snapshotted if you change your mind`
-            : `Kept this device's “${data.root}” folder for “${name}”`,
-          'success'
+            ? say('toast.folderKeptTheirs', { folder: data.root, name })
+            : say('toast.folderKeptMine', { folder: data.root, name }),
+          'success',
+          { game: data.gameId, key: resolveToastKey(data.gameId, data.root) }
         );
       }
       break;
@@ -304,13 +422,18 @@ export function applyMessage(msg) {
     case 'cloud-upload':
       cloudUploadEvent.set(data ?? null);
       break;
+    case 'cloud-tidied':
+      cloudTidiedEvent.set(data ?? null);
+      if (data?.all === false) toast(say('toast.cloudTidyLeft'), 'warning', { key: 'cloud-tidy' });
+      else if (data?.deleted > 0) toast(say('toast.cloudTidied', { n: data.deleted }), 'success', { key: 'cloud-tidy' });
+      break;
     case 'backup-progress':
       backupProgressEvent.set(data ?? null);
       break;
     case 'app-update':
       appUpdate.set(data ?? null);
       if (data?.state === 'error') {
-        toast(`Update failed — ${data.error}. Nothing was changed; you're still on the current version.`, 'error');
+        toast(say('toast.updateFailed', { error: data.error }), 'error');
         setTimeout(() => appUpdate.set(null), 500);
       }
       break;
@@ -318,6 +441,38 @@ export function applyMessage(msg) {
 }
 
 const lastSyncErrorToast = {}; // gameId -> ms timestamp of last error toast
+const syncErrorKey = (gameId) => `sync-error:${gameId}`;
+const syncGame = (gameId) => api.post(`/api/games/${gameId}/sync`).catch((e) => toast(e.message, 'error'));
+
+// A restore as one toast: the daemon's progress fills it in (the games
+// update carries `restoring` while one runs), and the answer to the request
+// that started it finishes it in place, as done or as what went wrong — the
+// request passes the same key (restoreKey). One whose answer never comes
+// here, started from another screen, is finished a moment after the daemon
+// stops reporting it.
+const restoringNow = new Set();
+function followRestores(all) {
+  const tr = get(t);
+  for (const [id, g] of Object.entries(all)) {
+    const p = g?.restoring;
+    if (p?.phase) {
+      restoringNow.add(id);
+      toast('', 'progress', {
+        key: restoreKey(id),
+        game: id,
+        title: tr('toast.restoring', { name: g.name }),
+        detail: restoreProgressText(p, tr),
+        progress: { done: p.done, total: p.total }
+      });
+    } else if (restoringNow.has(id)) {
+      restoringNow.delete(id);
+      setTimeout(() => {
+        const left = get(toasts).find((x) => x.key === restoreKey(id) && x.kind === 'progress');
+        if (left) toasts.change(left.id, { kind: 'success', title: tr('toast.restored', { name: g.name }), detail: '', progress: null });
+      }, 3000);
+    }
+  }
+}
 
 // The stale-sync sweep lives at the top of this file, beside SYNC_STALE_MS.
 //
@@ -330,8 +485,14 @@ const lastSyncErrorToast = {}; // gameId -> ms timestamp of last error toast
 
 let wasWanConnected = false;
 
+/** The devices, as fresh as the games say (lib/lastsynced.js). */
+function freshenPeers(list = get(peers)) {
+  const now = withLastSynced(list, get(games));
+  if (now !== get(peers)) peers.set(now);
+}
+
 function applyPeersPayload(data, isInit = false) {
-  if (data.peers !== undefined) peers.set(data.peers ?? {});
+  if (data.peers !== undefined) freshenPeers(data.peers ?? {});
   if (data.discoveredPeers !== undefined) discoveredPeers.set(data.discoveredPeers ?? []);
   if (data.pairingRequests !== undefined) pairingRequests.set(data.pairingRequests ?? []);
   if (data.wanRoom !== undefined) {
@@ -341,10 +502,11 @@ function applyPeersPayload(data, isInit = false) {
     // initial state dump at app launch (already-connected is not news).
     const connected = !!room?.connected;
     if (connected && !wasWanConnected && !isInit) {
-      toast(`Connected to relay room “${room.roomCode}”`, 'success');
+      toast(say('toast.relayConnected', { room: room.roomCode }), 'success');
     }
     wasWanConnected = connected;
   }
   if (data.conflicts !== undefined) conflicts.set(data.conflicts ?? {});
   if (data.locationConflicts !== undefined) locationConflicts.set(data.locationConflicts ?? []);
+  if (data.waitingThere !== undefined) waitingThere.set(data.waitingThere ?? []);
 }

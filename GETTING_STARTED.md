@@ -316,12 +316,14 @@ logs/          a whole folder
 !keep.log      an exception to a line above
 ```
 
-Upper and lower case do not matter. Set the same list on your other devices —
-each machine applies its own.
+Upper and lower case do not matter. The list is the same on all your devices:
+change it on one and the others go by it, each keeping its own version of the
+files.
 
 **Excluding a file never stops it being backed up.** Snapshots still capture
-it, and a restore brings it back. Excluding only stops it travelling between
-machines.
+it, and restoring a snapshot leaves it as it is — restore it on its own from
+the snapshot to bring it back. Excluding stops it being changed here by a sync or
+a restore.
 
 One thing to know: a pattern applies to *every* folder of that game, so if the
 same filename exists in two of its save locations it is excluded in both.
@@ -571,7 +573,7 @@ a save file except explicitly restoring over one.
 | **Room code** | The shared word that lets two devices find each other through a relay |
 | **Conflict** | Both devices changed a save independently. OpenSave asks rather than guessing |
 | **Save location** | An extra folder belonging to the same game, for saves split across places |
-| **Exclusion** | A file that should stay on its own machine. Still backed up, just never sent |
+| **Exclusion** | A file that doesn't sync: each device keeps its own version. Still backed up. The list is the same on all your devices |
 
 ---
 

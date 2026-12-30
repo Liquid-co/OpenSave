@@ -13,12 +13,20 @@
 // lib/controller.js). Not after a click, and not on a text field the pointer
 // put focus in, which draws its own.
 
+import { toPage } from './pagesize.js';
+
 /** Room between the control and the ring, in pixels. */
 export const RING_GAP = 3;
+
+/** Focused only to hold the focus: a dialog's panel, never ringed. */
+export const HOLDERS = '[role="dialog"], [role="alertdialog"], [data-no-ring]';
 
 /** Whether the ring is drawn on el, focused, given how focus got there. */
 export function ringFor(el, { padMoving = false } = {}) {
   if (!el || el.nodeType !== 1 || el === el.ownerDocument?.body) return false;
+  // A dialog holds the focus when it opens, so Escape reaches it; it is not
+  // something to press, and a ring round the whole dialog said it was.
+  if (el.matches(HOLDERS)) return false;
   if (padMoving) return true;
   try {
     if (!el.matches(':focus-visible')) return false;
@@ -29,9 +37,51 @@ export function ringFor(el, { padMoving = false } = {}) {
   return !el.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, [contenteditable="true"]');
 }
 
+/** A control's corner in pixels. Something round says 50%, which is of its own
+ *  size: read as 50 pixels, the ring round a large circle was a box. */
+export function cornerOf(value, { offsetWidth = 0, offsetHeight = 0 } = {}) {
+  const n = parseFloat(value) || 0;
+  return String(value).trim().endsWith('%') ? (Math.min(offsetWidth, offsetHeight) * n) / 100 : n;
+}
+
 /** The ring's box for a control's box: around it, by RING_GAP. */
 export function ringBox(rect, gap = RING_GAP) {
   return { x: rect.left - gap, y: rect.top - gap, width: rect.width + gap * 2, height: rect.height + gap * 2 };
+}
+
+/** The boxes el scrolls in. What shows of it is what shows inside all of them;
+ *  something fixed is in none, something absolute only in those it is placed in. */
+export function scrollersOf(el, win = globalThis.window) {
+  const boxes = [];
+  let position = win.getComputedStyle(el).position;
+  for (let p = el.parentElement; p && position !== 'fixed'; p = p.parentElement) {
+    const s = win.getComputedStyle(p);
+    if (position === 'absolute' && s.position === 'static') continue;
+    if (/auto|scroll/.test(`${s.overflowX} ${s.overflowY}`)) boxes.push(p);
+    position = s.position;
+  }
+  return boxes;
+}
+
+/** How much of the ring to leave out at the top, right, bottom and left, so it
+ *  ends where the scrolled area does. Null when the control is out of sight. */
+export function ringCut(rect, boxes) {
+  const top = Math.max(...boxes.map((b) => b.top));
+  const right = Math.min(...boxes.map((b) => b.right));
+  const bottom = Math.min(...boxes.map((b) => b.bottom));
+  const left = Math.max(...boxes.map((b) => b.left));
+  if (rect.bottom <= top || rect.left >= right || rect.top >= bottom || rect.right <= left) return null;
+  return [top - rect.top, rect.right - right, rect.bottom - bottom, left - rect.left].map((n) => Math.max(0, n));
+}
+
+/** What a scroller shows, in page units: its own box, less a bar held at its
+ *  top ([data-stuck]) that the control scrolls under. */
+export function shownIn(scroller, el) {
+  const box = toPage(scroller.getBoundingClientRect());
+  const bar = scroller.querySelector('[data-stuck]');
+  if (!bar || bar.contains(el) || el.closest('[role="menu"]')) return box;
+  const { left, right, bottom } = box;
+  return { left, right, bottom, top: Math.max(box.top, toPage(bar.getBoundingClientRect()).bottom) };
 }
 
 /** Starts the ring. Returns a function that removes it. */
@@ -46,6 +96,7 @@ export function startFocusRing({ win = globalThis.window, doc = globalThis.docum
   root.dataset.focusRing = 'on';
 
   let target = null;
+  let scrollers = []; // what the target scrolls in, found with it
   let radius = 0; // the target's corner, read when it becomes the target
   let frame = 0;
   let placed = false;
@@ -73,7 +124,9 @@ export function startFocusRing({ win = globalThis.window, doc = globalThis.docum
       hide();
       return;
     }
-    const b = ringBox(r);
+    const at = toPage(r);
+    const b = ringBox(at);
+    const cut = ringCut(at, scrollers.map((e) => shownIn(e, target)));
     // The first time, it appears in place; after that it slides there.
     if (!placed) ring.classList.add('jump');
     ring.style.transform = `translate(${b.x}px, ${b.y}px)`;
@@ -85,7 +138,11 @@ export function startFocusRing({ win = globalThis.window, doc = globalThis.docum
       ring.classList.remove('jump');
       placed = true;
     }
-    ring.classList.add('on');
+    // Over everything, but not past the edge of what the control scrolls in:
+    // scrolled away, its ring was left lying on the bar below the page. The
+    // sides that are whole keep room for the glow round it.
+    ring.style.clipPath = cut?.some((n) => n > 0) ? `inset(${cut.map((n) => (n > 0 ? `${n}px` : '-8px')).join(' ')})` : '';
+    ring.classList.toggle('on', !!cut);
     frame = win.requestAnimationFrame(follow);
   }
 
@@ -97,7 +154,8 @@ export function startFocusRing({ win = globalThis.window, doc = globalThis.docum
     }
     if (el !== target) {
       target = el;
-      radius = parseFloat(win.getComputedStyle(el).borderTopLeftRadius) || 0;
+      scrollers = scrollersOf(el, win);
+      radius = cornerOf(win.getComputedStyle(el).borderTopLeftRadius, el);
     }
     if (!frame) frame = win.requestAnimationFrame(follow);
   }

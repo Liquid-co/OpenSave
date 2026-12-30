@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,8 @@ func (s *Server) routes(r chi.Router) {
 	r.Get("/api/gamedb/identify", s.handleGameDBIdentify)
 	r.Get("/api/gamedb/running", s.handleGameDBRunning)
 	r.Get("/api/suggest-name", s.handleSuggestName)
+	r.Get("/api/folders", s.handleListFolders)
+	r.Post("/api/folders", s.handleMakeFolder)
 	r.Post("/api/games/untrack-bulk", s.handleBulkUntrack)
 
 	// Games a peer syncs that this device has no folder for. Only ever
@@ -60,6 +63,9 @@ func (s *Server) routes(r chi.Router) {
 	r.Delete("/api/games/{gameId}/snapshot/{snapshotId}", s.handleDeleteSnapshot)
 	r.Patch("/api/games/{gameId}/snapshot/{snapshotId}", s.handleEditSnapshot)
 	r.Get("/api/games/{gameId}/sessions", s.handleGameSessions)
+	r.Get("/api/games/{gameId}/conflict-facts", s.handleConflictFacts)
+	r.Get("/api/look", s.handleGetLook)
+	r.Post("/api/look", s.handlePutLook)
 	r.Get("/api/snapshots/check", s.handleSnapshotChecks)
 	r.Get("/api/games/{gameId}/snapshot/{snapshotId}/compare/{otherId}", s.handleCompareSnapshots)
 	r.Post("/api/snapshots/check", s.handleVerifySnapshots)
@@ -70,10 +76,12 @@ func (s *Server) routes(r chi.Router) {
 	r.Post("/api/games/{gameId}/branch/switch", s.handleSwitchBranch)
 	r.Delete("/api/games/{gameId}/branch/{branch}", s.handleDeleteBranch)
 	r.Post("/api/games/{gameId}/launch", s.handleLaunchGame)
+	r.Get("/api/games/{gameId}/install-folder", s.handleInstallFolder)
 	r.Post("/api/games/{gameId}/relocate", s.handleAcceptRelocation)
 	r.Post("/api/games/{gameId}/relocate/dismiss", s.handleDismissRelocation)
 
 	r.Post("/api/backup/export", s.handleBackupExport)
+	r.Get("/api/backup/last-file", s.handleLastBackupFile)
 	r.Post("/api/backup/restore", s.handleBackupRestore)
 
 	r.Post("/api/snapshots/prune", s.handlePruneSnapshots)
@@ -138,6 +146,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"conflicts":         conflicts,
 		"conflictCount":     len(conflicts),
 		"locationConflicts": s.Daemon.P2P.Sync.ActiveRootConflicts(),
+		"waitingThere":      s.Daemon.P2P.Sync.WaitingThere(),
 		"emptied":           emptied,
 		"syncPause":         s.Daemon.SyncPauseStatus(),
 	})
@@ -180,6 +189,24 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if current.CloudKeep < store.CloudKeepAll {
+		writeError(w, http.StatusBadRequest, "cloudKeep is a number of snapshots, 0 for as many as this device keeps, or -1 for all of them")
+		return
+	}
+	// A device needs a name: it is how every other device lists this one, and
+	// a blank one was stored as it was and left this device unnamed on every
+	// screen. Only when the name is being changed, so a request about other
+	// settings is never refused over it.
+	var named struct {
+		DeviceName *string `json:"deviceName"`
+	}
+	if json.Unmarshal(raw, &named) == nil && named.DeviceName != nil {
+		current.DeviceName = strings.TrimSpace(*named.DeviceName)
+		if current.DeviceName == "" {
+			writeError(w, http.StatusBadRequest, "a device needs a name: it is how your other devices see this one")
+			return
+		}
+	}
 
 	var withCloud struct {
 		CloudSync *cloudSyncPatch `json:"cloudSync"`
@@ -191,13 +218,35 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The two folders snapshots are kept in, when they change. One that cannot
+	// hold them is said now, and not found out when a snapshot is needed.
+	if before, err := s.Daemon.Store.GetSettings(); err == nil {
+		if current.BackupsDir != before.BackupsDir {
+			if strings.TrimSpace(current.BackupsDir) == "" {
+				current.BackupsDir = s.Daemon.Paths.BackupsDir // emptied: the usual one
+			} else if current.BackupsDir, err = s.Daemon.CheckSnapshotsFolder(current.BackupsDir); err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+		if current.SyncBackupsDir != before.SyncBackupsDir {
+			if strings.TrimSpace(current.SyncBackupsDir) == "" {
+				current.SyncBackupsDir = "" // emptied: with the others
+			} else if current.SyncBackupsDir, err = s.Daemon.CheckSnapshotsFolder(current.SyncBackupsDir); err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+	}
 	prevSyncCode := ""
 	prevRelayURL := ""
 	prevStartOnBoot := false
 	prevHostRelay := false
 	prevRelayPort := 0
 	prevAutoDelete, prevAutoDeleteDays := false, 0
+	prevCloudKeep := current.CloudKeep
 	if prev, err := s.Daemon.Store.GetSettings(); err == nil {
+		prevCloudKeep = prev.CloudKeep
 		prevSyncCode, prevRelayURL, prevStartOnBoot = prev.SyncCode, prev.RelayURL, prev.StartOnBoot
 		prevHostRelay, prevRelayPort = prev.HostRelay, prev.RelayPort
 		prevAutoDelete, prevAutoDeleteDays = prev.AutoDeleteBackups, prev.AutoDeleteDays
@@ -246,6 +295,12 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	// the history change while they are looking at it.
 	if updated.AutoDeleteBackups && (!prevAutoDelete || updated.AutoDeleteDays != prevAutoDeleteDays) {
 		go s.Daemon.PruneOldSnapshots()
+	}
+	// The same for how many copies the cloud keeps.
+	if updated.CloudKeep != prevCloudKeep {
+		s.Daemon.TidyCloudSoon(func(deleted int, all bool) {
+			s.Hub.Broadcast("cloud-tidied", map[string]any{"deleted": deleted, "all": all})
+		})
 	}
 
 	writeJSON(w, http.StatusOK, s.settingsWire())
@@ -402,6 +457,7 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 	oldSavePath := game.SavePath
 	oldAutoSync := game.AutoSync
 	oldIgnore := s.Daemon.IgnoreText(game)
+	oldList := game.SyncIgnore
 	oldAppID := game.AppID
 	oldName := game.Name
 	if err := readJSON(r, &game); err != nil {
@@ -463,30 +519,26 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 		forgetCoverMiss(game.AppID)
 	}
 
-	if s.Daemon.IgnoreText(game) != oldIgnore {
-		// The merge bases were computed over a save that included files the
-		// new rules exclude, so neither device could ever match them again —
-		// which reads as permanent divergence and prompts a conflict on every
-		// sync, over files nobody is syncing. The next sync re-establishes
-		// agreement over the new view.
-		// Rebased, not cleared. The stored base was a hash of a save that
-		// included files the new rules exclude, so neither device can match it
-		// again — but the two DID agree a moment ago, and taking files out of
-		// consideration leaves them still agreeing on what remains. Writing
-		// today's filtered hash says exactly that.
-		//
-		// Clearing it instead would drop conflict detection onto its
-		// mtime-based fallback, where a device that merely RECEIVED files in
-		// the last sync looks freshly modified — and the first sync after
-		// adding an exclusion would prompt about a divergence that does not
-		// exist.
-		if err := s.Daemon.Store.RebaseAgreedHashesForGame(gameID,
-			s.Daemon.P2P.Sync.FilteredContentHash(gameID, game)); err != nil {
-			s.Daemon.Log.Log("warn", fmt.Sprintf(
-				"could not reset sync agreement for %q after its exclusions changed: %v", game.Name, err))
+	// The list itself is one for every device that syncs the game, and is
+	// changed for all of them below (daemon.SetSyncList).
+	list := game.SyncIgnore
+	if len(list) > store.MaxSyncList {
+		writeError(w, http.StatusBadRequest, store.ErrSyncListTooLong.Error())
+		return
+	}
+	game.SyncIgnore = oldList
+	// The settings files the game database names are left out besides, or
+	// synced, on this device alone.
+	rulesChanged := s.Daemon.IgnoreText(game) != oldIgnore
+	if rulesChanged {
+		// What was agreed with the other devices is a hash of the save as the
+		// old rules saw it, and can only be read with them
+		// (syncengine/formerrules.go).
+		if err := s.Daemon.Store.NoteFormerRules(gameID, oldIgnore); err != nil {
+			s.Daemon.Log.Log("warn", err.Error())
 		}
-		// The last-snapshot hash too, for exactly the same reason: it was
-		// recorded over the old view, and the sync engine compares against it
+		// The last-snapshot hash is restated. It was recorded over the old
+		// view, and the sync engine compares against it
 		// to decide whether the save holds changes a pull would overwrite. A
 		// value that can never match again makes that check fire on every
 		// pull. Restated in the new view when the save provably has not
@@ -503,13 +555,32 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 		}
 		defer done()
 	}
-	if err := s.Daemon.Store.UpdateGameContext(r.Context(), game); err != nil {
+	save := s.Daemon.Store.UpdateGameContext
+	if game.SavePath != oldSavePath {
+		was := game
+		was.SavePath = oldSavePath
+		save = func(ctx context.Context, g store.Game) error { return s.Daemon.ChangeSaveFolder(ctx, was, g) }
+	}
+	if err := save(r.Context(), game); err != nil {
 		status := notFoundToStatus(err)
 		if errors.Is(err, store.ErrPathClaimBusy) || errors.Is(err, store.ErrOwnershipClaimsChanged) || errors.Is(err, store.ErrGamePathOwned) {
 			status = http.StatusConflict
 		}
 		writeError(w, status, err.Error())
 		return
+	}
+	if game.AutoSync != oldAutoSync {
+		if err := s.Daemon.SetAutoSync(gameID, game.AutoSync); err != nil {
+			writeError(w, notFoundToStatus(err), err.Error())
+			return
+		}
+	}
+	if list != oldList {
+		if err := s.Daemon.SetSyncList(gameID, list); err != nil {
+			writeError(w, notFoundToStatus(err), err.Error())
+			return
+		}
+		game.SyncIgnore = list
 	}
 	if game.Name != oldName {
 		s.Daemon.Log.Log("info", fmt.Sprintf("renamed %q to %q on this device", oldName, game.Name))
@@ -521,6 +592,9 @@ func (s *Server) handleUpdateGame(w http.ResponseWriter, r *http.Request) {
 		if game.AutoSync {
 			s.Daemon.RewatchGame(gameID)
 		}
+	}
+	if rulesChanged { // as in SetSyncList
+		s.Daemon.SyncSoon(gameID)
 	}
 
 	s.BroadcastGamesUpdate()
@@ -684,7 +758,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	snap, err := s.Daemon.Snapshots.Restore(gameID, body.SnapshotID)
+	snap, err := s.Daemon.GoBackTo(gameID, body.SnapshotID)
 	if err != nil {
 		writeError(w, notFoundToStatus(err), err.Error())
 		return
@@ -692,6 +766,7 @@ func (s *Server) handleRollback(w http.ResponseWriter, r *http.Request) {
 	s.BroadcastGamesUpdate()
 	s.Daemon.P2P.Sync.RecordActivity(store.ActivityEvent{GameID: gameID, Kind: store.ActivityRestored,
 		Detail: fmt.Sprintf("%s|%s", snap.ID, snap.Timestamp)})
+	s.Daemon.SyncSoon(gameID)
 	writeJSON(w, http.StatusOK, snap)
 }
 
@@ -1108,6 +1183,12 @@ func (s *Server) handleAcceptRelocation(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "path is required")
 		return
 	}
+	// Not in the middle of a sync, as a folder set by hand is not either.
+	done, ok := s.acquireRootTopology(w, r, gameID)
+	if !ok {
+		return
+	}
+	defer done()
 	if err := s.Daemon.AcceptRelocation(gameID, body.Path); err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
