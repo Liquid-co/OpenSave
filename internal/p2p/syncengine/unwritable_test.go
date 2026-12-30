@@ -66,6 +66,15 @@ func TestUnwritable_SaidOnceAndNotRetriedEveryPass(t *testing.T) {
 		}
 		t.Log(l)
 	}
+	syncing := 0
+	for _, l := range logs {
+		if strings.Contains(l, "syncing \"") {
+			syncing++
+		}
+	}
+	if syncing != 1 {
+		t.Errorf("a sync was announced %d times over three passes, want once: the others were waiting", syncing)
+	}
 	if n != 1 {
 		t.Errorf("the unwritable folder was said %d times over three passes, want once", n)
 	}

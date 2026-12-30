@@ -642,15 +642,20 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	if err != nil {
 		return Result{}, err
 	}
-	e.Log("info", fmt.Sprintf("syncing %q with %q (%s)", game.Name, peer.Name,
-		map[bool]string{true: "WAN relay", false: "direct LAN"}[peer.Wan()]))
-
-	// 1. Fetch remote manifest + branch info.
 	isFile, _ := delta.ResolveLocalSaveFilePath(game.SavePath)
 	query := ManifestQuery{
 		Name: game.Name, SavePath: game.SavePath, IsFile: isFile,
 		AppID: game.AppID, CoverURL: game.CoverURL,
 	}
+
+	// Said once there is something to do (after the in-sync check below),
+	// not here: a line per game per peer per periodic pass, most of them
+	// followed by "already in sync", rotated everything else out of the log
+	// within hours.
+	syncingLine := fmt.Sprintf("syncing %q with %q (%s)", game.Name, peer.Name,
+		map[bool]string{true: "WAN relay", false: "direct LAN"}[peer.Wan()])
+
+	// 1. Fetch remote manifest + branch info.
 	remoteData, err := e.fetchManifest(ctx, peer, gameID, query)
 	if err == nil && e.shareSyncList(ctx, gameID, peer, remoteData.SyncList) {
 		remoteData, err = e.fetchManifest(ctx, peer, gameID, query)
@@ -1127,7 +1132,6 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 	}
 
 	if !decision.HasChanges() {
-		e.Log("success", fmt.Sprintf("%q already in sync with %q", game.Name, peer.Name))
 		e.persistLineage(gameID, peer.ID, localManifest, remoteData.Manifest)
 		e.clearLeft(gameID, delta.PrimaryRoot, peer.ID)
 		// How the peer came to this save leads to the save here too, as when
@@ -1154,6 +1158,15 @@ func (e *Engine) SyncWithPeer(ctx context.Context, gameID string, peer Peer) (Re
 		e.noteSameSave(ctx, gameID, peer, remoteData, false)
 		return Result{Status: "in_sync", Direction: "none", same: rootsAgree}, nil
 	}
+	// A save folder that takes no files (unwritable.go): the pull would be
+	// refused below. Said here, before the other device's every attempt is
+	// logged as a sync and the save read and copied for it.
+	if len(decision.FilesToPull) > 0 {
+		if _, waiting := e.unwritableUntil(gameID); waiting {
+			return Result{}, errSaveUnwritable
+		}
+	}
+	e.Log("info", syncingLine)
 
 	if emptiedUnconfirmed(remoteData.Manifest.Files, decision, remoteData.DeletionConfirmed) {
 		e.Log("info", fmt.Sprintf("%q holds none of %q's save files now, and has not confirmed deleting them — keeping this device's copies",
