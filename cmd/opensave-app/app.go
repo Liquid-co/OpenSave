@@ -56,12 +56,20 @@ type App struct {
 	// pads reads controllers for the page where the browser engine should not
 	// (pads.go).
 	pads *padWatcher
+
+	// trayText is the tray's current message catalog entry, picked from the
+	// OS language until the window calls SetLocale (tray_i18n.go).
+	trayText atomic.Pointer[trayStrings]
+	// trayRefresh prompts the tray's own goroutine to relabel its menu.
+	trayRefresh chan struct{}
 }
 
 // NewApp creates the App shell (daemon boots in startup).
 func NewApp() *App {
-	a := &App{ready: make(chan struct{}), window: newWindowMemory("")}
+	a := &App{ready: make(chan struct{}), window: newWindowMemory(""), trayRefresh: make(chan struct{}, 1)}
 	a.pads = newPadWatcher(a.tellController)
+	s := trayCatalog[resolveTrayLocale("", systemLocaleTag())]
+	a.trayText.Store(&s)
 	return a
 }
 

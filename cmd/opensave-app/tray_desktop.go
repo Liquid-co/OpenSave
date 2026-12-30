@@ -49,16 +49,53 @@ const trayRecentLines = 3
 // brought up to date while nothing prompts it sooner.
 const trayRefreshEvery = 3 * time.Second
 
-// trayPauseChoices are the pause lengths offered, as the app offers them;
-// zero is until resumed.
-var trayPauseChoices = []struct {
-	label string
-	d     time.Duration
-}{
-	{"For 15 minutes", 15 * time.Minute},
-	{"For 1 hour", time.Hour},
-	{"For 3 hours", 3 * time.Hour},
-	{"Until I resume", 0},
+// trayPauseDurations are the pause lengths offered, as the app offers them;
+// zero is until resumed. Their labels come from the active trayStrings.
+var trayPauseDurations = []time.Duration{15 * time.Minute, time.Hour, 3 * time.Hour, 0}
+
+func pauseLabels(s trayStrings) []string {
+	return []string{s.pause15, s.pause1h, s.pause3h, s.pauseUntilResume}
+}
+
+// trayMenu holds the items so a language change can relabel them without
+// rebuilding the menu (which would drop the click channels).
+type trayMenu struct {
+	status      *systray.MenuItem
+	recent      *systray.MenuItem
+	recentItems []*systray.MenuItem
+	activity    *systray.MenuItem
+	open        *systray.MenuItem
+	sync        *systray.MenuItem
+	snapshot    *systray.MenuItem
+	pause       *systray.MenuItem
+	pauseItems  []*systray.MenuItem
+	resume      *systray.MenuItem
+	quit        *systray.MenuItem
+}
+
+func (m *trayMenu) apply(s trayStrings) {
+	systray.SetTooltip(s.tooltip)
+	m.status.SetTitle(s.statusStarting)
+	m.status.SetTooltip(s.statusStartingTip)
+	m.recent.SetTitle(s.recentActivity)
+	m.recent.SetTooltip(s.recentActivityTip)
+	m.activity.SetTitle(s.openActivity)
+	m.activity.SetTooltip(s.openActivityTip)
+	m.open.SetTitle(s.openApp)
+	m.open.SetTooltip(s.openAppTip)
+	m.sync.SetTitle(s.syncAll)
+	m.sync.SetTooltip(s.syncAllTip)
+	m.snapshot.SetTitle(s.snapshotAll)
+	m.snapshot.SetTooltip(s.snapshotAllTip)
+	m.pause.SetTitle(s.pause)
+	m.pause.SetTooltip(s.pauseTip)
+	for i, label := range pauseLabels(s) {
+		m.pauseItems[i].SetTitle(label)
+	}
+	m.resume.SetTitle(s.resume)
+	m.resume.SetTooltip(s.resumeTip)
+	m.quit.SetTitle(s.quit)
+	m.quit.SetTooltip(s.quitTip)
 }
 
 // startTray runs the system tray in its own goroutine.
@@ -69,44 +106,58 @@ var trayPauseChoices = []struct {
 // pause for a while.
 func (a *App) startTray() {
 	go systray.Run(func() {
+		s := a.trayTexts()
 		systray.SetIcon(trayIconBytes())
 		systray.SetTitle("OpenSave")
-		systray.SetTooltip("OpenSave — game save sync")
+		systray.SetTooltip(s.tooltip)
 
-		statusItem := systray.AddMenuItem("Starting…", "Where your saves stand")
+		statusItem := systray.AddMenuItem(s.statusStarting, s.statusStartingTip)
 		statusItem.Disable()
-		recentMenu := systray.AddMenuItem("Recent activity", "The last few things that happened")
+		recentMenu := systray.AddMenuItem(s.recentActivity, s.recentActivityTip)
 		recentItems := make([]*systray.MenuItem, trayRecentLines)
 		for i := range recentItems {
 			recentItems[i] = recentMenu.AddSubMenuItem("", "")
 			recentItems[i].Disable()
 			recentItems[i].Hide()
 		}
-		activityItem := recentMenu.AddSubMenuItem("Open Activity", "See everything that happened")
+		activityItem := recentMenu.AddSubMenuItem(s.openActivity, s.openActivityTip)
 		systray.AddSeparator()
 
-		openItem := systray.AddMenuItem("Open OpenSave", "Show the OpenSave window")
-		syncItem := systray.AddMenuItem("Sync all games", "Sync every tracked game now")
-		snapshotItem := systray.AddMenuItem("Snapshot every game now", "Take a snapshot of every tracked game")
-		pauseMenu := systray.AddMenuItem("Pause syncing", "Stop syncing for a while; snapshots are still taken")
-		pauseItems := make([]*systray.MenuItem, len(trayPauseChoices))
-		for i, c := range trayPauseChoices {
-			pauseItems[i] = pauseMenu.AddSubMenuItem(c.label, "")
+		openItem := systray.AddMenuItem(s.openApp, s.openAppTip)
+		syncItem := systray.AddMenuItem(s.syncAll, s.syncAllTip)
+		snapshotItem := systray.AddMenuItem(s.snapshotAll, s.snapshotAllTip)
+		pauseMenu := systray.AddMenuItem(s.pause, s.pauseTip)
+		pauseItems := make([]*systray.MenuItem, len(trayPauseDurations))
+		for i, label := range pauseLabels(s) {
+			pauseItems[i] = pauseMenu.AddSubMenuItem(label, "")
 		}
-		resumeItem := systray.AddMenuItem("Resume syncing", "Start syncing again and catch up")
+		resumeItem := systray.AddMenuItem(s.resume, s.resumeTip)
 		resumeItem.Hide()
 		systray.AddSeparator()
-		quitItem := systray.AddMenuItem("Quit", "Stop syncing and exit")
+		quitItem := systray.AddMenuItem(s.quit, s.quitTip)
+
+		menu := &trayMenu{
+			status: statusItem, recent: recentMenu, recentItems: recentItems,
+			activity: activityItem, open: openItem, sync: syncItem, snapshot: snapshotItem,
+			pause: pauseMenu, pauseItems: pauseItems, resume: resumeItem, quit: quitItem,
+		}
+		applied := trayStrings{}
 
 		trayReady.Store(true)
 
 		refresh := func() {
+			cur := a.trayTexts()
+			if cur != applied {
+				menu.apply(cur)
+				applied = cur
+			}
 			if a.daemon == nil {
 				return
 			}
 			facts := a.trayFacts()
-			statusItem.SetTitle(trayStatus(facts))
-			systray.SetTooltip("OpenSave — " + trayStatus(facts))
+			status := trayStatusIn(cur, facts)
+			statusItem.SetTitle(status)
+			systray.SetTooltip("OpenSave — " + status)
 			lines := trayRecent(a.daemon.Log.History(), trayRecentLines)
 			for i, item := range recentItems {
 				if i < len(lines) {
@@ -139,7 +190,7 @@ func (a *App) startTray() {
 
 		// One goroutine per pause choice, since each item has its own channel.
 		for i, item := range pauseItems {
-			d := trayPauseChoices[i].d
+			d := trayPauseDurations[i]
 			go func(item *systray.MenuItem) {
 				for range item.ClickedCh {
 					if a.daemon != nil {
@@ -156,6 +207,8 @@ func (a *App) startTray() {
 			for {
 				select {
 				case <-ticker.C:
+					refresh()
+				case <-a.trayRefresh:
 					refresh()
 				case <-prompt:
 					refresh()
@@ -175,7 +228,7 @@ func (a *App) startTray() {
 				case <-snapshotItem.ClickedCh:
 					if a.daemon != nil {
 						go func() {
-							a.daemon.SnapshotAll("Snapshot of every game, from the tray")
+							a.daemon.SnapshotAll(a.trayTexts().snapshotReason)
 							select {
 							case prompt <- struct{}{}:
 							default:

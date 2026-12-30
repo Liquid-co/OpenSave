@@ -80,6 +80,8 @@
   // The document language follows the chosen locale ('system' resolved); a
   // wrong lang makes Windows render some Han characters with Japanese shapes.
   $: document.documentElement.lang = resolveLocale($locale);
+  // Keep the system tray's menu in the same language as the window.
+  $: globalThis.window?.go?.main?.App?.SetLocale?.(resolveLocale($locale));
   // The highlight on what the keyboard or the controller has selected.
   onMount(() => startFocusRing());
   // Leaving the Deck's Settings page shows the page that was under it again:
