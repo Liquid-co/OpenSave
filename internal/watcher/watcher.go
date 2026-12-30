@@ -141,8 +141,9 @@ type Callbacks struct {
 	// HoldSnapshot reports whether a change should not be snapshotted now:
 	// the game is being played, and a checkpoint was taken recently. The
 	// change is not recorded as captured either, so the next one, or the end
-	// of the session, still sees it. May be nil.
-	HoldSnapshot func(gameID string) bool
+	// of the session, still sees it. seen is false for a change nobody saw
+	// happen, found by a look at the save (catchUpOne). May be nil.
+	HoldSnapshot func(gameID string, seen bool) bool
 }
 
 // syncWriting reports whether a sync is or was just writing a game
@@ -238,6 +239,8 @@ type gameWatch struct {
 	// OpenSave applied itself (owntouch), anything else, or both. Read and
 	// written only by the event loop.
 	ownEvents, otherEvents bool
+	// look is set for a look at the save no event asked for (catchUpOne).
+	look bool
 	// pendingChange is set while a change made here (not by a sync) waits
 	// out the debounce, for ChangePending: read from other goroutines.
 	pendingChange atomic.Bool
@@ -409,6 +412,7 @@ func (e *Engine) catchUpOne(job catchUpJob) {
 	// it races a real change and takes one snapshot too many, which is the
 	// harmless direction.
 	e.handleChange(e.catchUpCtx, &gameWatch{
+		look:     true,
 		gameID:   job.gameID,
 		savePath: job.savePath,
 		extra:    job.extra,
@@ -1054,7 +1058,7 @@ func (e *Engine) handleChangeFrom(ctx context.Context, gw *gameWatch, ownOnly bo
 		}
 		return ""
 	}
-	if e.cb.HoldSnapshot != nil && e.cb.HoldSnapshot(gw.gameID) {
+	if e.cb.HoldSnapshot != nil && e.cb.HoldSnapshot(gw.gameID, !gw.look) {
 		return "" // being played: kept by the session (a checkpoint, or its end)
 	}
 

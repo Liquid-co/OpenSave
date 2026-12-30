@@ -507,6 +507,17 @@ func (d *Daemon) endOpenSessions() {
 // until the session ends leaves nothing behind a crash.
 const checkpointEvery = 30 * time.Minute
 
+// holdSnapshot is the watcher's HoldSnapshot. A change nobody saw happen was
+// made while the game was not watched: OpenSave was closed, or its automatic
+// sync was off. That says nothing about it being played now, so it is kept at
+// once, unless the save is held already.
+func (d *Daemon) holdSnapshot(gameID string, seen bool) bool {
+	if !seen && d.PlayingSince(gameID).IsZero() {
+		return d.playingHere(gameID)
+	}
+	return d.holdSnapshotWhilePlaying(gameID)
+}
+
 // holdSnapshotWhilePlaying tells the watcher not to snapshot a change to a
 // game being played — in a session, or changing with no session seen
 // (noteActivity) — unless checkpointEvery has passed since play began or

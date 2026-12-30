@@ -441,6 +441,23 @@ func TestActivityWithoutASessionIsHandledAsPlay(t *testing.T) {
 	}
 }
 
+// A change nobody saw happen, found as the watch starts, was made while the
+// game was not watched. It is not play and is kept at once; but not in the
+// middle of a stretch already held.
+func TestActivity_AChangeOnlyFoundIsNotHeld(t *testing.T) {
+	d := newTestDaemon(t)
+	g, _ := sessionGame(t, d, "found")
+	if d.holdSnapshot(g.ID, false) || d.changingNow(g.ID) {
+		t.Error("a change found by a look was held as play")
+	}
+	if !d.holdSnapshot(g.ID, true) {
+		t.Fatal("a change seen happening was not held")
+	}
+	if !d.holdSnapshot(g.ID, false) {
+		t.Error("a look kept the save in the middle of a stretch being held")
+	}
+}
+
 // A game whose sessions this device sees is not held while it is closed: a
 // change then is not play, and is sent at once. Nor is one just after a
 // session's end, the game writing as it closes. Only a game whose program is
