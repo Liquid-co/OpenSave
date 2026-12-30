@@ -839,24 +839,29 @@ var embeddedIndex struct {
 }
 
 func loadEmbeddedIndex() []indexedGame {
-	embeddedIndex.once.Do(func() {
-		f, err := embeddedFS.Open("embedded/ludusavi-index.json.gz")
-		if err != nil {
-			return
-		}
-		defer f.Close()
-		zr, err := gzip.NewReader(f)
-		if err != nil {
-			return
-		}
-		defer zr.Close()
-		raw, err := io.ReadAll(zr)
-		if err != nil {
-			return
-		}
-		_ = json.Unmarshal(raw, &embeddedIndex.games)
-	})
+	embeddedIndex.once.Do(func() { embeddedIndex.games = readEmbeddedIndex() })
 	return embeddedIndex.games
+}
+
+// readEmbeddedIndex is loadEmbeddedIndex without keeping what it read: 24 MB
+// that a caller wanting it once need not hold for as long as the app runs.
+func readEmbeddedIndex() (games []indexedGame) {
+	f, err := embeddedFS.Open("embedded/ludusavi-index.json.gz")
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return nil
+	}
+	defer zr.Close()
+	raw, err := io.ReadAll(zr)
+	if err != nil {
+		return nil
+	}
+	_ = json.Unmarshal(raw, &games)
+	return games
 }
 
 // loadManifestIndex returns the compact index: a locally downloaded

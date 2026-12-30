@@ -285,7 +285,7 @@ func manifestNameIndex() map[string]string {
 	if cached != nil {
 		return cached
 	}
-	built := buildNameIndex(loadEmbeddedIndex())
+	built := buildNameIndex(readEmbeddedIndex())
 	nameIndexMu.Lock()
 	if nameIndexCache == nil {
 		nameIndexCache = built
