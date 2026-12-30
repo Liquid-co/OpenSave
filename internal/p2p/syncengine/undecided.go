@@ -62,7 +62,8 @@ func (e *Engine) UndecidedAbout(gameID, peerID string) []string {
 // saves, whichever devices hold them, so it is asked once:
 //
 //   - answered with "Keep mine" about one device's copy, it is answered for
-//     every device with that same copy (declineAsBefore);
+//     every device with that same copy, one that takes it later
+//     too (declineAsBefore);
 //   - while a device is asking about a copy, others holding that copy do not
 //     ask as well, nor go on asking (askedAlready, askThereOnly);
 //   - once a device that held this one's save has gone on with the other, so

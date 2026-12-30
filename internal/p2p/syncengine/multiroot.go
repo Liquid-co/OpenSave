@@ -244,13 +244,19 @@ func (e *Engine) syncOneRoot(ctx context.Context, gameID string, game store.Game
 	// As for the main folder: a copy taken from a third device (behind.go).
 	judged := e.unchangedButForPeerDeletions(gameID, peer.ID, sr.root.Name, local, base)
 	lastSyncMs := e.lastSyncMsOf(gameID, peer.ID, sr.root.Name)
-	if side := e.whoIsBehind(ctx, gameID, peer, sr.root.Name, base, local, remote, remoteData); side != unknownBehind && !neverAgreed {
+	side := e.whoIsBehind(ctx, gameID, peer, sr.root.Name, base, local, remote, remoteData)
+	if side != unknownBehind && !neverAgreed {
 		base = e.bankBehind(gameID, peer, sr.root.Name, side, local, remote)
 		judged = local
 		if fileList, dirList, err = e.Store.GetSyncStateForRoot(gameID, peer.ID, sr.root.Name); err != nil {
 			return false, err
 		}
 		lineageFiles, lineageDirs = filterLineage(toSet(fileList), rules), filterLineage(toSet(dirList), rules)
+	}
+	// As for the main folder: a copy declined here, taken from a third device.
+	if side == unknownBehind && !sameFiles(local, remote) &&
+		e.declineAsBefore(gameID, peer, sr.root.Name, local, remote, remoteData) {
+		return false, nil
 	}
 	// And the deletions this device recorded in this location, as the main
 	// folder uses them (see SyncWithPeer): a recorded deletion does not depend

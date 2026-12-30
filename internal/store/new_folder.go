@@ -227,12 +227,12 @@ func newFolderTx(tx *sqlx.Tx, gameID, root string) error {
 		if err == nil {
 			// What "Keep mine" declined was declined for the old folder's save,
 			// and that was the one synced when last synced.
-			_, err = tx.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND kind IN (?, ?)`, gameID, NoteDeclined, noteSyncedUntil)
+			_, err = tx.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND kind IN (?, ?, ?)`, gameID, NoteDeclined, formerlyDeclined(""), noteSyncedUntil)
 		}
 	} else {
 		_, err = tx.Exec(`DELETE FROM game_root_sync_state WHERE game_id = ? AND root = ?`, gameID, root)
 		if err == nil {
-			_, err = tx.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND kind = ?`, gameID, DeclinedNote(root))
+			_, err = tx.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND kind IN (?, ?)`, gameID, DeclinedNote(root), formerlyDeclined(root))
 		}
 	}
 	if err == nil {

@@ -25,22 +25,30 @@ func DeclinedNote(root string) string {
 }
 
 // DeclinedAs returns the note of a save location's copy that was declined of
-// any device, where it is one of values, or "".
+// any device, where it is value or orValue, or "". Of one that has moved on
+// since too (formerly_declined.go).
 func (s *Store) DeclinedAs(gameID, root, value, orValue string) string {
 	var v string
 	if err := s.db.Get(&v, `SELECT value FROM peer_notes WHERE game_id = ? AND kind = ? AND value IN (?, ?) LIMIT 1`,
-		gameID, DeclinedNote(root), value, orValue); err != nil {
-		return ""
+		gameID, DeclinedNote(root), value, orValue); err == nil {
+		return v
 	}
-	return v
+	for _, r := range s.formerlyDeclinedOf(gameID, root) {
+		for _, v := range strings.Split(r.Value, "\n") {
+			if v == value || v == orValue {
+				return v
+			}
+		}
+	}
+	return ""
 }
 
 // ClearDeclined removes what was declined of a game: in every save location,
 // and from every peer.
 func (s *Store) ClearDeclined(gameID string) {
 	prefix := DeclinedNote("") + ":"
-	_, _ = s.db.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND (kind = ? OR substr(kind, 1, ?) = ?)`,
-		gameID, NoteDeclined, len(prefix), prefix)
+	_, _ = s.db.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND (kind = ? OR substr(kind, 1, ?) = ? OR substr(kind, 1, ?) = ?)`,
+		gameID, NoteDeclined, len(prefix), prefix, len(formerlyDeclined("")), formerlyDeclined(""))
 }
 
 // DeclinedSave is a peer's copy of one save location that was declined here.

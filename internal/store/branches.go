@@ -107,8 +107,9 @@ func forgetSharedTx(tx *sqlx.Tx, gameID string) error {
 	// Nor is a new folder still to be settled with anyone (new_folder.go), or a
 	// save put back (put_back.go), or one declined: a peer following to this
 	// branch forgets its side of the old one as it does.
-	if _, err := tx.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND (substr(kind, 1, ?) = ? OR substr(kind, 1, ?) = ? OR substr(kind, 1, ?) = ? OR kind IN (?, ?))`,
-		gameID, len(noteNewFolder), noteNewFolder, len(notePutBack), notePutBack, len(NoteDeclined)+1, NoteDeclined+":", NoteDeclined, noteSyncedUntil); err != nil {
+	if _, err := tx.Exec(`DELETE FROM peer_notes WHERE game_id = ? AND (substr(kind, 1, ?) = ? OR substr(kind, 1, ?) = ? OR substr(kind, 1, ?) = ? OR substr(kind, 1, ?) = ? OR kind IN (?, ?))`,
+		gameID, len(noteNewFolder), noteNewFolder, len(notePutBack), notePutBack, len(NoteDeclined)+1, NoteDeclined+":",
+		len(formerlyDeclined("")), formerlyDeclined(""), NoteDeclined, noteSyncedUntil); err != nil {
 		return fmt.Errorf("forget %s's new folder on switching branch: %w", gameID, err)
 	}
 	return nil
