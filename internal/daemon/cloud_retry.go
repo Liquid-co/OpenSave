@@ -82,6 +82,7 @@ func (d *Daemon) retryFailedUploads(inCloud []cloud.CloudFile) {
 		present[f.Name] = true
 	}
 	listingCompletesRetry := d.Cloud.ListedFileCompletesRetry()
+	wanted := map[string]func(string) bool{} // by game
 	var send []store.CloudRetry
 	for _, p := range pending {
 		if (present[p.RemoteName] && listingCompletesRetry) || !snapshot.ArchiveExists(p.ZipPath) {
@@ -90,6 +91,29 @@ func (d *Daemon) retryFailedUploads(inCloud []cloud.CloudFile) {
 		}
 		if d.isSending(p.RemoteName) {
 			continue // owed, and on its way up now
+		}
+		if c := d.cloudCopyOf(p.RemoteName); c.MadeBy != "" {
+			switch d.mirroredCopy(c, inCloud) {
+			case copyThere:
+				d.copyIsUp(p.RemoteName)
+				continue
+			case copyComing:
+				continue
+			}
+		}
+		// Overtaken while it could not be sent: enough newer ones are here that
+		// it would be deleted again as soon as it was up.
+		if _, asked := wanted[p.GameID]; !asked {
+			wanted[p.GameID] = func(string) bool { return true }
+			if game, err := d.Store.GetGame(p.GameID); err == nil {
+				if wants, err := d.CloudWants(game); err == nil {
+					wanted[p.GameID] = wants
+				}
+			}
+		}
+		if _, _, snapID, ok := snapshot.ParseExportEntryName(p.RemoteName); ok && !wanted[p.GameID](snapID) {
+			_ = d.Store.ForgetCloudRetry(p.RemoteName)
+			continue
 		}
 		send = append(send, p)
 	}

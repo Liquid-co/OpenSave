@@ -1,8 +1,10 @@
 package cliapp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -35,6 +37,7 @@ func cmdGame(d *daemon.Daemon, args []string) int {
 		return fail(asJSON, unknownGameError(d, gameID, err))
 	}
 
+	was := game
 	switch key {
 	case "name":
 		name, err := store.CleanGameName(value)
@@ -78,12 +81,31 @@ func cmdGame(d *daemon.Daemon, args []string) int {
 		return fail(asJSON, fmt.Errorf("unknown setting %q\n\n%s", key, gameUsage))
 	}
 
-	if err := d.Store.UpdateGame(game); err != nil {
+	byDaemon := (key == "path" || key == "auto-sync") && daemonRunning()
+	switch {
+	case byDaemon:
+		// It alone can keep its syncs of the game off while the folder changes,
+		// and drop what it remembers of the old one; and it tells the other
+		// devices that the game syncs automatically, or no longer does.
+		change := map[string]any{"savePath": game.SavePath}
+		if key == "auto-sync" {
+			change = map[string]any{"autoSync": game.AutoSync}
+		}
+		_, err = daemonRequest("PATCH", "/api/games/"+url.PathEscape(game.ID), change)
+	case key == "path":
+		err = d.ChangeSaveFolder(context.Background(), was, game)
+	case key == "auto-sync":
+		// The other devices are told once OpenSave runs here.
+		err = d.Store.SetAutoSync(game.ID, game.AutoSync)
+	default:
+		err = d.Store.UpdateGame(game)
+	}
+	if err != nil {
 		return fail(asJSON, err)
 	}
 	// Re-watch so a path or auto-sync change takes effect immediately rather
 	// than at the next restart.
-	if d.Watcher != nil {
+	if d.Watcher != nil && !byDaemon {
 		d.Watcher.Unwatch(game.ID)
 		if game.AutoSync {
 			if err := d.Watcher.Watch(game.ID, game.SavePath); err != nil {
@@ -108,7 +130,8 @@ const gameUsage = `usage: opensave game <gameId> set <key> <value>
   app-id <steam-id>      Steam App ID, used for cover art and cross-device matching
   exe-path <file>        Program to launch the game with, before Steam
   cover-url <url>        Custom cover image
-  auto-sync <true|false> Watch this save and sync it automatically
+  auto-sync <true|false> Watch this save and sync it automatically, on all
+                         your devices: turned off on one, it is off on each
   max-snapshots <n>      Automatic snapshots kept per branch (0 = unlimited)
   max-manual-snapshots <n>
                          Snapshots you took yourself, kept per branch

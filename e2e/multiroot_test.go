@@ -363,3 +363,18 @@ func TestMultiRoot_BackupOntoADeviceMissingTheLocation(t *testing.T) {
 		t.Error("the location was recorded as mapped; this device has no folder for it")
 	}
 }
+
+// Nothing in a folder changes by being added, so no watcher asks for a sync.
+// It used to wait for the next routine check, up to a minute later.
+func TestMultiRoot_AnAddedFolderSyncsAtOnce(t *testing.T) {
+	a, b, gameID := pairAndTrack(t, "RootAtOnce", map[string]string{"save.sav": "primary data"})
+	settled(t, gameID, a, b)
+	aMods, bMods := extraDir(t, a, "mods"), extraDir(t, b, "mods")
+	writeIn(t, aMods, "a.pak", "mod A")
+	addRoot(t, a, gameID, "mods", aMods)
+	time.Sleep(syncSettleWindow)
+	addRoot(t, b, gameID, "mods", bMods)
+	if !testutil.WaitFor(8*time.Second, func() bool { return readIn(bMods, "a.pak") == "mod A" }) {
+		t.Error("the folder's files did not come over as it was added")
+	}
+}

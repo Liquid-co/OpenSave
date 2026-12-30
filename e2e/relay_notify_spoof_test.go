@@ -10,6 +10,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/opensave/opensave/internal/store"
 	"github.com/opensave/opensave/testutil"
 )
 
@@ -163,5 +164,68 @@ func TestRelayUntrack_FromTheRealDeviceStillPropagates(t *testing.T) {
 		return err != nil
 	}) {
 		t.Fatal("A untracked the game, but B still tracks it — the signed untrack did not land")
+	}
+}
+
+// Nor report a sync in another device's name. Such a report says which files
+// the other device now has, and one recorded wrongly has a save deleted.
+//
+// Both ways an intruder has: a report of its own, and one of the device's
+// real ones, kept and sent again. It keeps everything it is handed, which is
+// also how this sees that a real device signs what it sends.
+func TestRelayIntruder_CannotReportASyncInAnotherDevicesName(t *testing.T) {
+	relayURL := startRelay(t)
+	const room = "spoof-report"
+	ears := joinAsEavesdropper(t, relayURL, room)
+	a, b, gameID := pairedAndSynced(t, relayURL, room)
+
+	// How often B noted down that A took files from it.
+	sent := func() (n int) {
+		events, err := b.Daemon.Store.ListActivity(0, gameID, 200)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ev := range events {
+			if ev.Kind == store.ActivitySent {
+				n++
+			}
+		}
+		return n
+	}
+	b.WriteSave("slot2.sav", "B's")
+	syncTo(b, gameID, a.NodeID())
+	if !testutil.WaitFor(60*time.Second, func() bool { return a.ReadSave("slot2.sav") == "B's" && sent() > 0 }) {
+		t.Fatalf("setup: B never heard that A took its file (A has %q, reports %d)", a.ReadSave("slot2.sav"), sent())
+	}
+	time.Sleep(2 * time.Second) // what is still under way
+
+	var reports []map[string]any
+	for _, raw := range ears.snapshot() {
+		var f map[string]any
+		if json.Unmarshal(raw, &f) != nil || f["type"] != "sync-event" {
+			continue
+		}
+		if f["auth"] == nil || f["nonce"] == nil || f["sealedData"] == nil {
+			t.Errorf("a %v report went out unsigned or in the clear: %v", f["eventType"], f)
+		}
+		if f["from"] == a.NodeID() && f["eventType"] == "sync-complete" {
+			reports = append(reports, f)
+		}
+	}
+	if len(reports) == 0 {
+		t.Fatal("setup: no report of A's crossed the room")
+	}
+
+	before := sent()
+	for _, f := range reports {
+		sendAs(t, relayURL, room, f)
+	}
+	sendAs(t, relayURL, room, map[string]any{
+		"type": "sync-event", "to": b.NodeID(), "from": a.NodeID(), "gameId": gameID, "eventType": "sync-complete",
+		"data": map[string]any{"pulledFiles": []string{"only-on-b.sav"}},
+	})
+	time.Sleep(2 * time.Second)
+	if got := sent() - before; got != 0 {
+		t.Errorf("B took %d reports from an intruder for A's", got)
 	}
 }

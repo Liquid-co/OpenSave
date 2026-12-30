@@ -22,11 +22,11 @@ var subCommands = map[string][]string{
 	"exclude":    {"list", "add", "remove"},
 	"scanpath":   {"list", "add", "remove"},
 	"game":       {"set"},
-	"cloud":      {"connect", "setup", "disconnect", "status", "browse", "list", "push", "restore", "delete"},
+	"cloud":      {"connect", "setup", "disconnect", "status", "browse", "list", "push", "restore", "delete", "keep", "check", "take", "skip"},
 	"backup":     {"export", "import"},
 	"config":     {"list", "set"},
 	"locations":  {"add", "remove"},
-	"ignore":     {"add", "remove", "clear", "test"},
+	"ignore":     {"add", "remove", "clear", "test", "restore"},
 	"collection": {"list", "create", "rename", "delete", "add", "remove"},
 }
 

@@ -14,6 +14,15 @@ const (
 	ActivityCloudPulled = "cloud-pulled" // a newer save came from the cloud
 	ActivityEmptied     = "emptied"      // every save file went at once here
 	ActivityConflict    = "conflict"     // this device's save and another's diverged
+	// Automatic syncing turned off, or on, for every device: on the one named,
+	// or on this one.
+	ActivityAutoSyncOff = "auto-sync-off"
+	ActivityAutoSyncOn  = "auto-sync-on"
+	// The files that shouldn't sync changed, for every device, as above.
+	ActivitySyncList = "sync-list"
+	// OpenSave was closed while it was replacing the save, and put it back as it
+	// was when it started again (snapshot/unfinished.go).
+	ActivityUndone = "undone"
 )
 
 // KeepActivity is how many events are kept; older ones go as new ones come.

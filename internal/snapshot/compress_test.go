@@ -96,7 +96,7 @@ func TestSnapshotCompressesWhatCompressesAndStoresTheRest(t *testing.T) {
 
 	// And everything comes back exactly.
 	dst := t.TempDir()
-	if err := UnzipTo(archive, dst); err != nil {
+	if err := UnzipTo(archive, dst, KeepNothing); err != nil {
 		t.Fatal(err)
 	}
 	for name, body := range files {
@@ -136,7 +136,7 @@ func TestSnapshotFileAcrossTheProbeBoundary(t *testing.T) {
 			t.Fatal(err)
 		}
 		dst := t.TempDir()
-		if err := UnzipTo(archive, dst); err != nil {
+		if err := UnzipTo(archive, dst, KeepNothing); err != nil {
 			t.Fatal(err)
 		}
 		got, _ := os.ReadFile(filepath.Join(dst, "save.dat"))

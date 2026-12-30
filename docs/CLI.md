@@ -6,6 +6,7 @@ back, manage cloud backup. A headless server or a Steam Deck living in Game
 Mode never needs the window.
 
 - **Every command in one screen:** `opensave --help`
+- **One command:** `opensave <command> --help`, which only explains it
 - **Full reference page:** `man opensave` (Linux tarball), or
   [`packaging/man/opensave.1`](../packaging/man/opensave.1)
 - **This guide:** how the pieces fit together, and the sequences for actual
@@ -264,6 +265,8 @@ opensave rollback elden-ring snap_1730000000000
 ```
 
 Rolling back snapshots your current save first, so it is always reversible.
+`opensave snapshots` marks the one you went back to as "in use" until the save
+changes again.
 
 How much space they take, and whether they can all still be restored:
 
@@ -335,8 +338,29 @@ Patterns work like a `.gitignore`: a bare name matches at any depth, a leading
 `/` anchors to the top, a trailing `/` means a folder, `!` re-includes. Case is
 ignored, so a rule written on a PC works on a Deck.
 
-Set the same list on every device — each applies its own. **Snapshots still
-capture excluded files**, so an exclusion can never be what loses one.
+The list is the same on all your devices: change it on one and the others go by
+it, each keeping its own version of the files. A device on 2.5.0 or older keeps
+a list of its own. **Snapshots still capture excluded files**, so an exclusion
+can never be what loses one, and restoring a snapshot leaves them as they are.
+Bring one back on its own with `opensave files <gameId> <snapId> <path>`.
+
+## Task: change what a restore leaves alone
+
+A restore leaves alone the files that don't sync. A game's restore list changes
+that for restores on this device only — read after the excluded files, so a
+pattern adds a file a restore leaves alone, even one that syncs, and a line
+starting with `!` makes restores write back a file that does not sync:
+
+```bash
+opensave ignore elden-ring restore                  # the restore list
+opensave ignore elden-ring restore add keybinds.cfg # keep it out of rollbacks
+opensave ignore elden-ring restore add '!local.cfg' # roll this one back too
+opensave ignore elden-ring restore test local.cfg   # would a restore leave it?
+opensave ignore elden-ring restore clear            # back to just the exclusions
+```
+
+A `!` line applies to every restore, a save taken from the cloud included,
+which writes the other device's copy of that file.
 
 ## Task: cloud backup
 
@@ -345,8 +369,8 @@ Signing in is two steps, because approving access needs a browser:
 ```bash
 opensave cloud connect google-drive              # prints a link to open
 # approve in the browser; it lands on a localhost page that won't load —
-# the part you need is code=<something> in its address bar
-opensave cloud connect google-drive --code <code>
+# copy the whole address from its address bar, and paste it in quotes
+opensave cloud connect google-drive --code "http://localhost/callback?state=…&code=…"
 opensave cloud status                            # confirm it took
 ```
 
@@ -362,6 +386,21 @@ opensave cloud list elden-ring
 opensave cloud restore elden-ring <fileName>
 opensave cloud disconnect
 ```
+
+The cloud keeps as many automatic snapshots of a game as the device that sent
+them. To keep fewer there, say how many:
+
+```bash
+opensave cloud keep                     # what it is set to
+opensave cloud keep 5                   # says how many copies would go
+opensave cloud keep 5 --yes             # and deletes them
+opensave cloud keep like-here           # as many as this device again
+opensave cloud keep all
+```
+
+It is each device's own setting, and a device only ever deletes copies it sent
+itself. Pinned snapshots stay, ones you take yourself follow the game's own
+limit for those, and so does the save a device is at, however old it is.
 
 OneDrive needs your own app registration before it will connect at all; Google
 Drive's built-in credentials expire weekly unless you supply your own. Both are
@@ -416,7 +455,7 @@ with it.
 Per game:
 
 ```bash
-opensave game elden-ring set auto-sync false
+opensave game elden-ring set auto-sync false   # on all your devices; `sync` still works
 opensave game elden-ring set max-snapshots 50
 opensave game elden-ring set path /new/location
 ```

@@ -134,6 +134,11 @@ func NewTestDaemon(t *testing.T, name string) *TestDaemon {
 	d.Scanner.LocalLowDir = filepath.Join(home, "no-locallow")
 	d.Scanner.ResolveAppName = nil
 
+	// Its first routine check comes with the second, a minute in, not after ten
+	// seconds: many tests are over by then, and count on what they do being all
+	// that happens.
+	d.P2P.FirstCheckAfter = time.Minute
+
 	// Set the device name for readable pairing flows.
 	settings, err := d.Store.GetSettings()
 	if err != nil {

@@ -126,3 +126,19 @@ func TestOnlyTheIntersectionIsSynced(t *testing.T) {
 		t.Error("a location only this device has was synced against nothing")
 	}
 }
+
+// A save written in the main folder does not make an extra one look changed:
+// the time decides, where nothing better is known, whether both sides are.
+func TestSharedRoots_AFoldersTimeIsThatOfItsOwnFiles(t *testing.T) {
+	e, s := rootEngine(t)
+	if err := s.AddGameRoot("g", "mods", t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	remote := remoteWithRoots(ProtoMultiRoot, map[string]delta.RootManifest{
+		"mods": {Files: map[string]delta.FileEntry{"a.pak": {Hash: "1", MtimeMs: 1000}, "b.pak": {Hash: "2", MtimeMs: 3000}}},
+	})
+	remote.Manifest.LatestMtime = 9000
+	if got := e.sharedRoots("g", remote); len(got) != 1 || got[0].remote.LatestMtime != 3000 {
+		t.Fatalf("the folder's own newest file is from 3000: %+v", got)
+	}
+}

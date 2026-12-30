@@ -17,10 +17,10 @@ import (
 // adoptPeerRoot applies an explicit keep-remote choice to one named save
 // location. Ordinary sync is still governed by ComputeWithDeletions.
 //
-// This is not a filesystem transaction: if an I/O operation fails after a
-// partial apply, the protective snapshot is the undo and conflict stays open.
+// kept is the ID of the protective snapshot. If an I/O operation fails after a
+// partial apply, it is put back, and the conflict stays open.
 func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Game, peer Peer,
-	root syncRoot, before delta.Manifest, remoteData ManifestResponse) error {
+	root syncRoot, before delta.Manifest, kept string, remoteData ManifestResponse) error {
 	remoteRoot, ok := remoteData.Manifest.Extra[root.Name]
 	if !ok || remoteData.Proto < ProtoMultiRoot {
 		return fmt.Errorf("peer no longer exposes the %q save location", root.Name)
@@ -28,6 +28,12 @@ func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Ga
 	rules := e.rulesFor(gameID)
 	local := filterManifest(before, rules)
 	remote := filterManifest(delta.Manifest{Files: remoteRoot.Files, Dirs: remoteRoot.Dirs}, rules)
+	// A single-file location has room for one file (shape.go): the folder
+	// side may have gained files since the conflict was raised.
+	if why := shapeClash(LocalShape(root.Path), FileName(root.Path), local.Files,
+		remoteData.ExtraShapes[root.Name], remote.Files); why != "" {
+		return fmt.Errorf("nothing was changed in the %q location: %s", root.Name, why)
+	}
 	decision := Decision{}
 	for p, f := range remote.Files {
 		if !delta.IsSafePath(root.Path, p) {
@@ -82,7 +88,7 @@ func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Ga
 	// purpose (settle.go). Same-root sync does not apply this location while
 	// its conflict is still registered. The checks below are what reject a
 	// location that changed anyway; they are not a writer mutex.
-	apply := func() error {
+	apply := func() (failed error) {
 		done := e.Writing(gameID)
 		defer done()
 		delta.InvalidateRoot(root.Path)
@@ -93,17 +99,24 @@ func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Ga
 		if current.ManifestHash() != before.ManifestHash() {
 			return fmt.Errorf("%q location changed after protective snapshot; retry resolution", root.Name)
 		}
+		if err := e.waitUntilFree(root, decision.FilesToPull, decision.FilesToDeleteLocally); err != nil {
+			return err
+		}
+		change := e.replacing(gameID, root.Name, kept, remote, decision.FilesToPull, decision.DirsToPull)
+		defer func() { change.over(failed) }()
 		// No deletion or update ever reaches the chosen peer or primary root.
 		e.createPulledDirsIn(gameID, root, decision.DirsToPull, pullAdoptRemote)
 		if len(decision.FilesToPull) > 0 {
 			rootResp := ManifestResponse{Manifest: remote, Proto: remoteData.Proto,
 				ActiveBranch: remoteData.ActiveBranch}
 			if err := e.pullFiles(ctx, peer, gameID, game, root, local, rootResp,
-				decision.FilesToPull, pullAdoptRemote); err != nil {
+				decision.FilesToPull, nil, pullAdoptRemote); err != nil {
 				return fmt.Errorf("pull selected peer version: %w", err)
 			}
 		}
-		e.applyLocalDeletions(gameID, root, decision)
+		if err := e.applyLocalDeletions(gameID, root, current, decision); err != nil {
+			return err
+		}
 		// Normal pull and deletion helpers may skip files. Never claim
 		// success when the resulting filtered contents differ from choice.
 		delta.InvalidateRoot(root.Path)
@@ -121,7 +134,7 @@ func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Ga
 	}
 
 	// Never hold the local write gate during this network round trip.
-	again, err := e.Transport.FetchManifest(ctx, peer, gameID, ManifestQuery{
+	again, err := e.fetchManifest(ctx, peer, gameID, ManifestQuery{
 		Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL,
 	})
 	if err != nil {
@@ -159,7 +172,7 @@ func (e *Engine) adoptPeerRoot(ctx context.Context, gameID string, game store.Ga
 	e.clearRootConflict(gameID, root.Name)
 	if len(decision.FilesToPull) > 0 {
 		e.Transport.ReportSyncEvent(peer, gameID, "sync-complete", map[string]any{
-			"peerName": e.deviceName(), "direction": "upload", "pulledFiles": decision.FilesToPull, "root": root.Name,
+			"peerName": e.deviceName(), "direction": "upload", "pulledFiles": decision.FilesToPull, "root": root.Name, "branch": game.ActiveBranch,
 		})
 		if e.Progress.OnSyncComplete != nil {
 			e.Progress.OnSyncComplete(gameID, ProgressEvent{PeerName: peer.Name, Direction: "download"})

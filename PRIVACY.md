@@ -19,7 +19,10 @@ that runs entirely on your own devices.
 - **Saves & snapshots** stay on your own machine, in the folders you configure
   under Settings → Storage.
 - **Peer-to-peer sync** transfers save data directly between your paired
-  devices — over your LAN, or over the internet through a relay.
+  devices — over your LAN, or over the internet through a relay. From OpenSave
+  2.5.1, paired devices also tell each other when a game was played and for how
+  long, so Activity can show it. That goes to your own devices and nowhere
+  else.
 - **The relay** (whether the default public relay or one you self-host) only
   routes WebSocket frames between paired devices. It writes no save to disk and
   keeps nothing once a device disconnects.
@@ -46,7 +49,8 @@ which identifies the *game* (not you) so its name or cover art can be looked
 up:
 
 - **Update check** — queries the GitHub Releases API to see whether a newer
-  version exists. Sends nothing about you.
+  version exists, and if one does, downloads its list of changes from GitHub.
+  Sends nothing about you.
 - **Game names (Auto-scan)** — asks Steam's public store API to turn a
   detected App ID into a display name.
 - **Save-path database (Auto-scan)** — downloads the community-maintained

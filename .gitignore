@@ -27,6 +27,8 @@ coverage.html
 # `go build ./...` works on a fresh clone (go:embed needs the dir).
 cmd/opensave-app/frontend/dist/*
 !cmd/opensave-app/frontend/dist/.gitkeep
+cmd/opensave-app/frontend/dist-classic/*
+!cmd/opensave-app/frontend/dist-classic/.gitkeep
 cmd/opensave-app/frontend/node_modules/
 cmd/opensave-app/build/bin/
 

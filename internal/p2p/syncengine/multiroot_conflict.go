@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/store"
@@ -28,6 +29,12 @@ type RootConflict struct {
 	RemoteStats SideStats  `json:"remoteStats"`
 	DiffFiles   []DiffFile `json:"diffFiles"`
 	DiffTotal   int        `json:"diffTotal"`
+
+	// remoteHash is the peer's copy as the conflict found it: what "Keep mine"
+	// declines (choices.go).
+	remoteHash string
+	// fromPeer as in Conflict.
+	fromPeer bool
 }
 
 // rootConflictKey identifies one. A game can have several locations diverge
@@ -51,13 +58,14 @@ func (e *Engine) ActiveRootConflicts() []RootConflict {
 	return out
 }
 
-func (e *Engine) registerRootConflict(gameID string, sr sharedRoot, peer Peer, local delta.Manifest) {
+func (e *Engine) registerRootConflict(gameID string, sr sharedRoot, peer Peer, local delta.Manifest, fromPeer bool) {
 	diffs := diffManifests(local, sr.remote)
 	const maxDiffFiles = 100
 	total := len(diffs)
 	if len(diffs) > maxDiffFiles {
 		diffs = diffs[:maxDiffFiles]
 	}
+	remoteHash := filterManifest(sr.remote, e.rulesFor(gameID)).RootHash(delta.PrimaryRoot)
 
 	e.mu.Lock()
 	if e.rootConflicts == nil {
@@ -69,6 +77,8 @@ func (e *Engine) registerRootConflict(gameID string, sr sharedRoot, peer Peer, l
 		RemoteStats: manifestStats(sr.remote),
 		DiffFiles:   diffs,
 		DiffTotal:   total,
+		remoteHash:  remoteHash,
+		fromPeer:    fromPeer,
 	}
 	e.mu.Unlock()
 
@@ -86,11 +96,11 @@ func (e *Engine) clearRootConflict(gameID, root string) {
 	}
 }
 
-func (e *Engine) hasRootConflict(gameID, root string) bool {
+// rootConflict is the question waiting about one location, or nil.
+func (e *Engine) rootConflict(gameID, root string) *RootConflict {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	_, ok := e.rootConflicts[rootConflictKey(gameID, root)]
-	return ok
+	return e.rootConflicts[rootConflictKey(gameID, root)]
 }
 
 // riskCapturedInSnapshot proves the exact pre-replacement bytes are present
@@ -119,23 +129,25 @@ func riskCapturedInSnapshot(captured []store.CapturedFile, root string, before d
 // conflict resolution. A successful ZIP creation alone is insufficient:
 // OpenSave can omit an unrelated locked file and still create a partial ZIP.
 // What must be proved is every local file this operation will replace.
-func (e *Engine) requireRootSafety(gameID, root, action string, before delta.Manifest, atRisk []string) error {
-	comment := fmt.Sprintf("Before %s for the %q save location", action, root)
+//
+// comment is what the history says of the snapshot, where the interfaces put it
+// in the reader's language (lib/snapshots.js).
+func (e *Engine) requireRootSafety(gameID, root, action, comment string, before delta.Manifest, atRisk []string) (snapshotID string, err error) {
 	snap, err := e.Snapshots.CreateBeforeReplacing(gameID, comment)
 	if err != nil {
-		return fmt.Errorf("refusing to %s for the %q save location: safety snapshot failed: %w", action, root, err)
+		return "", fmt.Errorf("refusing to %s for the %q save location: safety snapshot failed: %w", action, root, err)
 	}
 	if len(atRisk) == 0 {
-		return nil
+		return snap.ID, nil
 	}
 	captured, err := e.Store.SnapshotFiles(snap.ID)
 	if err != nil {
-		return fmt.Errorf("refusing to %s for the %q save location: cannot verify safety snapshot files: %w", action, root, err)
+		return "", fmt.Errorf("refusing to %s for the %q save location: cannot verify safety snapshot files: %w", action, root, err)
 	}
 	if err := riskCapturedInSnapshot(captured, root, before, atRisk); err != nil {
-		return fmt.Errorf("refusing to %s: incomplete safety snapshot: %w", action, err)
+		return "", fmt.Errorf("refusing to %s: incomplete safety snapshot: %w", action, err)
 	}
-	return nil
+	return snap.ID, nil
 }
 
 // ResolveRootConflict applies the user's choice to one save location.
@@ -149,6 +161,11 @@ func (e *Engine) requireRootSafety(gameID, root, action string, before delta.Man
 // A snapshot is taken first either way. That snapshot covers every location
 // of the game, so it is a real undo for a choice made about one of them.
 func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, resolution string) error {
+	done := e.answering(gameID, root)
+	if done == nil {
+		return ErrAnswering
+	}
+	defer done()
 	e.mu.Lock()
 	conflict := e.rootConflicts[rootConflictKey(gameID, root)]
 	e.mu.Unlock()
@@ -190,7 +207,9 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 	for file := range rootLocal.Files {
 		atRisk = append(atRisk, file)
 	}
-	if err := e.requireRootSafety(gameID, root, "resolve the conflict with "+peer.Name, rootLocal, atRisk); err != nil {
+	comment := fmt.Sprintf("before choosing which %q save location to keep", root)
+	kept, err := e.requireRootSafety(gameID, root, "resolve the conflict with "+peer.Name, comment, rootLocal, atRisk)
+	if err != nil {
 		return err
 	}
 
@@ -203,7 +222,7 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 		if err != nil {
 			return err
 		}
-		remoteData, err := e.Transport.FetchManifest(ctx, peer, gameID, ManifestQuery{
+		remoteData, err := e.fetchManifest(ctx, peer, gameID, ManifestQuery{
 			Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL,
 		})
 		if isSettling(err) {
@@ -233,6 +252,11 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 			}
 			return err
 		}
+		// Until the peer has taken it, this device's next sync must not take
+		// back the copy declined here (choices.go).
+		e.noteAsking(gameID, peer, root, remoteData)
+		now := filterManifest(delta.Manifest{Files: remoteRoot.Files, Dirs: remoteRoot.Dirs}, e.rulesFor(gameID))
+		_ = e.Store.SetPeerNote(gameID, peerID, store.DeclinedNote(root), now.RootHash(delta.PrimaryRoot))
 		e.clearRootConflict(gameID, root)
 		e.Transport.TriggerPeerPull(peer, gameID)
 		e.Log("info", fmt.Sprintf("the %q save location of %q resolved: this device's version becomes the shared one",
@@ -242,7 +266,7 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 	case "keep-remote":
 		// Validate the selected peer and named root before touching local data
 		// or its conflict/lineage records.
-		remoteData, fetchErr := e.Transport.FetchManifest(ctx, peer, gameID, ManifestQuery{
+		remoteData, fetchErr := e.fetchManifest(ctx, peer, gameID, ManifestQuery{
 			Name: game.Name, SavePath: game.SavePath, AppID: game.AppID, CoverURL: game.CoverURL,
 		})
 		if isSettling(fetchErr) {
@@ -261,8 +285,13 @@ func (e *Engine) ResolveRootConflict(ctx context.Context, gameID, peerID, root, 
 		// Re-entering the ordinary sync planner after clearing the agreed
 		// base uses local mtimes and can push local data to the chosen peer.
 		// Explicit keep-remote must instead apply and verify the peer's copy.
-		return e.adoptPeerRoot(ctx, gameID, game, peer,
-			syncRoot{Name: root, Path: path}, rootLocal, remoteData)
+		replacing := time.Now()
+		if err := e.adoptPeerRoot(ctx, gameID, game, peer,
+			syncRoot{Name: root, Path: path}, rootLocal, kept, remoteData); err != nil {
+			return err
+		}
+		e.noteEmptiedByPeer(gameID, replacing) // taken on purpose, if it is an emptied one
+		return nil
 	}
 	return fmt.Errorf("unknown resolution %q", resolution)
 }

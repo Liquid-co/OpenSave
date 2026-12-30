@@ -391,52 +391,6 @@ func (s *Service) Delete(f CloudFile) error {
 	return p.remove(f)
 }
 
-// PruneGameBranch keeps the newest `keep` remote snapshots of one game
-// branch and deletes the rest — the cloud-side mirror of local snapshot
-// retention. matchName reports whether a remote file belongs to the
-// game+branch (the caller owns the naming scheme). keep <= 0 disables
-// pruning.
-func (s *Service) PruneGameBranch(matchName func(string) bool, keep int) (int, error) {
-	if keep <= 0 {
-		return 0, nil
-	}
-	files, err := s.List()
-	if err != nil {
-		return 0, err
-	}
-	var matches []CloudFile
-	for _, f := range files {
-		if matchName(f.Name) {
-			matches = append(matches, f)
-		}
-	}
-	if len(matches) <= keep {
-		return 0, nil
-	}
-	// Newest first; delete everything past `keep`.
-	sortByCreatedDesc(matches)
-	pruned := 0
-	for _, f := range matches[keep:] {
-		if err := s.Delete(f); err != nil {
-			s.Log("warn", fmt.Sprintf("cloud: prune of %s failed: %v", f.Name, err))
-			continue
-		}
-		pruned++
-	}
-	if pruned > 0 {
-		s.Log("info", fmt.Sprintf("cloud: pruned %d old snapshot(s) beyond retention of %d", pruned, keep))
-	}
-	return pruned, nil
-}
-
-func sortByCreatedDesc(files []CloudFile) {
-	for i := 1; i < len(files); i++ {
-		for j := i; j > 0 && files[j].CreatedTime > files[j-1].CreatedTime; j-- {
-			files[j], files[j-1] = files[j-1], files[j]
-		}
-	}
-}
-
 func (s *Service) httpClient() *http.Client {
 	if s.HTTP != nil {
 		return s.HTTP

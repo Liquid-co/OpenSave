@@ -317,7 +317,7 @@ func TestAnOfferIsLoggedOnce(t *testing.T) {
 	c := newCVEFixture(t)
 	var warned int
 	c.engine.Log = func(level, msg string) {
-		if strings.Contains(msg, "offered on Home instead") {
+		if strings.Contains(msg, "offered in the app instead") {
 			warned++
 		}
 	}

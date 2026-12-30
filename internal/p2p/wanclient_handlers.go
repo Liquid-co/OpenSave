@@ -28,6 +28,13 @@ func (w *WanClient) handleMessage(ctx context.Context, msg RelayMessage) {
 		return
 	}
 
+	if msg.Type == "bye" {
+		if msg.From != "" && msg.From != localID {
+			w.peerLeft(msg)
+		}
+		return
+	}
+
 	// Presence tracking for any message carrying a sender.
 	if msg.From != "" && msg.From != localID {
 		w.trackPresence(msg)
@@ -65,7 +72,7 @@ func (w *WanClient) handleMessage(ctx context.Context, msg RelayMessage) {
 		settings, err := w.engine.Store.GetSettings()
 		if err == nil {
 			w.send(RelayMessage{
-				Type: "hello-reply", To: msg.From, From: localID,
+				Type: "hello-reply", To: msg.From, From: localID, Run: w.runID,
 				DeviceName: settings.DeviceName, DeviceType: settings.DeviceType, Port: settings.Port,
 				AppVersion: version.Version, BuildTimeMs: version.BuildTimeMs(),
 			})
@@ -116,20 +123,17 @@ func (w *WanClient) handleMessage(ctx context.Context, msg RelayMessage) {
 		}
 
 	case "sync-event":
-		// Unseal before anything reads the payload. Every branch below uses
-		// msg.Data, so decrypting in place here keeps them all unchanged
-		// rather than leaving one of them reading ciphertext.
-		if len(msg.SealedData) > 0 {
-			plain, err := w.engine.openFromPeer(msg.From, msg.SealedData)
-			if err != nil {
-				w.engine.Log("warn", fmt.Sprintf(
-					"could not decrypt a sync update from %s: %v", msg.From, err))
-				return
-			}
-			msg.Data = plain
+		if msg.From == localID {
+			return
 		}
+		report, err := w.engine.openSyncEvent(msg)
+		if err != nil {
+			w.engine.Log("warn", fmt.Sprintf("refused a sync update claiming to be from %s: %v", msg.From, err))
+			return
+		}
+		sp := syncengine.Peer{ID: report.peer.ID, Name: report.peer.Name, Address: "relay", Port: report.peer.Port, IsWan: true}
 		var ev syncengine.ProgressEvent
-		_ = json.Unmarshal(msg.Data, &ev)
+		_ = json.Unmarshal(report.data, &ev)
 		switch msg.EventType {
 		case "sync-start":
 			if w.engine.Sync.Progress.OnSyncStart != nil {
@@ -146,28 +150,28 @@ func (w *WanClient) handleMessage(ctx context.Context, msg RelayMessage) {
 			// Peer finished pulling from us over the relay. Handled exactly as
 			// on the LAN; recording the files now matters more here, since the
 			// manifest round trip it saves is slower over the relay.
-			if peer, err := w.engine.Store.GetPeer(msg.From); err == nil {
-				sp := syncengine.Peer{ID: peer.ID, Name: peer.Name, Address: "relay", Port: peer.Port, IsWan: true}
-				var raw map[string]any
-				_ = json.Unmarshal(msg.Data, &raw)
-				w.engine.peerFinishedPulling(msg.GameID, sp, raw)
-			}
+			var raw map[string]any
+			_ = json.Unmarshal(report.data, &raw)
+			w.engine.peerFinishedPulling(msg.GameID, sp, raw, report.signed)
 		case "in-sync":
 			// Peer verified both sides match: confirm on our side (hash
 			// re-check) before recording lineage + last-synced.
 			var payload struct {
 				ManifestHash string `json:"manifestHash"`
 			}
-			_ = json.Unmarshal(msg.Data, &payload)
+			_ = json.Unmarshal(report.data, &payload)
 			claimedHash := payload.ManifestHash
-			if peer, err := w.engine.Store.GetPeer(msg.From); err == nil {
-				sp := syncengine.Peer{ID: peer.ID, Name: peer.Name, Address: "relay", Port: peer.Port, IsWan: true}
-				go func() {
-					refreshCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-					defer cancel()
-					w.engine.Sync.ConfirmInSync(refreshCtx, msg.GameID, sp, claimedHash)
-				}()
+			if !report.signed {
+				// It may be an old one: the save this device has gone back to
+				// then matches it, and would be recorded as the one the peer
+				// has now. Without the claim the peer is asked instead.
+				claimedHash = ""
 			}
+			go func() {
+				refreshCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				defer cancel()
+				w.engine.Sync.ConfirmInSync(refreshCtx, msg.GameID, sp, claimedHash)
+			}()
 		case "sync-error":
 			if w.engine.Sync.Progress.OnSyncError != nil {
 				w.engine.Sync.Progress.OnSyncError(msg.GameID, ev)
@@ -222,7 +226,8 @@ func (w *WanClient) trackPresence(msg RelayMessage) {
 	}
 	peer, err := w.engine.Store.GetPeer(msg.From)
 	if err == nil {
-		wasOffline := peer.Status != "online"
+		restarted := w.peerRestarted(msg)
+		wasOffline := peer.Status != "online" || restarted
 		changed := wasOffline || peer.Address != "relay"
 		now := time.Now().UnixMilli()
 		// Written when something changed, and otherwise only every few
@@ -257,6 +262,74 @@ func (w *WanClient) trackPresence(msg RelayMessage) {
 		w.discovered[msg.From] = p
 	}
 	w.mu.Unlock()
+}
+
+// peerRestartsApart is how soon after another a restart of the same peer is
+// believed. The run a message names is, like its sender, only what it says, and
+// each new one costs a sync of every game.
+const peerRestartsApart = 5 * time.Second
+
+// peerRestarted reports whether a message is the first of a peer that has
+// started again since it was last heard from, and gives up on what it was asked
+// before.
+//
+// A device back within seconds never read as gone: a peer counts as offline
+// only after twenty seconds of silence. So nothing told the others to sync with
+// it, though what they sent it meanwhile was lost. And a sync that had asked it
+// for its files waited fifty seconds for an answer nobody was going to give,
+// with the game's syncs with every other device waiting behind it.
+func (w *WanClient) peerRestarted(msg RelayMessage) bool {
+	if msg.Run == "" {
+		return false // an older version
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	was, known := w.runs[msg.From]
+	if !known {
+		was.id = w.discovered[msg.From].run // seen in the room before it was paired
+	}
+	if known && was.id == msg.Run || was.id != "" && time.Since(was.at) < peerRestartsApart {
+		return false
+	}
+	if w.runs == nil {
+		w.runs = map[string]peerRun{}
+	}
+	w.runs[msg.From] = peerRun{msg.Run, time.Now()}
+	if was.id == "" || was.id == msg.Run {
+		return false
+	}
+	w.giveUpOnLocked(msg.From)
+	return true
+}
+
+// giveUpOnLocked ends the wait for what a peer was asked and will not answer.
+func (w *WanClient) giveUpOnLocked(peerID string) {
+	for id, pr := range w.pending {
+		if pr.peerID == peerID && pr.gone != nil {
+			close(pr.gone)
+			delete(w.pending, id)
+		}
+	}
+}
+
+// peerLeft takes a device's word that it is closing (sayBye): it is offline
+// now, and what it was asked is given up on. One that restarted says it as the
+// run before, and that can arrive after it is back.
+func (w *WanClient) peerLeft(msg RelayMessage) {
+	w.mu.Lock()
+	if run, known := w.runs[msg.From]; known && run.id != msg.Run {
+		w.mu.Unlock()
+		return
+	}
+	w.giveUpOnLocked(msg.From)
+	delete(w.discovered, msg.From)
+	w.mu.Unlock()
+
+	if peer, err := w.engine.Store.GetPeer(msg.From); err == nil && peer.Address == "relay" && peer.Status != "offline" {
+		peer.Status = "offline"
+		_ = w.engine.Store.UpdatePeer(peer)
+	}
+	w.engine.notifyPeerUpdate()
 }
 
 // warnIfStalePairing explains the one failure this protocol cannot repair on
@@ -307,7 +380,7 @@ func (w *WanClient) recordDiscovered(msg RelayMessage) {
 		ID: msg.From, DeviceName: msg.DeviceName,
 		DeviceType: orDefault(msg.DeviceType, "desktop"),
 		Address:    "relay", Port: msg.Port, IsWan: true,
-		LastSeen: time.Now().UnixMilli(),
+		LastSeen: time.Now().UnixMilli(), run: msg.Run,
 	}
 	w.mu.Unlock()
 	if !existed {
@@ -379,9 +452,13 @@ func (w *WanClient) routeRequest(ctx context.Context, msg RelayMessage) (int, an
 		strings.HasPrefix(route, "/sync/trigger/") ||
 		strings.HasPrefix(route, "/delete-file/") ||
 		route == "/games" ||
+		route == playSessionsRoute ||
+		route == lookRoute ||
 		route == "/unpair" ||
 		route == "/untrack" ||
-		route == "/retrack"
+		route == "/retrack" ||
+		route == autoSyncRoute ||
+		route == syncListRoute
 
 	peer, pairedErr := w.engine.Store.GetPeer(from)
 	isPaired := pairedErr == nil
@@ -551,8 +628,40 @@ func (w *WanClient) routeRequest(ctx context.Context, msg RelayMessage) (int, an
 		}
 		return 200, map[string]any{"success": true}
 
+	case route == autoSyncRoute:
+		var body autoSyncNotice
+		if err := json.Unmarshal(msg.Body, &body); err != nil || body.GameID == "" || body.On == nil {
+			return 400, map[string]string{"error": "gameId and on are required"}
+		}
+		w.engine.applyPeerAutoSync(from, body)
+		return 200, map[string]any{"success": true}
+
+	case route == syncListRoute:
+		var body syncListNotice
+		if err := json.Unmarshal(msg.Body, &body); err != nil || body.GameID == "" || body.List == nil {
+			return 400, map[string]string{"error": "gameId and list are required"}
+		}
+		w.engine.applyPeerSyncList(from, body)
+		return 200, map[string]any{"success": true}
+
 	case route == "/games":
 		return 200, w.engine.PeerGameList()
+
+	case route == lookRoute:
+		return 200, w.engine.lookForPeers()
+
+	case route == playSessionsRoute:
+		var body playSessionsRequest
+		if len(msg.Body) > 0 {
+			if err := json.Unmarshal(msg.Body, &body); err != nil {
+				return 400, map[string]string{"error": "since is required"}
+			}
+		}
+		reply, err := w.engine.playSessionsSince(body.Since)
+		if err != nil {
+			return 500, map[string]string{"error": "play sessions could not be read"}
+		}
+		return 200, reply
 
 	case strings.HasPrefix(route, "/manifest/"):
 		return w.serveManifest(route, msg.Body, msg.From)
@@ -611,9 +720,12 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 			AppID    string `json:"appId"`
 			CoverURL string `json:"coverUrl"`
 			Held     string `json:"held"`
+
+			NewFolders []string        `json:"newFolders"`
+			AutoSync   *store.AutoSync `json:"autoSync"`
 		}
 		if json.Unmarshal(body, &b) == nil && (b.Name != "" || b.SavePath != "") {
-			query = manifestGameQuery{Name: b.Name, SavePath: b.SavePath, IsFile: b.IsFile, AppID: b.AppID, CoverURL: b.CoverURL, Held: b.Held}
+			query = manifestGameQuery{Name: b.Name, SavePath: b.SavePath, IsFile: b.IsFile, AppID: b.AppID, CoverURL: b.CoverURL, Held: b.Held, NewFolders: b.NewFolders, AutoSync: b.AutoSync}
 		}
 	}
 
@@ -625,8 +737,14 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 	if err != nil {
 		return 404, map[string]string{"error": err.Error()}
 	}
+	w.engine.Sync.TakeAutoSync(game.ID, peerID, query.AutoSync) // autosync.go
 	if w.engine.holdingBack(game) {
+		w.engine.settleNewFolder(game.ID)
 		return 404, map[string]string{"error": syncengine.HeldMessage}
+	}
+	if why := w.engine.Sync.WithholdFrom(game.ID, peerID, query.NewFolders); why != "" {
+		w.engine.settleNewFolder(game.ID)
+		return 404, map[string]string{"error": why}
 	}
 	if w.engine.Sync.PlayingHere(game.ID) {
 		return 503, map[string]string{"error": syncengine.PlayingMessage}
@@ -639,18 +757,54 @@ func (w *WanClient) serveManifest(route string, body json.RawMessage, peerID str
 		return 503, map[string]string{"error": syncengine.SettlingMessage}
 	}
 	defer readDone()
+	// And by the name of the branch it is of, as on the LAN.
+	if now, err := w.engine.Store.GetGame(game.ID); err == nil {
+		game = now
+	}
 
 	manifest, err := delta.BuildManifest(game.SavePath)
 	if err != nil {
 		return 500, map[string]string{"error": err.Error()}
 	}
+	// As on the LAN: a device whose save is one file is not described a
+	// folder of other files here (syncengine/shape.go).
+	if why := w.engine.Sync.ShapeClashForAsker(game.ID, game.SavePath, manifest, query.IsFile, query.SavePath); why != "" {
+		w.engine.Log("warn", fmt.Sprintf("did not describe %q to a device that holds it as one file: %s", game.Name, why))
+		return 409, map[string]string{"error": syncengine.ShapeMismatchMessage + " (" + why + ")"}
+	}
 	w.engine.Sync.NoteServed(game.ID, peerID, manifest) // syncengine/served.go
 	resp := map[string]any{
 		"gameId": gameID, "activeBranch": game.ActiveBranch, "manifest": manifest,
+		"branchSince":       w.engine.Store.BranchSince(game.ID, game.ActiveBranch),
 		"deletionConfirmed": w.engine.Sync.DeletionConfirmed(game.ID),
+		"autoSync":          w.engine.Sync.AutoSyncOf(game.ID),
+		"syncList":          w.engine.Sync.SyncListOf(game.ID),
+		"undecided":         w.engine.Sync.UndecidedAbout(game.ID, peerID),
+	}
+	if copies := w.engine.Sync.UndecidedCopies(game.ID, peerID); len(copies) > 0 {
+		resp["undecidedCopies"] = copies
+	}
+	if given := w.engine.Sync.GivenNewFolders(game.ID, peerID); len(given) > 0 {
+		resp["newFolders"] = given
+	}
+	if shape := syncengine.LocalShape(game.SavePath); shape != "" {
+		resp["shape"] = shape
 	}
 	if query.Held != "" && w.engine.Sync.HeldState(game.ID, query.Held) {
 		resp["heldYours"] = true
+	}
+	if agreed := w.engine.Sync.AgreedWith(game.ID, peerID); len(agreed) > 0 {
+		resp["agreed"] = agreed
+	}
+	resp["takesDeletions"] = ServedProto() >= syncengine.ProtoMultiRoot
+	if gone := w.engine.Sync.ToDeleteBy(game.ID, peerID, manifest); len(gone) > 0 {
+		resp["toDelete"] = gone
+	}
+	// The relay carries the main save folder only, so a game with others is
+	// described in part.
+	extra, rootsErr := w.engine.Store.GameRootPaths(game.ID)
+	if rec := w.engine.Sync.SaveRecordFor(game.ID, manifest, rootsErr == nil && len(extra) == 0); rec != nil {
+		resp["saveRecord"] = rec
 	}
 	if latest, err := w.engine.Snapshots.LatestSnapshot(gameID, ""); err == nil {
 		resp["latestSnapshot"] = syncengine.SnapshotInfo{ID: latest.ID, Timestamp: latest.Timestamp, Comment: latest.Comment}
@@ -689,6 +843,9 @@ func (w *WanClient) serveBlocks(route string, rawBody json.RawMessage) (int, any
 		fullPath = game.SavePath
 	}
 	blocks, err := delta.ReadBlocks(fullPath, body.BlockIndices, body.BlockSize)
+	if os.IsNotExist(err) {
+		return 404, map[string]string{"error": syncengine.FileGoneMessage}
+	}
 	if err != nil {
 		return 500, map[string]string{"error": err.Error()}
 	}
@@ -723,34 +880,12 @@ func (w *WanClient) serveDeleteFile(route string, rawBody json.RawMessage, fromP
 	if !delta.IsSafePath(game.SavePath, body.RelPath) {
 		return 403, map[string]string{"error": "invalid path"}
 	}
-	// Resolved, not joined: this device's manifest advertises the agreed
-	// (composed) spelling, while the file on this disk may be stored
-	// decomposed — a macOS save. Joining the key verbatim would fail to
-	// find the very file this device just offered.
-	full := delta.LocalNameFor(game.SavePath, body.RelPath)
-	_ = os.Chmod(full, 0o666)
-	deleting := time.Now()
-	// Remembered as on the LAN route (syncengine/peerdeleted.go).
-	var entry delta.FileEntry
-	info, statErr := os.Stat(full)
-	if statErr == nil && !info.IsDir() {
-		entry, _ = delta.FileEntryFor(full)
+	var peer syncengine.Peer
+	if p, err := w.engine.Store.GetPeer(fromPeerID); err == nil {
+		peer = syncengine.Peer{ID: p.ID, Name: p.Name, Address: p.Address, Port: p.Port, IsWan: p.Address == "relay"}
 	}
-	if os.Remove(full) == nil {
-		if statErr == nil && (info.IsDir() || entry.Hash != "") {
-			w.engine.Sync.NotePeerDeletion(game.ID, "", body.RelPath, entry, info.IsDir())
-		}
-		asker := "another device"
-		if peer, err := w.engine.Store.GetPeer(fromPeerID); err == nil {
-			asker = peer.Name
-		}
-		w.engine.Sync.NoteEmptiedByPeer(gameID, asker, deleting)
-	}
-
-	if peer, pErr := w.engine.Store.GetPeer(fromPeerID); pErr == nil {
-		w.engine.refreshLineageAfterDeletion(gameID, syncengine.Peer{
-			ID: peer.ID, Name: peer.Name, Address: peer.Address, Port: peer.Port,
-		})
+	if !w.engine.deleteForPeer(game.ID, "", game.SavePath, body.RelPath, peer) {
+		return 409, map[string]string{"error": notSharedMessage}
 	}
 	return 200, map[string]any{"success": true}
 }

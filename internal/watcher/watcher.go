@@ -54,7 +54,13 @@ const (
 	// rather than ignored — see ErrEventOverflow below.
 	watchBufferBytes = 8 * 1024
 
-	debounceDelay      = 2 * time.Second
+	debounceDelay = 2 * time.Second
+	// ownSettle is how long nothing else may come in after a burst of
+	// OpenSave's own changes was read, before what was read is recorded as
+	// seen. What a game wrote just before the reading ended is in there as
+	// well, and its events are still on their way: recorded at once, that save
+	// read as no change by the time they came, and got no snapshot.
+	ownSettle          = 500 * time.Millisecond
 	guardPollInterval  = 5 * time.Second
 	snapshotMaxRetries = 5
 	snapshotRetryDelay = 1500 * time.Millisecond
@@ -241,6 +247,12 @@ type gameWatch struct {
 	// then — a pull creates folders and writes into them before they are
 	// watched, and that is still the pull. Event loop only.
 	foreignFolders bool
+	// foreignInside: a folder that just came under watch holds something that
+	// is not OpenSave's, whoever made the folder (holdsForeign).
+	foreignInside atomic.Bool
+	// settling: OpenSave wrote the save, and that is not recorded yet
+	// (Engine.Settling).
+	settling atomic.Bool
 
 	// folders carries directories to put under watch to registerFolders. See
 	// there for why the event loop does not register them itself.
@@ -362,6 +374,9 @@ func (e *Engine) catchUpWorker() {
 	}
 }
 
+// catchUpAgainAfter is when a game is looked at again that a sync was writing.
+const catchUpAgainAfter = time.Second
+
 // catchUpOne checks one game against the hash recorded at its last
 // auto-snapshot, and snapshots it if the folder has moved on.
 //
@@ -378,6 +393,15 @@ func (e *Engine) catchUpOne(job catchUpJob) {
 	}
 	last, err := e.cb.GetLastManifestHash(job.gameID)
 	if err != nil || last == "" {
+		return
+	}
+	// A sync is writing it: looked at once that is done. Following the other
+	// devices to a branch that is new here empties the folder before it fills
+	// it, and the watch can start in between, as a game is tracked or as
+	// OpenSave starts. The empty folder was snapshotted, and all of the save
+	// taken for deleted here.
+	if e.syncWritingNow(job.gameID) {
+		time.AfterFunc(catchUpAgainAfter, func() { e.queueCatchUp(job) })
 		return
 	}
 	// A baseline exists, so the ordinary change path answers the question: it
@@ -552,6 +576,18 @@ func (e *Engine) Watching(gameID string) (savePath string, ok bool) {
 		return "", false
 	}
 	return gw.savePath, true
+}
+
+// Settling reports whether OpenSave has just written a game's save and that is
+// not recorded yet. Until then the recorded hash is of the save before, and one
+// a sync has just put there reads as changed here. A change of the game's own
+// is one, recorded or not, so it does not count: nor does a log it goes on
+// writing, in a file left out of syncing.
+func (e *Engine) Settling(gameID string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	gw, ok := e.games[gameID]
+	return ok && gw.settling.Load()
 }
 
 // WatchedGames returns the ids currently being watched.
@@ -741,7 +777,15 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 
 	var debounce *time.Timer
 	var debounceC <-chan time.Time
+	// ownHash is what a burst of OpenSave's own changes left, recorded once
+	// ownSettled fires (ownSettle).
+	var ownHash string
+	var ownSettled <-chan time.Time
 	resetDebounce := func() {
+		ownSettled = nil
+		if gw.ownEvents {
+			gw.settling.Store(true)
+		}
 		if debounce == nil {
 			debounce = time.NewTimer(debounceDelay)
 			debounceC = debounce.C
@@ -806,8 +850,8 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 			// that was busy. Anything written into a folder before its watch
 			// existed raised no event of its own, so read the tree again once
 			// things are quiet. Whose change that is follows from whose
-			// folders they were: what OpenSave created, it also filled.
-			if gw.foreignFolders {
+			// folders they were, and from what is in them.
+			if gw.foreignInside.Swap(false) || gw.foreignFolders {
 				gw.otherEvents = true
 				gw.pendingChange.Store(true)
 			} else {
@@ -902,7 +946,18 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 			ownOnly := gw.ownEvents && !gw.otherEvents
 			gw.ownEvents, gw.otherEvents = false, false
 			gw.pendingChange.Store(false)
-			e.handleChangeFrom(ctx, gw, ownOnly)
+			if ownHash = e.handleChangeFrom(ctx, gw, ownOnly); ownHash != "" {
+				ownSettled = time.After(ownSettle)
+			} else {
+				gw.settling.Store(false)
+			}
+
+		case <-ownSettled:
+			ownSettled = nil
+			if err := e.cb.SetLastManifestHash(gw.gameID, ownHash); err != nil {
+				e.log("warn", fmt.Sprintf("failed to record manifest hash for %q: %v", gw.gameID, err))
+			}
+			gw.settling.Store(false)
 		}
 	}
 }
@@ -952,14 +1007,15 @@ func (e *Engine) handleChange(ctx context.Context, gw *gameWatch) {
 // half-way between two states, until they had filled the retention budget and
 // pushed out the snapshots worth keeping. So the burst only moves the recorded
 // hash, which keeps the next real change measured against what is actually on
-// disk; anything not known to be ours is snapshotted as before.
-func (e *Engine) handleChangeFrom(ctx context.Context, gw *gameWatch, ownOnly bool) {
+// disk; anything not known to be ours is snapshotted as before. That hash is
+// returned, for the event loop to record (ownSettle).
+func (e *Engine) handleChangeFrom(ctx context.Context, gw *gameWatch, ownOnly bool) (own string) {
 	// Gameplay guard: the game may still be mid-write.
 	for anyFileLocked(gw.savePath) {
 		e.log("info", fmt.Sprintf("save files for %q are in use; waiting (gameplay guard)", gw.gameID))
 		select {
 		case <-ctx.Done():
-			return
+			return ""
 		case <-time.After(guardPollInterval):
 		}
 	}
@@ -967,7 +1023,7 @@ func (e *Engine) handleChangeFrom(ctx context.Context, gw *gameWatch, ownOnly bo
 	manifest, failures, err := delta.BuildMultiManifest(gw.savePath, gw.extra)
 	if err != nil {
 		e.log("warn", fmt.Sprintf("manifest build failed for %q: %v", gw.gameID, err))
-		return
+		return ""
 	}
 	for name, failure := range failures {
 		e.log("warn", fmt.Sprintf("cannot read the %q save location of %s: %v", name, gw.gameID, failure))
@@ -985,13 +1041,10 @@ func (e *Engine) handleChangeFrom(ctx context.Context, gw *gameWatch, ownOnly bo
 	lastHash, err := e.cb.GetLastManifestHash(gw.gameID)
 	if err == nil && lastHash == currentHash {
 		e.log("info", fmt.Sprintf("no content change for %q; skipping auto-snapshot", gw.gameID))
-		return
+		return ""
 	}
 	if ownOnly {
-		if err := e.cb.SetLastManifestHash(gw.gameID, currentHash); err != nil {
-			e.log("warn", fmt.Sprintf("failed to record manifest hash for %q: %v", gw.gameID, err))
-		}
-		return
+		return currentHash
 	}
 	// Recorded by a build that still counted launcher files: the same save in
 	// today's terms, re-taken once rather than snapshotted as a change.
@@ -999,10 +1052,10 @@ func (e *Engine) handleChangeFrom(ctx context.Context, gw *gameWatch, ownOnly bo
 		if err := e.cb.SetLastManifestHash(gw.gameID, currentHash); err != nil {
 			e.log("warn", fmt.Sprintf("failed to record manifest hash for %q: %v", gw.gameID, err))
 		}
-		return
+		return ""
 	}
 	if e.cb.HoldSnapshot != nil && e.cb.HoldSnapshot(gw.gameID) {
-		return // being played: kept by the session (a checkpoint, or its end)
+		return "" // being played: kept by the session (a checkpoint, or its end)
 	}
 
 	for attempt := 1; attempt <= snapshotMaxRetries; attempt++ {
@@ -1013,7 +1066,7 @@ func (e *Engine) handleChangeFrom(ctx context.Context, gw *gameWatch, ownOnly bo
 		e.log("warn", fmt.Sprintf("auto-snapshot failed for %q (attempt %d/%d): %v", gw.gameID, attempt, snapshotMaxRetries, err))
 		select {
 		case <-ctx.Done():
-			return
+			return ""
 		case <-time.After(snapshotRetryDelay):
 		}
 	}
@@ -1022,7 +1075,7 @@ func (e *Engine) handleChangeFrom(ctx context.Context, gw *gameWatch, ownOnly bo
 		if e.cb.SnapshotGaveUp != nil {
 			e.cb.SnapshotGaveUp(gw.gameID, err)
 		}
-		return
+		return ""
 	}
 
 	if err := e.cb.SetLastManifestHash(gw.gameID, currentHash); err != nil {
@@ -1037,11 +1090,12 @@ func (e *Engine) handleChangeFrom(ctx context.Context, gw *gameWatch, ownOnly bo
 	// ran on after the watch was given up and started a sync of a game whose
 	// auto-sync had just been switched off.
 	if ctx.Err() != nil {
-		return
+		return ""
 	}
 	if e.cb.OnChanged != nil {
 		e.cb.OnChanged(gw.gameID)
 	}
+	return ""
 }
 
 // anyFileLocked walks the save location and reports whether any file in it
@@ -1110,6 +1164,7 @@ func (e *Engine) registerFolders(ctx context.Context, gw *gameWatch) {
 					"could not watch folder %q for %q (%v) — will retry", dir, gw.gameID, err))
 			} else {
 				added = true
+				gw.noteForeign(dir)
 			}
 		case dir := <-gw.checks:
 			gw.checkingMu.Lock()
@@ -1188,8 +1243,38 @@ func (e *Engine) checkFolders(ctx context.Context, gw *gameWatch, dir string) bo
 			continue
 		}
 		added = true
+		gw.noteForeign(sub)
 	}
 	return added
+}
+
+// noteForeign looks at what a folder held by the time it came under watch, for
+// which there were no events. A folder OpenSave made or removed a moment ago
+// counts as its own, and so did all that was found in it. But a game can make
+// it again and save into it at once: that save got no snapshot, and went to no
+// other device until the next routine check.
+//
+// Not for a whole save location, registered again after events were lost:
+// everything in it from before would count as somebody's change.
+func (gw *gameWatch) noteForeign(dir string) {
+	if gw.foreignInside.Load() || watchKey(dir) == watchKey(gw.savePath) {
+		return
+	}
+	for _, extra := range gw.extra {
+		if watchKey(dir) == watchKey(extra) {
+			return
+		}
+	}
+	_ = filepath.WalkDir(dir, func(path string, _ os.DirEntry, err error) error {
+		if err != nil || path == dir {
+			return nil
+		}
+		if gw.eventRelevant(fsnotify.Event{Name: path}) && !owntouch.Recent(gw.asWritten(path)) {
+			gw.foreignInside.Store(true)
+			return filepath.SkipAll
+		}
+		return nil
+	})
 }
 
 // watchKey compares watched paths as the filesystem does.

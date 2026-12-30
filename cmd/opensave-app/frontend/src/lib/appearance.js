@@ -1,12 +1,41 @@
-// How the app looks on this device: light or dark, the accent colour, how
-// large everything is drawn, and whether things move.
+// How the app looks on this device: its theme (lib/themes.js) and whether it
+// is light or dark, the accent colour, how large everything is drawn, and
+// whether things move.
 //
 // Kept on this device, like the library view (see libraryview.js), and for
 // the same reasons: it is about this screen and the person in front of it,
 // and it takes effect as it is chosen rather than when a form is saved.
 import { writable } from 'svelte/store';
+import { normalizeHex, hsvToHex, hexToHsv, hexToRgb, lighten, darken, luminance, contrast, onAccent, MIN_CONTRAST, DARK_INK, accentFill, TEXT_CONTRAST, LABEL_CONTRAST } from './colour.js';
+export { normalizeHex, hsvToHex, hexToHsv, hexToRgb, lighten, darken, luminance, contrast, onAccent, MIN_CONTRAST, DARK_INK, accentFill, TEXT_CONTRAST };
+import { LOOKS, FAMILIES, DEFAULT_FAMILY, lookFor, lookVars } from './themes.js';
+import { sanitizeTheme, deriveLook, MAX_THEMES, FONTS } from './customthemes.js';
+const FONT_DEFAULT = FONTS.system;
 
+/** The family id a theme of your own goes by. */
+export const customFamily = (id) => `custom:${id}`;
+
+// Light or dark, for a theme that has both (lib/themes.js FAMILIES).
 export const THEMES = { dark: 'Dark', light: 'Light', system: 'Match system' };
+
+// The accent that is the theme's own: violet for OpenSave's, mauve for
+// Catppuccin's. Picking a theme picks it; any colour can still be chosen on
+// top.
+export const THEME_ACCENT = 'theme';
+// The accent picked in Windows' own settings (cmd/opensave-app/accent_windows.go),
+// read when the app starts and again whenever its window comes to the front.
+// Until it has been read, or where there is none, the theme's own stands in.
+export const SYSTEM_ACCENT = 'system';
+let systemAccentHex = null;
+/** Records the operating system's accent ("#rrggbb", or '' for none). Returns
+ *  whether it changed. */
+export function setSystemAccent(hex) {
+  const next = normalizeHex(hex) ?? null;
+  if (next === systemAccentHex) return false;
+  systemAccentHex = next;
+  return true;
+}
+export const systemAccent = () => systemAccentHex;
 
 // Around the colour wheel. Any colour can be offered, the bright yellows and
 // limes included: the text on an accent, and the accent used as text on the
@@ -44,30 +73,49 @@ export const MAX_CUSTOM_ACCENTS = 8;
 
 export const SCALES = [0.9, 1, 1.1, 1.25];
 
+// What lights the top of the Library: the cover of the game you play (or
+// played last), or nothing. There was an accent-colour glow as well; a saved
+// choice of it now reads as nothing (sanitizeAppearance), the nearer of the
+// two to a page without a picture.
+export const BACKDROPS = { cover: 'Cover art', off: 'Off' };
+
 export const DEFAULT_APPEARANCE = Object.freeze({
+  // The theme (lib/themes.js), and light or dark where it has both.
+  family: DEFAULT_FAMILY,
   theme: 'dark',
   accent: 'violet',
   customAccents: Object.freeze([]),
   scale: 1,
   motion: true,
-  controller: 'auto'
+  controller: 'auto',
+  backdrop: 'cover',
+  // The Library's cover moves on through your games, one cross-fading into
+  // the next, rather than staying on the one played last.
+  backdropCycle: true,
+  // A game's page takes its Play button and tab colours from the cover
+  // (lib/covertint.js), rather than the accent.
+  coverColours: true,
+  // Themes made here (lib/customthemes.js), newest last.
+  customThemes: Object.freeze([]),
+  // "Same look on my other devices" (lib/sharedlook.js). This device's own
+  // choice: it does not travel.
+  sameLook: false,
+  // The Steam Deck layout (lib/decklayout.js): 'auto' on a Deck or handheld.
+  deckLayout: 'auto',
+  // Going back goes to the page you came from, as you left it (lib/place.js),
+  // rather than to the top of the Library.
+  keepPlace: true
 });
 
 // Controller navigation (lib/controller.js): on by itself when a controller is
 // used or on a Steam Deck or handheld, or set on or off.
 const CONTROLLER_CHOICES = ['auto', 'on', 'off'];
 
-/** A colour as "#rrggbb" in lower case, or null if it is not one. */
-export function normalizeHex(value) {
-  if (typeof value !== 'string') return null;
-  let s = value.trim().toLowerCase();
-  if (!s.startsWith('#')) s = '#' + s;
-  if (/^#[0-9a-f]{3}$/.test(s)) s = '#' + [...s.slice(1)].map((c) => c + c).join('');
-  return /^#[0-9a-f]{6}$/.test(s) ? s : null;
-}
-
-/** The hex an accent stands for: a preset's colour, or a picked one's own. */
-export function accentHex(accent) {
+/** The hex an accent stands for: a preset's colour, a picked one's own, or
+ *  — for the theme's own — `themeAccent`. */
+export function accentHex(accent, themeAccent = LOOKS.night.accent) {
+  if (accent === THEME_ACCENT) return themeAccent;
+  if (accent === SYSTEM_ACCENT) return systemAccentHex ?? themeAccent;
   return ACCENTS[accent]?.hex ?? RETIRED_ACCENTS[accent] ?? normalizeHex(accent) ?? ACCENTS[DEFAULT_APPEARANCE.accent].hex;
 }
 
@@ -83,7 +131,7 @@ export function sanitizeAppearance(raw) {
   // A preset by name, or a picked colour by its hex. A picked colour is always
   // among the ones shown, so the one in use can be seen chosen.
   let accent = DEFAULT_APPEARANCE.accent;
-  if (v.accent in ACCENTS) {
+  if (v.accent in ACCENTS || v.accent === THEME_ACCENT || v.accent === SYSTEM_ACCENT) {
     accent = v.accent;
   } else {
     const hex = RETIRED_ACCENTS[v.accent] ?? normalizeHex(v.accent);
@@ -96,13 +144,27 @@ export function sanitizeAppearance(raw) {
     const oldest = customAccents.findIndex((c) => c !== accent);
     customAccents.splice(oldest, 1);
   }
+  const customThemes = [];
+  for (const raw of Array.isArray(v.customThemes) ? v.customThemes : []) {
+    const t = sanitizeTheme(raw);
+    if (t && !customThemes.some((x) => x.id === t.id) && customThemes.length < MAX_THEMES) customThemes.push(t);
+  }
+  const family = v.family in FAMILIES || customThemes.some((t) => customFamily(t.id) === v.family) ? v.family : DEFAULT_APPEARANCE.family;
   return {
+    family,
+    customThemes,
     theme: v.theme in THEMES ? v.theme : DEFAULT_APPEARANCE.theme,
     accent,
     customAccents,
     scale: SCALES.includes(scale) ? scale : DEFAULT_APPEARANCE.scale,
     motion: typeof v.motion === 'boolean' ? v.motion : DEFAULT_APPEARANCE.motion,
-    controller: CONTROLLER_CHOICES.includes(v.controller) ? v.controller : DEFAULT_APPEARANCE.controller
+    controller: CONTROLLER_CHOICES.includes(v.controller) ? v.controller : DEFAULT_APPEARANCE.controller,
+    backdrop: v.backdrop === 'accent' ? 'off' : v.backdrop in BACKDROPS ? v.backdrop : DEFAULT_APPEARANCE.backdrop,
+    backdropCycle: typeof v.backdropCycle === 'boolean' ? v.backdropCycle : DEFAULT_APPEARANCE.backdropCycle,
+    coverColours: typeof v.coverColours === 'boolean' ? v.coverColours : DEFAULT_APPEARANCE.coverColours,
+    sameLook: typeof v.sameLook === 'boolean' ? v.sameLook : DEFAULT_APPEARANCE.sameLook,
+    deckLayout: ['auto', 'on', 'off'].includes(v.deckLayout) ? v.deckLayout : DEFAULT_APPEARANCE.deckLayout,
+    keepPlace: typeof v.keepPlace === 'boolean' ? v.keepPlace : DEFAULT_APPEARANCE.keepPlace
   };
 }
 
@@ -126,30 +188,6 @@ export function withoutCustomAccent(v, color) {
     accent: a.accent === hex ? DEFAULT_APPEARANCE.accent : a.accent,
     customAccents: a.customAccents.filter((c) => c !== hex)
   };
-}
-
-/** Hue (0-360), saturation and value (0-1) as "#rrggbb". */
-export function hsvToHex(h, s, v) {
-  const f = (n) => {
-    const k = (n + h / 60) % 6;
-    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
-  };
-  return '#' + [f(5), f(3), f(1)].map((c) => Math.round(c * 255).toString(16).padStart(2, '0')).join('');
-}
-
-/** "#rrggbb" as hue (0-360), saturation and value (0-1). */
-export function hexToHsv(hex) {
-  const [r, g, b] = hexToRgb(normalizeHex(hex) ?? '#000000').map((c) => c / 255);
-  const max = Math.max(r, g, b);
-  const d = max - Math.min(r, g, b);
-  let h = 0;
-  if (d) {
-    if (max === r) h = ((g - b) / d) % 6;
-    else if (max === g) h = (b - r) / d + 2;
-    else h = (r - g) / d + 4;
-    h = (h * 60 + 360) % 360;
-  }
-  return { h, s: max ? d / max : 0, v: max };
 }
 
 /** Whether things may move: chosen here, and never while the system asks
@@ -181,87 +219,40 @@ export function resolvedTheme(theme, prefersDark) {
   return theme === 'light' ? 'light' : 'dark';
 }
 
-export function hexToRgb(hex) {
-  const n = parseInt(hex.replace('#', ''), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-/** The colour a fraction of the way to white: the accent's hover shade. */
-export function lighten(hex, amount) {
-  return (
-    '#' +
-    hexToRgb(hex)
-      .map((c) => Math.round(c + (255 - c) * amount).toString(16).padStart(2, '0'))
-      .join('')
-  );
-}
-
-/** The colour a fraction of the way to black. */
-export function darken(hex, amount) {
-  return (
-    '#' +
-    hexToRgb(hex)
-      .map((c) => Math.round(c * (1 - amount)).toString(16).padStart(2, '0'))
-      .join('')
-  );
-}
-
-/** WCAG relative luminance. */
-export function luminance(hex) {
-  const [r, g, b] = hexToRgb(hex).map((c) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/** WCAG contrast ratio between two colours, 1 to 21. */
-export function contrast(a, b) {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-// The least contrast text and marks keep against the colour behind them: what
-// WCAG asks of large text and of the parts of a control, and what every
-// accent there has ever been already met in white.
-export const MIN_CONTRAST = 3;
-
-// Near-black for text on a light accent: the app's own darkest ink rather
-// than pure black, which looks harsh on a bright colour.
-export const DARK_INK = '#141416';
-
-/** The text on an accent — every primary button, every badge: white while
- *  white reads, near-black on the light colours where it would not. */
-export function onAccent(hex) {
-  return contrast(hex, '#ffffff') >= MIN_CONTRAST ? '#ffffff' : DARK_INK;
-}
 
 // The surface accent-coloured text is judged against in each theme: the
-// palest one it is drawn on — the raised card in either.
+// palest one it is drawn on — the raised card in either. A theme passes its
+// own.
 const TEXT_SURFACE = { dark: '#17171a', light: '#ffffff' };
 
 /** The accent as text or an icon on the page: itself where it reads, and
  *  otherwise lightened (dark theme) or darkened (light) just enough to. A
- *  yellow is fine on dark grey and unreadable on white. */
-export function accentText(hex, theme = 'dark') {
-  const surface = TEXT_SURFACE[theme] ?? TEXT_SURFACE.dark;
+ *  yellow is fine on dark grey and unreadable on white. `least` is the
+ *  contrast it must reach: LABEL_CONTRAST for a small label. */
+export function accentText(hex, theme = 'dark', surface = TEXT_SURFACE[theme] ?? TEXT_SURFACE.dark, least = MIN_CONTRAST) {
   const shift = theme === 'light' ? darken : lighten;
   for (let amount = 0; amount <= 1; amount += 0.05) {
     const c = amount === 0 ? hex : shift(hex, amount);
-    if (contrast(c, surface) >= MIN_CONTRAST) return c;
+    if (contrast(c, surface) >= least) return c;
   }
   return theme === 'light' ? DARK_INK : '#ffffff';
 }
 
-/** The CSS variables that carry the accent (see app.css). */
-export function accentVars(accent, theme = 'dark') {
-  const hex = accentHex(accent);
+/** The CSS variables that carry the accent (see app.css), on a theme whose
+ *  panels are `surface` and whose own accent is `themeAccent`. */
+export function accentVars(accent, theme = 'dark', { surface, themeAccent } = {}) {
+  const hex = accentHex(accent, themeAccent);
   return {
     '--accent': hex,
     '--accent-hover': lighten(hex, 0.12),
     '--accent-rgb': hexToRgb(hex).join(', '),
     '--on-accent': onAccent(hex),
-    '--accent-text': accentText(hex, theme)
+    '--accent-text': accentText(hex, theme, surface),
+    '--accent-label': accentText(hex, theme, surface, LABEL_CONTRAST),
+    '--accent-fill': accentFill(hex),
+    // Hovering moves the fill away from its label, never towards it, so the
+    // label reads at least as well under the pointer.
+    '--accent-fill-hover': onAccent(hex) === '#ffffff' ? darken(accentFill(hex), 0.1) : lighten(accentFill(hex), 0.1)
   };
 }
 
@@ -269,26 +260,79 @@ export function accentVars(accent, theme = 'dark') {
 // for a moment while the window is resized. It matches --bg in app.css.
 export const WINDOW_BACKGROUND = { dark: [12, 12, 13], light: [244, 244, 247] };
 
-/** Puts an appearance on the page: theme attribute, accent, scale, and
- *  data-motion, which app.css reads to still everything when it is 'off'. */
+/** The look in use (lib/themes.js LOOKS): the theme's, light or dark as
+ *  chosen or as the system is. A theme of your own has one look, its id
+ *  being its family's. */
+export function currentLook(v, prefersDark = true) {
+  return lookOf(v, prefersDark).id;
+}
+
+/** The look in use and its id: one of the app's own, or a theme of your own
+ *  worked out from its colours (lib/customthemes.js deriveLook). */
+export function lookOf(v, prefersDark = true) {
+  const a = sanitizeAppearance(v);
+  const mine = a.customThemes.find((t) => customFamily(t.id) === a.family);
+  if (mine) return { id: a.family, look: deriveLook(mine), theme: mine };
+  const id = lookFor(a.family, a.theme, prefersDark);
+  return { id, look: LOOKS[id], theme: null };
+}
+
+// The shadows a theme's Shadows setting scales: the app's own for dark and
+// light (app.css), at that strength.
+const SHADOWS = {
+  dark: (k) => [`0 16px 40px rgba(0, 0, 0, ${(0.55 * k).toFixed(3)})`, `0 18px 34px -14px rgba(0, 0, 0, ${Math.min(0.9 * k, 1).toFixed(3)})`],
+  light: (k) => [`0 16px 40px rgba(20, 20, 40, ${(0.16 * k).toFixed(3)})`, `0 16px 30px -14px rgba(20, 20, 40, ${(0.35 * k).toFixed(3)})`]
+};
+const rgbOf = (hex) => hexToRgb(hex).join(', ');
+
+/** Puts an appearance on the page: the theme's colours and whether it is
+ *  dark or light (data-theme, which the kind-specific rules in app.css read),
+ *  accent, scale, and data-motion, which app.css reads to still everything
+ *  when it is 'off'. */
 export function applyAppearance(
   v,
   { root = globalThis.document?.documentElement, prefersDark = true, reduceMotion = false, setWindowBackground } = {}
 ) {
   if (!root) return;
   const a = sanitizeAppearance(v);
-  const theme = resolvedTheme(a.theme, prefersDark);
+  const { id: lookId, look } = lookOf(a, prefersDark);
+  const theme = look.kind;
   root.dataset.theme = theme;
+  root.dataset.look = lookId;
   root.dataset.motion = motionAllowed(a, reduceMotion) ? 'on' : 'off';
-  const vars = accentVars(a.accent, theme);
+  const vars = { ...lookVars(look), ...accentVars(a.accent, theme, { surface: look.raised, themeAccent: look.accent }) };
+  // A theme of your own can set what the app's do not: the text on its
+  // accent, its own status colours, its corners, shadows and font. Each is
+  // cleared again when it does not, so the app's own come back.
+  if (look.onAccent && a.accent === THEME_ACCENT) vars['--on-accent'] = look.onAccent;
+  const own = {
+    '--round': look.roundness != null && look.roundness !== 1 ? String(look.roundness) : null,
+    '--font-ui': look.font && look.font !== FONT_DEFAULT ? look.font : null,
+    '--success': look.success || null,
+    '--success-rgb': look.success ? rgbOf(look.success) : null,
+    '--warn': look.warning || null,
+    '--warn-rgb': look.warning ? rgbOf(look.warning) : null,
+    '--danger': look.danger || null,
+    '--danger-rgb': look.danger ? rgbOf(look.danger) : null,
+    '--danger-text': look.danger || null,
+    '--shadow': look.shadows != null && look.shadows !== 1 ? SHADOWS[theme](look.shadows)[0] : null,
+    '--shadow-lift': look.shadows != null && look.shadows !== 1 ? SHADOWS[theme](look.shadows)[1] : null
+  };
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(own)) {
+    if (value == null) root.style.removeProperty?.(name);
+    else root.style.setProperty(name, value);
+  }
   // For what CSS cannot colour with a variable: the tick drawn inside a
   // checkbox is an inline image (see app.css).
   root.dataset.onAccent = vars['--on-accent'] === '#ffffff' ? 'light' : 'dark';
   // zoom rather than a larger root font size: much of the app is measured in
   // pixels — icons, tiles, paddings — and would stay put while the text grew.
+  // --zoom is the same for CSS, whose window units the zoom multiplies too
+  // (app.css --vh), and lib/pagesize.js for what is measured.
   root.style.zoom = a.scale === 1 ? '' : String(a.scale);
-  setWindowBackground?.(...WINDOW_BACKGROUND[theme]);
+  root.style.setProperty('--zoom', String(a.scale));
+  setWindowBackground?.(...hexToRgb(look.bg));
 }
 
 export const appearance = writable(loadAppearance());

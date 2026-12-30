@@ -12,8 +12,8 @@
   "info": {
     "companyName": "OpenSave",
     "productName": "OpenSave",
-    "productVersion": "2.5.0",
-    "copyright": "Copyright © 2026 Siva Prakash and OpenSave contributors",
+    "productVersion": "2.5.1",
+    "copyright": "Copyright © 2026 Siva Prakash, Omar VF and OpenSave contributors",
     "comments": "Peer-to-peer game save sync"
   }
 }

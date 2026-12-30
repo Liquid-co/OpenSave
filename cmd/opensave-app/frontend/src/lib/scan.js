@@ -119,7 +119,7 @@ export function contentsLabel(r, now = Date.now()) {
   // The "+" belongs on the number, not after the noun: counting stopped at a
   // cap, so it is a floor, not "files and a bit".
   const files = `${r.fileCount}${r.truncated ? '+' : ''} file${r.fileCount === 1 ? '' : 's'}`;
-  return `${files} · ${fmtBytes(r.totalBytes)} · ${fmtAge(r.latestMtime, now)}`;
+  return `${files}, ${fmtBytes(r.totalBytes)}, ${fmtAge(r.latestMtime, now)}`;
 }
 
 /**

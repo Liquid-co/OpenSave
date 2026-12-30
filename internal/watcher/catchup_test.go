@@ -3,6 +3,7 @@ package watcher
 import (
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -97,6 +98,43 @@ func TestCatchUp_DoesNothingWhenTheFolderIsUnchanged(t *testing.T) {
 
 	if got := col.snapshotCount(); got != 0 {
 		t.Errorf("an unchanged folder produced %d snapshots; catching up must be silent when nothing moved", got)
+	}
+}
+
+// The watch can start while a sync has emptied the folder and not filled it
+// yet: following the other devices to a branch that is new here. What is there
+// then is nobody's save.
+func TestCatchUp_WaitsForASyncWritingTheSave(t *testing.T) {
+	dir := t.TempDir()
+	save := filepath.Join(dir, "slot1.sav")
+	if err := os.WriteFile(save, []byte("the save"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	m, err := delta.BuildManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	col := newCollector()
+	col.manifestHashes["g"] = m.ContentHash()
+	if err := os.Remove(save); err != nil { // by a sync, which has yet to put its own in place
+		t.Fatal(err)
+	}
+	var writing atomic.Bool
+	writing.Store(true)
+	cb := col.callbacks()
+	cb.SyncWritingNow = func(string) bool { return writing.Load() }
+	eng := New(cb)
+	defer eng.Stop()
+	if err := eng.Watch("g", dir); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	if n := col.snapshotCount(); n != 0 {
+		t.Fatalf("%d snapshot(s) of the save half-way", n)
+	}
+	writing.Store(false) // and it left another save than there was
+	if !waitFor(t, 10*time.Second, func() bool { return col.snapshotCount() > 0 }) {
+		t.Error("not looked at again once the sync was done")
 	}
 }
 

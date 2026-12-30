@@ -2,11 +2,11 @@
 // style of a .gitignore.
 //
 // The rules decide what SYNCS, never what is snapshotted. An excluded file is
-// still captured in every snapshot and restored by every rollback — and that
-// is deliberate, not an oversight. Restoring empties the save folder before
-// putting the snapshot back, so a file left out of snapshots would be deleted
-// by the first restore. A feature meant to protect a config file cannot be
-// allowed to delete it.
+// still captured in every snapshot — deliberately: a file left out of
+// snapshots could be recorded as deleted, and it could never be brought back.
+// Restores leave excluded files as they are (snapshot.Keep): a rollback does
+// not delete or overwrite them, and one can be restored on its own from a
+// snapshot when it is wanted back.
 package ignore
 
 import (

@@ -76,6 +76,22 @@ export function nextInDirection(rects, from, dir) {
 }
 
 /**
+ * The next row up or down all the same, when nothing lies straight that way: a
+ * last row shorter than the one above it, or a button on its own at the other
+ * side. The nearest row wholly past `from`, and in it the rect nearest across.
+ */
+function nextRow(rects, from, dir) {
+  if (dir !== 'up' && dir !== 'down') return -1;
+  const past = (r) => (r === from ? -1 : dir === 'down' ? r.top - from.bottom : from.top - r.bottom);
+  const across = (r) => Math.max(0, r.left - from.right, from.left - r.right);
+  const beyond = rects.filter((r) => past(r) >= 0);
+  if (!beyond.length) return -1;
+  const row = beyond.reduce((a, b) => (past(b) < past(a) ? b : a));
+  const inRow = beyond.filter((r) => r.top < row.bottom && r.bottom > row.top);
+  return rects.indexOf(inRow.reduce((a, b) => (across(b) < across(a) ? b : a)));
+}
+
+/**
  * nextInDirection, staying in the part of the window `from` is in first:
  * `regions[i]` names the part rects[i] is in (the title bar, the sidebar, the
  * page, the status bar). Only when nothing lies that way in the same part does
@@ -89,23 +105,21 @@ export function nextInDirection(rects, from, dir) {
  */
 export function nextInRegion(rects, regions, fromIndex, dir) {
   const here = regions[fromIndex];
-  if (here != null) {
-    const same = [];
-    rects.forEach((r, i) => {
-      if (regions[i] === here) same.push(i);
-    });
-    const j = nextInDirection(
-      same.map((i) => rects[i]),
-      rects[fromIndex],
-      dir
-    );
-    if (j >= 0) return same[j];
+  const from = rects[fromIndex];
+  const same = rects.flatMap((r, i) => (regions[i] === here ? [i] : []));
+  const part = same.map((i) => rects[i]);
+  const row = () => same[nextRow(part, from, dir)] ?? -1;
+  if (here == null) {
+    const i = nextInDirection(rects, from, dir);
+    return i >= 0 ? i : row();
   }
-  return nextInDirection(rects, rects[fromIndex], dir);
+  const i = same[nextInDirection(part, from, dir)] ?? row();
+  return i >= 0 ? i : nextInDirection(rects, from, dir);
 }
 
-/** The parts of the window movement stays within before crossing. */
-export const REGIONS = '.titlebar, aside, main, footer';
+/** The parts of the window movement stays within before crossing; the last is
+ *  the list of sections in Settings. */
+export const REGIONS = '.titlebar, aside, main, footer, .menu > .side';
 
 /** Whatever is in front of the page: a dialog, the palette, a menu. Focus
  *  stays inside the frontmost one, and B closes it rather than going back. */
@@ -120,10 +134,41 @@ export function focusables(doc = globalThis.document) {
   const dialogs = doc.querySelectorAll(LAYERS);
   const scope = dialogs.length ? dialogs[dialogs.length - 1] : doc.body;
   return [...scope.querySelectorAll(FOCUSABLE)].filter((el) => {
-    if (el.closest('[hidden], [aria-hidden="true"]')) return false;
+    // [data-spatial-skip]: reached by its own buttons, not the D-pad (the
+    // Steam Deck's tabs, which L1 and R1 move between).
+    if (el.closest('[hidden], [aria-hidden="true"], [data-spatial-skip]')) return false;
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   });
+}
+
+/**
+ * Where each control is, for moving among them. One in a bar that is held at
+ * the top while the page scrolls under it ([data-stuck], GameDetail) counts as
+ * being where the bar sits in the page: it lies over rows scrolled away, and
+ * read where it is drawn, Up from the row under it went to the bar and not to
+ * the row above.
+ */
+export function rectsFor(els) {
+  const bar = els.map((el) => el.closest('[data-stuck]')).find(Boolean);
+  const rects = els.map((el) => el.getBoundingClientRect());
+  if (!bar) return rects;
+  const place = bar.previousElementSibling?.getBoundingClientRect();
+  if (!place) return rects;
+  const up = bar.getBoundingClientRect().top - place.top;
+  return rects.map((r, i) => (bar.contains(els[i]) ? { left: r.left, right: r.right, top: r.top - up, bottom: r.bottom - up } : r));
+}
+
+/** Down from a bar held at the top: the first row wholly in sight under it,
+ *  however far to the side its buttons are. -1 when not in such a bar. */
+export function underBar(els, current) {
+  const bar = current.closest('[data-stuck]');
+  if (!bar) return -1;
+  const { bottom } = bar.getBoundingClientRect();
+  const { left, right } = current.getBoundingClientRect();
+  const page = current.closest('main');
+  const rects = els.map((el) => (el.closest('main') === page && !bar.contains(el) ? el.getBoundingClientRect() : { left: 0, right: 0, top: -1e9, bottom: -1e9 }));
+  return nextRow(rects, { left, right, top: bottom, bottom }, 'down');
 }
 
 /** Moves focus one step `dir` from what is focused, and says whether it did. */
@@ -138,9 +183,8 @@ export function moveFocus(dir, doc = globalThis.document) {
     start.scrollIntoView?.({ block: 'nearest' });
     return true;
   }
-  const rects = els.map((el) => el.getBoundingClientRect());
-  const regions = els.map((el) => el.closest(REGIONS));
-  const i = nextInRegion(rects, regions, els.indexOf(current), dir);
+  let i = dir === 'down' ? underBar(els, current) : -1;
+  if (i < 0) i = nextInRegion(rectsFor(els), els.map((el) => el.closest(REGIONS)), els.indexOf(current), dir);
   if (i < 0) return false;
   els[i].focus();
   els[i].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });

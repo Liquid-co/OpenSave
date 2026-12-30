@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { timeAgo, latestOf } from './timeago.js';
+import { timeAgo, timeAgoParts, shortDate, latestOf } from './timeago.js';
 
 const now = Date.UTC(2026, 8, 21, 12, 0, 0);
 const ago = (ms) => new Date(now - ms).toISOString();
@@ -29,8 +29,21 @@ describe('timeAgo', () => {
     expect(timeAgo('2026-09-21T11:50:00Z', now)).toBe('10 min ago');
   });
 
-  it('gives a date beyond a week', () => {
-    expect(timeAgo(ago(30 * DAY), now)).toMatch(/^on /);
+  it('gives a date beyond a week, naming the year only when it is another one', () => {
+    const thisYear = timeAgo(ago(30 * DAY), now);
+    expect(thisYear).toMatch(/22/);
+    expect(thisYear).not.toMatch(/2026|^on /);
+    expect(timeAgo(ago(400 * DAY), now)).toMatch(/2025/);
+    // The views say the same date in their own language.
+    expect(timeAgoParts(ago(30 * DAY), now)).toEqual({ kind: 'onDate', date: thisYear });
+    expect(timeAgoParts(ago(400 * DAY), now).date).toMatch(/2025/);
+  });
+
+  it('knows the year by the calendar, not by how long ago it was', () => {
+    // The third of January, looking back at Christmas: ten days, another year.
+    const jan = new Date(2027, 0, 3, 12).getTime();
+    expect(shortDate(new Date(2026, 11, 25, 12).getTime(), jan)).toMatch(/2026/);
+    expect(shortDate(new Date(2027, 0, 1, 12).getTime(), jan)).not.toMatch(/2027/);
   });
 
   it('says never for nothing, and shows garbage rather than hiding it', () => {
