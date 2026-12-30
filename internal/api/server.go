@@ -41,6 +41,8 @@ type Server struct {
 	// instance marks every response from this process (instanceHeader), so
 	// Start can tell whether 127.0.0.1 at its port is really answered by it.
 	instance string
+	// gamesUpdate gathers the updates that come many at a time.
+	gamesUpdate soon
 	// transfers remembers what moved between this device and others; fed
 	// by the same progress reports the dashboard gets. See wireSyncProgress.
 	transfers *transfers.Log
@@ -77,12 +79,6 @@ func New(d *daemon.Daemon) *Server {
 	// Syncing paused or resumed — from here, the CLI, the tray, or a timer.
 	d.P2P.Pause.OnChange(func(st syncpause.Status) { s.Hub.Broadcast("sync-pause", st) })
 	return s
-}
-
-// BroadcastGamesUpdate pushes the current games state to all dashboard
-// clients (called after any mutation).
-func (s *Server) BroadcastGamesUpdate() {
-	s.Hub.Broadcast("games-update", s.gamesPayload())
 }
 
 // BroadcastPeersUpdate pushes the full peer/pairing state.
@@ -180,7 +176,7 @@ func (s *Server) wireSyncProgress() {
 	// A peer finished pulling from us, or confirmed we match: the game's
 	// last-synced time moved with no sync running here to announce it.
 	sync.Progress.OnSyncConfirmed = func(gameID string) {
-		s.BroadcastGamesUpdate()
+		s.gamesUpdateLater()
 	}
 }
 
@@ -234,7 +230,7 @@ func (s *Server) Start(port int) (string, error) {
 
 	// Peer/dashboard state changes push live updates.
 	s.Daemon.P2P.OnPeerUpdate = s.BroadcastPeersUpdate
-	s.Daemon.P2P.OnGamesUpdate = s.BroadcastGamesUpdate
+	s.Daemon.P2P.OnGamesUpdate = s.gamesUpdateLater
 	s.Daemon.P2P.OnLookChanged = func(l store.SharedLook) { s.Hub.Broadcast("look", l) }
 	s.wireSyncProgress()
 
