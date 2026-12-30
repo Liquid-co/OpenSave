@@ -20,7 +20,7 @@ func TestKeepLocal_PeerThatNeverPulled_DeletesNothingHere(t *testing.T) {
 	}
 
 	// The person answers the conflict with "Keep mine".
-	if err := env.engine.markResolvedLocal(context.Background(), "game1", env.peer); err != nil {
+	if _, err := env.engine.markResolvedLocal(context.Background(), "game1", env.peer); err != nil {
 		t.Fatal(err)
 	}
 	// The peer's pull never happens; its folder stays as it was.

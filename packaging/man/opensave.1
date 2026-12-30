@@ -26,6 +26,10 @@ running.
 .B --json
 Emit machine\-readable JSON instead of formatted text. Accepted by every
 command, for use in scripts.
+.TP
+.BR --help ", " -h
+After a command, print how that command is used and do nothing else. On its
+own, list every command.
 .SH GAMES
 .TP
 .BR scan " [" --all ]
@@ -378,16 +382,34 @@ a .gitignore: a bare name matches at any depth, a leading / anchors to the top
 of the save folder, a trailing / means a folder and its contents, and a leading
 ! re-includes something an earlier line excluded. Matching ignores case.
 .IP
-These rules decide what SYNCS and nothing else \(em excluded files are still
-captured in snapshots and restored by rollbacks, so an exclusion can never be
-the thing that loses one. Each device applies its own list; set the same
-patterns on both.
+Excluded files are still captured in snapshots, so an exclusion can never be
+the thing that loses one, and restores leave them as they are: a rollback
+never deletes or overwrites an excluded file. Restore one on its own with
+\fBfiles\fR \fIgameId snapId path\fR.
+Each device applies its own list; set the same patterns on both.
 .TP
 .BI "ignore " "gameId clear"
 Remove every pattern.
 .TP
 .BI "ignore " "gameId test path..."
-Report whether each path would sync under the current rules.
+Report whether each path would sync under the current rules, and whether a
+restore would leave it alone.
+.TP
+.BI "ignore " "gameId restore"
+List the game's restore list: what restores on this device leave alone besides,
+or instead of, the excluded files. It is read after them, so a pattern adds a
+file a restore leaves alone, even one that syncs, and a pattern starting with !
+makes restores write back a file that does not sync \(em every restore, a save
+taken from the cloud included, which writes the other device's copy.
+.TP
+.BI "ignore " "gameId restore add|remove pattern..."
+Add or remove restore-list patterns.
+.TP
+.BI "ignore " "gameId restore clear"
+Empty the restore list: restores leave alone just the excluded files.
+.TP
+.BI "ignore " "gameId restore test path..."
+Report whether a restore would leave each path alone.
 .TP
 .BI "locations " gameId
 List a game's save locations \(em its main folder plus any extra ones.

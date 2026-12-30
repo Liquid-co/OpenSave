@@ -116,7 +116,7 @@ func cmdWrap(args []string) int {
 		// The newest save first, so the game starts from it. A sync that
 		// finds nobody online is quick; one that is slow is not waited on
 		// past the request's own limit.
-		if raw, err := daemonRequestSlow("POST", "/api/games/"+gameID+"/sync", map[string]any{}); err == nil {
+		if raw, err := daemonRequestSlow("POST", "/api/games/"+gameID+"/sync", map[string]any{"automatic": true}); err == nil {
 			var res struct {
 				Results map[string]struct {
 					Status string `json:"status"`

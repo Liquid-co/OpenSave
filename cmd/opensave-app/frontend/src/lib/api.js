@@ -69,7 +69,9 @@ async function request(method, path, body) {
     }
   }
   if (!res.ok) {
-    throw new Error(data.error || `${method} ${path} failed (${res.status})`);
+    const err = new Error(data.error || `${method} ${path} failed (${res.status})`);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
@@ -173,7 +175,7 @@ const FALLBACK_INFO = {
   version: 'dev',
   tagline: 'Peer-to-peer game save sync',
   license: 'MIT',
-  copyright: '© 2026 Siva Prakash & OpenSave contributors',
+  copyright: '© 2026 Siva Prakash, Omar VF & OpenSave contributors',
   tech: 'Go + Wails'
 };
 
@@ -191,8 +193,13 @@ export const native = {
   // or a message explaining why it couldn't be opened.
   openFolder: (path) => app()?.OpenFolder(path) ?? Promise.resolve(''),
   selectFile: (title) => app()?.SelectFile(title ?? '') ?? Promise.resolve(''),
+  // A game's program, as this system knows one, starting in dir.
+  selectExecutable: (title, dir) => app()?.SelectExecutable(title ?? '', dir ?? '') ?? Promise.resolve(''),
   selectBackupFile: (title) => app()?.SelectBackupFile(title ?? '') ?? Promise.resolve(''),
   selectSaveFile: (title, name) => app()?.SelectSaveFile(title ?? '', name ?? '') ?? Promise.resolve(''),
+  // A theme file, through the system's save dialog; null in a browser, which
+  // downloads it instead.
+  saveThemeFile: (name, content) => app()?.SaveThemeFile?.(name, content) ?? null,
   openExternal: (url) => app()?.OpenExternal(url),
   minimise: () => app()?.WindowMinimise(),
   toggleMaximise: () => app()?.WindowToggleMaximise(),
@@ -204,7 +211,22 @@ export const native = {
   // Whether a full-screen game or presentation is running (Windows asks the
   // OS; elsewhere, and in a browser, never).
   userBusy: () => app()?.UserBusy?.() ?? Promise.resolve(false),
+  // The controllers, as the app reads them; null in a browser, which hands
+  // them to the page itself (lib/padsource.js).
+  controller: () => {
+    if (!app()?.WatchController || !window.runtime?.EventsOn) return null;
+    return { watch: (on) => app().WatchController(on), hear: (fn) => window.runtime.EventsOn('controller', fn) };
+  },
+  // The accent colour picked in the operating system, "#rrggbb", or '' where
+  // there is none to read (only Windows, and never in a browser).
+  systemAccent: () => app()?.SystemAccent?.() ?? Promise.resolve(''),
   // The native window's colour behind the page (Wails runtime; absent in a browser).
   setWindowBackground: (r, g, b) => globalThis.runtime?.WindowSetBackgroundColour?.(r, g, b, 255),
+  // Which interface the window shows and which the app has, as
+  // {current, available} (cmd/opensave-app/interface.go); null in a browser.
+  interfaces: () => app()?.Interface?.() ?? Promise.resolve(null),
+  // Switches to the classic or the new interface. The window reloads into it,
+  // so this settles only if the switch was refused.
+  useInterface: (name) => app()?.UseInterface?.(name) ?? Promise.reject(new Error('not available in browser preview')),
   isWails: () => !!app()
 };

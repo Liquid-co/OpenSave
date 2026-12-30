@@ -21,7 +21,11 @@ finish-args:
   - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11
-  - --device=dri
+  # The graphics card, and controllers. With "dri" alone the sandbox has no
+  # /dev/input, so no button did anything unless Steam turned it into a key,
+  # which it does in Desktop Mode only. "input" would be narrower, but Flatpak
+  # knows it from 1.15.6 on, and refuses the package before that.
+  - --device=all
   # Game saves live throughout the user profile (AppData equivalents,
   # Documents, Steam userdata/compatdata); SD cards and external drives
   # mount under /run/media on SteamOS.

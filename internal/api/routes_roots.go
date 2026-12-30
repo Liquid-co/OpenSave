@@ -79,7 +79,16 @@ func (s *Server) handleAddGameRoot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	defer done()
+	added := false
+	defer func() {
+		done()
+		if added {
+			// The other devices may have files for it, or be waiting for the
+			// ones in it. Nothing in it changes by being added, so the watcher
+			// has nothing to notice, and it took the next routine check.
+			s.Daemon.SyncSoon(gameID)
+		}
+	}()
 	// Rejections here are the overlap and naming rules, which are the user's
 	// to hear about rather than a server fault: "that folder is already
 	// covered by the main save" is a sentence, not a 500.
@@ -92,6 +101,7 @@ func (s *Server) handleAddGameRoot(w http.ResponseWriter, r *http.Request) {
 		writeError(w, status, err.Error())
 		return
 	}
+	added = true
 	s.Daemon.LocationsChanged(gameID, oldRoots)
 	// Start watching it now, not at the next restart.
 	s.Daemon.RewatchGame(gameID)

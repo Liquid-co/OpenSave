@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/opensave/opensave/internal/delta"
 	"github.com/opensave/opensave/internal/store"
 )
 
@@ -214,6 +215,42 @@ func TestFetchingNeverDeletesTheHeldFilesOnTheOtherDevice(t *testing.T) {
 				t.Errorf("the held file was deleted on the other device (deleted: %v)", env.transport.deletedOnPeer)
 			}
 		})
+	}
+}
+
+// Somebody chose the other device's save, and it is an emptied one: they are
+// not asked whether the files were meant to go.
+func TestNoHoldForAnEmptiedSaveChosenHere(t *testing.T) {
+	env := setupEngine(t)
+	write(t, env.localDir, "a.sav", "this device's")
+	if _, err := env.engine.Snapshots.Create("game1", "", true); err != nil {
+		t.Fatal(err)
+	}
+	local, err := delta.BuildManifest(env.localDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.engine.setConflict("game1", env.peer, local, ManifestResponse{}, false)
+	if _, err := env.engine.ResolveConflict(context.Background(), "game1", env.peer.ID, "keep-remote"); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(env.localDir); len(left) > 0 {
+		t.Fatalf("setup: the emptied save was not taken: %v", left)
+	}
+	if held, err := env.engine.CheckHold("game1", true); held || err != nil {
+		t.Errorf("held back (%v), %v", held, err)
+	}
+	// Emptied here after that, it is asked about.
+	write(t, env.localDir, "a.sav", "a new one")
+	if _, err := env.engine.Snapshots.Create("game1", "", true); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = env.engine.CheckHold("game1", true) // as the watcher does
+	if err := os.Remove(filepath.Join(env.localDir, "a.sav")); err != nil {
+		t.Fatal(err)
+	}
+	if held, _ := env.engine.CheckHold("game1", true); !held {
+		t.Error("not held back when it was emptied here")
 	}
 }
 

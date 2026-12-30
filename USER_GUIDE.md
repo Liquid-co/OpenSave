@@ -104,14 +104,31 @@ so you can see a rule working before you rely on it.
 A pattern applies to every one of a game's folders, so if the same filename
 appears in two save locations it is excluded in both.
 
-**Snapshots still capture these files**, so a restore brings them back.
+**Snapshots still capture these files**, and restoring a snapshot leaves
+them as they are: a rollback never deletes or overwrites a file this device
+excludes. To bring one back, open the snapshot and restore that file on its own.
 Excluding something stops it travelling between devices; it never stops it
-being backed up. From the command line:
+being backed up.
+
+To sync and restore only some files — just the saves, say — turn on **Sync and
+restore only the files I choose**. It puts `*` at the top of the list, so
+everything is excluded, and you add the files to keep in play: a line such as
+`!*.sav` takes in every file of that kind, including ones the game creates
+later, and unticking a file in the list takes in that one file.
+
+**Change what restores leave alone** opens a second list, for the few who need
+restores to differ from syncing. It applies to restores on this device only
+and is read after the list above: a pattern there is left alone by restores
+even if it syncs, and a line starting with `!` makes restores write back a file
+that does not sync. Such a line applies to every restore — a save taken from
+the cloud included, which writes the other device's copy. From the command
+line:
 
 ```
 opensave ignore <gameId>
 opensave ignore <gameId> add Config.gs
 opensave ignore <gameId> test Config.gs      # would this sync?
+opensave ignore <gameId> restore add '!local.cfg'   # restores write it back
 ```
 
 ## 2. Snapshots & restore

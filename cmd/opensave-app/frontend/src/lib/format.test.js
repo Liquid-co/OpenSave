@@ -46,4 +46,11 @@ describe('playLength', () => {
     expect(playLength(14 * 3600000 + 20 * 60000)).toBe('14 h 20 min');
     expect(playLength(undefined)).toBe('0 min');
   });
+  it('says it in the language of the app', () => {
+    locale.set('zh-Hans');
+    expect(playLength(75 * 60000)).toBe('1 小时 15 分钟');
+    locale.set('zh-Hant');
+    expect(playLength(4 * 3600000)).toBe('4 小時');
+    locale.set('en');
+  });
 });

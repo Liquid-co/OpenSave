@@ -67,10 +67,10 @@ describe('loadView and saveView', () => {
 });
 
 describe('filters', () => {
-  const row = (name, state) => ({ game: { name }, status: { state } });
+  const row = (name, state, needsYou = false) => ({ game: { name }, status: { state }, needsYou });
   const rows = [
     row('Hades', 'synced'),
-    row('Celeste', 'conflict'),
+    row('Celeste', 'conflict', true),
     row('Elden Ring', 'syncing'),
     row('Balatro', 'synced'),
     row('Hollow Knight', 'error')
@@ -81,8 +81,11 @@ describe('filters', () => {
     expect(filterRows(rows, { query: '  ' })).toHaveLength(5);
   });
 
-  it('gathers a conflict and a failed sync under needing attention', () => {
-    expect(filterRows(rows, { status: 'attention' }).map((r) => r.game.name)).toEqual(['Celeste', 'Hollow Knight']);
+  it('finds the games that need you, whatever their state, and a failed sync apart from them', () => {
+    expect(filterRows(rows, { status: 'attention' }).map((r) => r.game.name)).toEqual(['Celeste']);
+    expect(filterRows(rows, { status: 'error' }).map((r) => r.game.name)).toEqual(['Hollow Knight']);
+    // A snapshot found damaged: the game still reads as synced.
+    expect(filterRows([row('Tunic', 'synced', true), row('Hades', 'synced')], { status: 'attention' }).map((r) => r.game.name)).toEqual(['Tunic']);
   });
 
   it('applies the search and the status together', () => {
@@ -92,7 +95,8 @@ describe('filters', () => {
   it('offers only filters that would narrow the list, with their counts', () => {
     expect(offeredFilters(rows).map((f) => [f.id, f.count])).toEqual([
       ['all', 5],
-      ['attention', 2],
+      ['attention', 1],
+      ['error', 1],
       ['syncing', 1],
       ['synced', 2]
     ]);

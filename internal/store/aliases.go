@@ -118,6 +118,7 @@ func (s *Store) ResolveGameAlias(aliasID string) (string, bool) {
 // lock for the whole thing, so an alias committed by anyone else is either
 // visible to the check or blocked until the insert is done.
 func (s *Store) CreateGameUnlessAliased(g Game) (canonicalID string, err error) {
+	g = s.WithNewGameLimits(g)
 	done, err := s.claimLock()
 	if err != nil {
 		return "", err
@@ -157,9 +158,6 @@ func (s *Store) CreateGameUnlessAliased(g Game) (canonicalID string, err error) 
 	if g.ActiveBranch == "" {
 		g.ActiveBranch = "main"
 	}
-	if g.MaxSnapshots == 0 {
-		g.MaxSnapshots = 20
-	}
 	if _, err := tx.NamedExec(`
 		INSERT INTO games (id, name, save_path, active_branch, auto_sync, max_snapshots, max_manual_snapshots, app_id, exe_path, cover_url)
 		VALUES (:id, :name, :save_path, :active_branch, :auto_sync, :max_snapshots, :max_manual_snapshots, :app_id, :exe_path, :cover_url)`,
@@ -168,6 +166,9 @@ func (s *Store) CreateGameUnlessAliased(g Game) (canonicalID string, err error) 
 	}
 	if _, err := tx.Exec(`INSERT INTO branches (game_id, name) VALUES (?, ?)`, g.ID, g.ActiveBranch); err != nil {
 		return "", fmt.Errorf("insert default branch: %w", err)
+	}
+	if err := trackedAgainTx(tx, g.ID, g.SavePath); err != nil {
+		return "", err
 	}
 	if err := tx.Commit(); err != nil {
 		return "", err

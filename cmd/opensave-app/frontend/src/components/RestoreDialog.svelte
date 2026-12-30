@@ -49,9 +49,9 @@
 </script>
 
 {#if req}
-  <Modal title={$t('restore.title')} icon={RotateCcw} onClose={() => answer(false)} width={600} height="auto" maxHeight="min(80vh, 680px)">
+  <Modal title={$t('restore.title')} icon={RotateCcw} onClose={() => answer(false)} width={600} height="auto" maxHeight="min(80 * var(--vh), 680px)">
     <svelte:fragment slot="sub">
-      {req.game.name} · {$t('restore.snapshotFrom', { when: whenLabel(req.snap.timestamp) })}
+      {req.game.name}, {$t('restore.snapshotFrom', { when: whenLabel(req.snap.timestamp) })}
     </svelte:fragment>
 
     <div class="body">
@@ -62,10 +62,10 @@
       {:else if preview.identical}
         <p class="lead">{$t('restore.identical')}</p>
       {:else}
-        <p class="lead">{describeSummary(preview)}{#if preview.unchanged}{$t('restore.unchanged', { n: preview.unchanged })}{/if}</p>
+        <p class="lead">{describeSummary(preview, $t)}{#if preview.unchanged}{$t('restore.unchanged', { n: preview.unchanged })}{/if}</p>
         <ul class="files">
-          {#each preview.changes as c}
-            <li class="file {c.change}">
+          {#each preview.changes as c, i}
+            <li class="file {c.change}" style="--i: {Math.min(i, 8)}">
               <span class="kind"><svelte:component this={icons[c.change]} size={14} /></span>
               <span class="path" title={c.path}>{#if c.location}<span class="loc">{c.location}</span>{/if}{c.path}</span>
               <span class="what">{c.change === 'changed' ? $t('restore.changes') : c.change === 'restored' ? $t('restore.comesBack') : $t('restore.removed')}</span>
@@ -73,6 +73,12 @@
             </li>
           {/each}
         </ul>
+      {/if}
+      {#if preview?.kept}
+        <p class="quiet">{$t('restore.kept', { n: preview.kept })}</p>
+      {/if}
+      {#if preview?.notWritten}
+        <p class="quiet">{$t('restore.notWritten', { n: preview.notWritten })}</p>
       {/if}
       {#if preview?.unplaced?.length}
         <p class="quiet">
@@ -102,14 +108,28 @@
     overflow: auto;
   }
   .lead {
-    font-size: 0.92rem;
+    font-size: var(--text-md);
+  }
+  /* What it would do arrives as it is worked out: the summary, then the
+     files a row after the row above. Movement only. */
+  .lead,
+  .file {
+    animation: found 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .file {
+    animation-delay: calc(60ms + var(--i, 0) * 30ms);
+  }
+  @keyframes found {
+    from {
+      transform: translateY(6px);
+    }
   }
   .quiet {
     display: flex;
     align-items: center;
     gap: 8px;
     color: var(--text-dim);
-    font-size: 0.86rem;
+    font-size: var(--text-sm);
   }
   .files {
     list-style: none;
@@ -124,7 +144,7 @@
     align-items: center;
     gap: 10px;
     padding: 7px 12px;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     border-top: 1px solid var(--border);
   }
   .file:first-child {
@@ -147,7 +167,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
   }
   .loc {
     margin-right: 6px;
@@ -160,11 +180,11 @@
   .what,
   .size {
     color: var(--text-faint);
-    font-size: 0.76rem;
+    font-size: var(--text-xs);
     white-space: nowrap;
   }
   .safe {
-    font-size: 0.82rem;
+    font-size: var(--text-xs);
     color: var(--text-dim);
   }
   .actions {

@@ -223,6 +223,15 @@ func TestGameLifecycleOverHTTP(t *testing.T) {
 		t.Errorf("rollback content = %q, want %q", got, "progress")
 	}
 
+	// The list says which snapshot the save is at now that one was put back.
+	_, body = ts.do(t, http.MethodGet, "/api/games", nil)
+	var restored struct {
+		InUse string `json:"inUse"`
+	}
+	if err := json.Unmarshal(body["test-game"], &restored); err != nil || restored.InUse != initialSnapID {
+		t.Errorf("in use = %q (%v), want the snapshot that was restored, %s", restored.InUse, err, initialSnapID)
+	}
+
 	// Snapshot file listing (granular restore browser).
 	resp2, err := http.Get(fmt.Sprintf("%s/api/games/test-game/snapshot/%s/files", ts.base, initialSnapID))
 	if err != nil {

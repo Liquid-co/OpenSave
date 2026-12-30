@@ -50,9 +50,10 @@ func NeverSynced(rel string) bool {
 }
 
 // staleTmpAge is how old a leftover TmpSuffix file must be before the
-// manifest walk garbage-collects it. Generous enough that a patch actively
-// writing its temp file is never deleted out from under it.
-const staleTmpAge = 15 * time.Minute
+// manifest walk garbage-collects it. Generous enough that what has arrived of a
+// large save is still there when the computer is switched on the next day
+// (PatchWriter.Leave).
+const staleTmpAge = 24 * time.Hour
 
 const (
 	defaultBlockSize = 64 * 1024
@@ -263,6 +264,27 @@ func BuildManifest(root string) (Manifest, error) {
 	return builds.build(root)
 }
 
+// readUnlessLeaving reads a file, again for a moment if it is refused.
+//
+// Windows refuses a file that is being deleted — access denied, not "no such
+// file" — until the last program with it open lets go. Taken at its word, a
+// save slot the game was just deleting failed the whole manifest, and the sync
+// with it. A moment later it is gone, and says so; a file that really may not
+// be read is refused every time, and still fails the build.
+func readUnlessLeaving(read func() (FileEntry, error)) (FileEntry, error) {
+	entry, err := read()
+	for i := 0; i < leavingTries && os.IsPermission(err); i++ {
+		time.Sleep(leavingWait)
+		entry, err = read()
+	}
+	return entry, err
+}
+
+const (
+	leavingTries = 10
+	leavingWait  = 10 * time.Millisecond
+)
+
 func buildManifest(root string) (Manifest, error) {
 	// Never scan profile/system-level folders. A mis-tracked game pointing
 	// at e.g. C:\Users\<name> would otherwise try to hash (and sync!) the
@@ -388,13 +410,13 @@ func buildManifest(root string) (Manifest, error) {
 		// real save file. Exclude it, and garbage-collect it once it's
 		// clearly abandoned (old enough that no live patch still owns it).
 		if strings.HasSuffix(rel, TmpSuffix) {
-			if time.Since(walkInfo.ModTime()) > staleTmpAge {
+			if _, live := rebuilding.Load(path); !live && time.Since(walkInfo.ModTime()) > staleTmpAge {
 				_ = os.Remove(path)
 			}
 			return nil
 		}
 
-		entry, err := cachedHashFile(path, walkInfo)
+		entry, err := readUnlessLeaving(func() (FileEntry, error) { return cachedHashFile(path, walkInfo) })
 		if err != nil {
 			// Deleted after the walk listed it and before it could be read.
 			// Skipped, so one disappearing file cannot cost the whole game its

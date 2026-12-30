@@ -151,7 +151,7 @@ describe('contentsLabel', () => {
       { measured: true, fileCount: 1, totalBytes: 10, latestMtime: now / 1000 },
       now
     );
-    expect(label).toContain('1 file ');
+    expect(label).toContain('1 file,');
     expect(label).not.toContain('1 files');
   });
 });
