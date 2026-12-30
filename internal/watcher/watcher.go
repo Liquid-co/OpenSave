@@ -141,8 +141,9 @@ type Callbacks struct {
 	// HoldSnapshot reports whether a change should not be snapshotted now:
 	// the game is being played, and a checkpoint was taken recently. The
 	// change is not recorded as captured either, so the next one, or the end
-	// of the session, still sees it. May be nil.
-	HoldSnapshot func(gameID string) bool
+	// of the session, still sees it. seen is false for a change nobody saw
+	// happen, found by a look at the save (catchUpOne). May be nil.
+	HoldSnapshot func(gameID string, seen bool) bool
 }
 
 // syncWriting reports whether a sync is or was just writing a game
@@ -238,6 +239,11 @@ type gameWatch struct {
 	// OpenSave applied itself (owntouch), anything else, or both. Read and
 	// written only by the event loop.
 	ownEvents, otherEvents bool
+	// look is set for a look at the save no event asked for (catchUpOne).
+	look bool
+	// pendingChange is set while a change made here (not by a sync) waits
+	// out the debounce, for ChangePending: read from other goroutines.
+	pendingChange atomic.Bool
 	// foreignFolders: a folder queued for watching since the last rescan was
 	// not one OpenSave created, or the watch started on a busy folder. The
 	// rescan that follows registration counts as someone else's change only
@@ -406,6 +412,7 @@ func (e *Engine) catchUpOne(job catchUpJob) {
 	// it races a real change and takes one snapshot too many, which is the
 	// harmless direction.
 	e.handleChange(e.catchUpCtx, &gameWatch{
+		look:     true,
 		gameID:   job.gameID,
 		savePath: job.savePath,
 		extra:    job.extra,
@@ -613,6 +620,15 @@ func (e *Engine) Unwatch(gameID string) {
 	}
 }
 
+// ChangePending reports whether a change made here to a game's save is
+// waiting out the debounce: seen, and not yet judged.
+func (e *Engine) ChangePending(gameID string) bool {
+	e.mu.Lock()
+	gw, ok := e.games[gameID]
+	e.mu.Unlock()
+	return ok && gw.pendingChange.Load()
+}
+
 // Stop shuts down every watch goroutine.
 func (e *Engine) Stop() {
 	if e.stopCatch != nil {
@@ -807,6 +823,7 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 				gw.ownEvents = true
 			} else {
 				gw.otherEvents = true
+				gw.pendingChange.Store(true)
 			}
 			// New subdirectory in directory mode: extend the watch — on
 			// registerFolders, never here. See registerFolders.
@@ -840,6 +857,7 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 			// folders they were, and from what is in them.
 			if gw.foreignInside.Swap(false) || gw.foreignFolders {
 				gw.otherEvents = true
+				gw.pendingChange.Store(true)
 			} else {
 				gw.ownEvents = true
 			}
@@ -881,6 +899,7 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 					gw.ownEvents = true
 				} else {
 					gw.otherEvents = true
+					gw.pendingChange.Store(true)
 				}
 			} else {
 				e.log("warn", fmt.Sprintf("watching %q: %v", gw.gameID, err))
@@ -930,6 +949,7 @@ func (e *Engine) run(ctx context.Context, gw *gameWatch) {
 			}
 			ownOnly := gw.ownEvents && !gw.otherEvents
 			gw.ownEvents, gw.otherEvents = false, false
+			gw.pendingChange.Store(false)
 			if ownHash = e.handleChangeFrom(ctx, gw, ownOnly); ownHash != "" {
 				ownSettled = time.After(ownSettle)
 			} else {
@@ -1038,7 +1058,7 @@ func (e *Engine) handleChangeFrom(ctx context.Context, gw *gameWatch, ownOnly bo
 		}
 		return ""
 	}
-	if e.cb.HoldSnapshot != nil && e.cb.HoldSnapshot(gw.gameID) {
+	if e.cb.HoldSnapshot != nil && e.cb.HoldSnapshot(gw.gameID, !gw.look) {
 		return "" // being played: kept by the session (a checkpoint, or its end)
 	}
 

@@ -39,6 +39,11 @@ type Options struct {
 	// DisableDiscovery skips UDP LAN discovery (tests pair peers manually
 	// and don't want broadcast traffic).
 	DisableDiscovery bool
+	// SyncEveryChange keeps and syncs every change made here as it comes,
+	// never holding a stretch of changes back as play when no session is seen
+	// (sessions.go, noteActivity). For tests of syncing itself, which change a
+	// save several times a minute and expect each change to travel.
+	SyncEveryChange bool
 }
 
 // Daemon is the assembled core. Access subsystems directly for operations
@@ -207,7 +212,7 @@ func New(opts Options) (*Daemon, error) {
 	d.P2P.Sync.DeviceSettingsFor = d.deviceSettingsFor
 	// A game being played here is synced when its session ends
 	// (syncengine/playing.go).
-	d.P2P.Sync.Playing = func(gameID string) bool { return !d.PlayingSince(gameID).IsZero() }
+	d.P2P.Sync.Playing = d.playingHere
 
 	// A restore or a branch switch rewrites a save folder; nothing syncing it
 	// may read it half-way (syncengine/settle.go).
@@ -289,7 +294,7 @@ func New(opts Options) (*Daemon, error) {
 		SyncWritingNow: func(gameID string) bool {
 			return d.P2P != nil && d.P2P.Sync != nil && d.P2P.Sync.WritingNow(gameID)
 		},
-		HoldSnapshot: d.holdSnapshotWhilePlaying,
+		HoldSnapshot: d.holdSnapshot,
 		OnChanged: func(gameID string) {
 			// An emptied save is noticed as it happens, and said on screen,
 			// even with no other device online to hold it back from.
