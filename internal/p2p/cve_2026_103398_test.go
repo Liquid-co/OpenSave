@@ -226,6 +226,13 @@ func TestAnOfferClearsOnceTheFolderIsKnown(t *testing.T) {
 	if offers != 1 {
 		t.Errorf("the offer asked for %d scans, want 1", offers)
 	}
+	// The other device asks at every sync; only the first is news.
+	if _, err := c.engine.ensureManifestGame("hollow-knight", q, c.peer.ID, c.peer.ID); err == nil {
+		t.Fatal("tracked before the folder was known")
+	}
+	if offers != 1 {
+		t.Errorf("asked for again, the offer asked for %d scans, want 1", offers)
+	}
 	known = true // the scan found it
 	if _, err := c.engine.ensureManifestGame("hollow-knight", q, c.peer.ID, c.peer.ID); err != nil {
 		t.Fatalf("not tracked once known: %v", err)
