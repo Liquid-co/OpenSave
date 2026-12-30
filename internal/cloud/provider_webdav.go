@@ -168,12 +168,24 @@ func (p webDAV) request(method, target string, body io.Reader) (*http.Request, e
 	return req, nil
 }
 
+// stagingSuffix ends the name an upload has until all of it is there. It is
+// not partialSuffix: Nextcloud keeps ".part" and ".filepart" for itself, and
+// refuses whatever is sent to it under such a name, so no backup arrived there.
+const stagingSuffix = ".tmp"
+
+// isStaging reports whether a name is that of an upload under way, or of one
+// broken off. Up to 2.5.1 those ended in partialSuffix.
+func isStaging(name string) bool {
+	return strings.HasPrefix(name, ".opensave-") &&
+		(strings.HasSuffix(name, stagingSuffix) || strings.HasSuffix(name, partialSuffix))
+}
+
 func (p webDAV) temporaryURL() (string, error) {
 	nonce := make([]byte, 16)
 	if _, err := rand.Read(nonce); err != nil {
 		return "", err
 	}
-	name := ".opensave-" + hex.EncodeToString(nonce) + ".part"
+	name := ".opensave-" + hex.EncodeToString(nonce) + stagingSuffix
 	return joinURL(p.cfg.URL, url.PathEscape(name)), nil
 }
 
@@ -250,7 +262,7 @@ func (p webDAV) removeTemporary(target string) {
 func (p webDAV) warnTemporaryCleanup(reason string) {
 	if p.s != nil && p.s.Log != nil {
 		// Never log the target URL: it could contain sensitive credentials.
-		p.s.Log("warn", "cloud: WebDAV staging cleanup "+reason+"; a temporary .part file may remain")
+		p.s.Log("warn", "cloud: WebDAV staging cleanup "+reason+"; a temporary "+stagingSuffix+" file may remain")
 	}
 }
 
@@ -327,7 +339,7 @@ func (p webDAV) listOnce() ([]CloudFile, error) {
 		if name == "" || name == "." || name == baseName {
 			continue // the folder itself, "." where it is the server's root
 		}
-		if strings.HasPrefix(name, ".opensave-") && strings.HasSuffix(name, partialSuffix) {
+		if isStaging(name) {
 			continue
 		}
 		f := CloudFile{Name: name, CreatedTime: time.Now().UTC().Format(time.RFC3339)}
