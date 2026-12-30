@@ -23,43 +23,54 @@ type trayFacts struct {
 	Syncing []string
 }
 
-// trayStatus is the tray's first line: the one thing most worth knowing
+// trayStatus is the tray's first line in English, kept for callers that do
+// not have a language yet (and for the tests). The tray itself calls
+// trayStatusIn with its current strings.
+func trayStatus(f trayFacts) string {
+	return trayStatusIn(trayCatalog[trayEn], f)
+}
+
+// trayStatusIn is the tray's first line: the one thing most worth knowing
 // without opening the window. A decision waiting on you comes first, then a
 // pause (which you might have forgotten), then what is moving.
-func trayStatus(f trayFacts) string {
+func trayStatusIn(s trayStrings, f trayFacts) string {
 	switch {
 	case f.Conflicts == 1:
-		return "1 game needs a decision"
+		return s.conflictOne
 	case f.Conflicts > 1:
-		return fmt.Sprintf("%d games need a decision", f.Conflicts)
+		return fmt.Sprintf(s.conflictMany, f.Conflicts)
 	case f.Pause.Paused && f.Pause.UntilRestart:
-		return "Syncing paused until you resume"
+		return s.pausedUntilResume
 	case f.Pause.Paused:
-		return "Syncing paused · " + minutesLeft(f.Pause.RemainingSeconds)
+		return fmt.Sprintf(s.pausedWithTime, minutesLeftIn(s, f.Pause.RemainingSeconds))
 	case len(f.Syncing) == 1:
-		return "Syncing " + f.Syncing[0] + "…"
+		return fmt.Sprintf(s.syncingOne, f.Syncing[0])
 	case len(f.Syncing) > 1:
-		return fmt.Sprintf("Syncing %d games…", len(f.Syncing))
+		return fmt.Sprintf(s.syncingMany, len(f.Syncing))
 	case f.Games == 0:
-		return "No games tracked yet"
+		return s.noneTracked
 	case f.Games == 1:
-		return "Watching 1 game"
+		return s.watchingOne
 	default:
-		return fmt.Sprintf("Watching %d games", f.Games)
+		return fmt.Sprintf(s.watchingMany, f.Games)
 	}
 }
 
 func minutesLeft(seconds int64) string {
+	return minutesLeftIn(trayCatalog[trayEn], seconds)
+}
+
+func minutesLeftIn(s trayStrings, seconds int64) string {
 	m := (time.Duration(seconds)*time.Second + time.Minute - 1) / time.Minute
 	switch {
 	case m >= 60 && m%60 == 0:
-		return fmt.Sprintf("%dh left", m/60)
+		return fmt.Sprintf(s.hoursLeft, m/60)
 	case m >= 60:
-		return fmt.Sprintf("%dh %dm left", m/60, m%60)
+		return fmt.Sprintf(s.hoursMinutesLeft, m/60, m%60)
 	case m <= 1:
-		return "under a minute left"
+		return s.underMinuteLeft
 	default:
-		return fmt.Sprintf("%dm left", m)
+		return fmt.Sprintf(s.minutesLeft, m)
 	}
 }
 
